@@ -58,22 +58,25 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ## M4 — Production Build
 
-**Goal**: Implement the production build pipeline, compile-time boundary enforcement, and `cairn build`.
+**Goal**: Implement the client production build pipeline, configuration options, and `cairn build` CLI command using Vite 8 + Rolldown.
 
 **Deliverables**:
 
-- `builder.buildApp()` production pipeline (`client` manifest -> `ssr` bundle via Rolldown).
-- AST boundary transforms: strip server-only route exports from `client`, 3-way `defineServerFn` transform, `cairn/server-only` and `cairn/client-only` enforcement.
-- `cairn build` command and package boundary verification (`publint`, `@arethetypeswrong/cli`).
+- `@cairn/core`: `base` and `build` (`sourcemap`, `minify`, `emptyOutDir`, `manifest`) configuration and validation.
+- `@cairn/vite`: `buildProject()` wrapper over Vite 8 `build()`, `buildStart` route validation + `.cairn/types/` generation, lazy route code splitting via `virtual:cairn/routes`, CSS and static asset bundling.
+- `@cairn/cli`: `cairn build` command (`--root`, `--out-dir`, `--base`, `--mode`, `--sourcemap`, `--no-minify`).
+- Template alignment (`create-cairn`, `examples/basic`) and production build + `vite preview` E2E verification.
+- _(Explicitly deferred to M5: multi-environment `createBuilder()` SSR builds, server-export AST stripping, `defineServerFn` transforms, and `cairn/server-only` guards.)_
 
 ---
 
 ## M5 — SSR & Hydration
 
-**Goal**: Implement `@cairn/server`, `@cairn/react`, `@cairn/node`, per-route SSG, and `cairn start` using stable React 19 APIs.
+**Goal**: Implement `@cairn/server`, `@cairn/react`, `@cairn/node`, multi-environment SSR builds, per-route SSG, and `cairn start` using stable React 19 APIs.
 
 **Deliverables**:
 
+- Multi-environment `createBuilder()` / `builder.buildApp()` (`client` -> `ssr`) and AST boundary transforms (`loader`/`action` stripping, 3-way `defineServerFn`, `cairn/server-only` & `cairn/client-only` guards).
 - `@cairn/server`: Fetch `Request`/`Response` handler, `loader`/`action` execution, `defineServerFn` RPC dispatcher, `AsyncLocalStorage` context, CSRF/Origin validation.
 - `@cairn/react`: `renderToReadableStream` / `renderToPipeableStream` SSR, `hydrateRoot` client hydration, `<Scripts />`, `<Meta />`, `<Links />`, structured hydration payload serializer.
 - Per-route SSG via `export const prerender = true` using `react-dom/static` `prerender()`.
