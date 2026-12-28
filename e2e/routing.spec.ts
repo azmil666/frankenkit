@@ -25,6 +25,17 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
       !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
   });
   await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
+  await writeFile(
+    path.join(appDir, 'vite.config.ts'),
+    `import { cairn } from '@cairn/vite';
+    import { defineConfig } from 'vite';
+    import cairnConfig from './cairn.config.js';
+    export default defineConfig({
+      cacheDir: ${JSON.stringify(path.join(appDir, '.vite-cache'))},
+      plugins: [cairn({ config: cairnConfig })],
+    });\n`,
+    'utf8',
+  );
 
   // Add nested layout + dynamic route, route group, _error, _not-found, and throwing route
   await mkdir(path.join(appDir, 'app/routes/docs'), { recursive: true });
@@ -124,7 +135,18 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
   await expect(page.getByTestId('error-ui')).toHaveText('Caught: E2EBoom');
 
   // 8. Live route addition via HMR in an already-mounted session without full reload
+  const viteConnected = new Promise<void>((resolve) => {
+    const onConsole = (msg: { text(): string }): void => {
+      if (msg.text().includes('[vite] connected.')) {
+        page.off('console', onConsole);
+        resolve();
+      }
+    };
+    page.on('console', onConsole);
+  });
   await page.goto(devServer.url);
+  await viteConnected;
+  await expect(page.getByRole('heading', { name: 'Cairn Basic Example' })).toBeVisible();
   await page.evaluate(() => {
     (window as Record<string, unknown>).__cairnHmrSession = 'alive';
   });

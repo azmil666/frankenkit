@@ -94,6 +94,7 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
     ...(Object.keys(buildOverrides).length > 0 ? { build: buildOverrides } : {}),
   };
 
+  const prevNodeEnv = process.env['NODE_ENV'];
   let rawOutput: Awaited<ReturnType<typeof build>>;
   try {
     rawOutput = await build(inlineConfig);
@@ -107,6 +108,12 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
       statusCode: 500,
       cause: error,
     });
+  } finally {
+    if (prevNodeEnv === undefined) {
+      delete process.env['NODE_ENV'];
+    } else {
+      process.env['NODE_ENV'] = prevNodeEnv;
+    }
   }
 
   if (!Array.isArray(rawOutput) && 'close' in rawOutput) {

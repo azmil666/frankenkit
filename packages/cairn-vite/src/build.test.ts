@@ -389,4 +389,191 @@ describe('@cairn/vite buildProject & build-aware config', () => {
     expect(await fileExists(sentinelPath)).toBe(false);
     expect(await fileExists(path.join(externalOutDir, 'index.html'))).toBe(true);
   });
+
+  it('emits valid HTML asset references, copies public/ files, and bundles imported static assets', async () => {
+    const appDir = await copyExampleApp('cairn-assets-');
+    await mkdir(path.join(appDir, 'public'), { recursive: true });
+    await writeFile(path.join(appDir, 'public/robots.txt'), 'User-agent: *\nAllow: /\n', 'utf8');
+    await writeFile(
+      path.join(appDir, 'src/badge.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="8"/></svg>\n',
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      `import badgeUrl from '../../src/badge.svg';
+      export default function Home() {
+        return <main><img src={badgeUrl} alt="badge" /></main>;
+      }\n`,
+      'utf8',
+    );
+
+    const result = await buildProject({ root: appDir, logLevel: 'silent' });
+    expect(await readFile(path.join(result.outDirAbsolute, 'robots.txt'), 'utf8')).toContain(
+      'User-agent: *',
+    );
+
+    const html = await readFile(path.join(result.outDirAbsolute, 'index.html'), 'utf8');
+    const assetMatches = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]);
+    expect(assetMatches.length).toBeGreaterThanOrEqual(2);
+    for (const assetPath of assetMatches) {
+      if (!assetPath) continue;
+      const diskPath = path.join(result.outDirAbsolute, assetPath.replace(/^\/+/, ''));
+      expect(await fileExists(diskPath)).toBe(true);
+    }
+
+    const assetsDir = path.join(result.outDirAbsolute, 'assets');
+    const jsFiles = (await readdir(assetsDir)).filter((f) => f.endsWith('.js'));
+    const combinedJs = (
+      await Promise.all(jsFiles.map((f) => readFile(path.join(assetsDir, f), 'utf8')))
+    ).join('\n');
+    expect(combinedJs).not.toMatch(/["']node:[^"']+["']/);
+    expect(combinedJs).not.toContain('@cairn/router/scanner');
+    expect(combinedJs).not.toContain('@cairn/router/typegen');
+  });
+
+  it('supports sourcemap modes (false, true, inline, hidden) and propagates bundler errors', async () => {
+    const appDir = await copyExampleApp('cairn-sourcemaps-');
+
+    // Default (false): no .map files, no sourceMappingURL
+    const offRes = await buildProject({ root: appDir, outDir: 'dist-off', logLevel: 'silent' });
+    const offAssets = await readdir(path.join(offRes.outDirAbsolute, 'assets'));
+    expect(offAssets.some((f) => f.endsWith('.map'))).toBe(false);
+
+    // true: .js.map files + sourceMappingURL
+    const onRes = await buildProject({
+      root: appDir,
+      outDir: 'dist-on',
+      sourcemap: true,
+      logLevel: 'silent',
+    });
+    const onAssets = await readdir(path.join(onRes.outDirAbsolute, 'assets'));
+    expect(onAssets.some((f) => f.endsWith('.js.map'))).toBe(true);
+    const onEntry = onAssets.find((f) => f.startsWith('index-') && f.endsWith('.js'));
+    expect(onEntry).toBeDefined();
+    if (onEntry) {
+      const code = await readFile(path.join(onRes.outDirAbsolute, 'assets', onEntry), 'utf8');
+      expect(code).toContain('//# sourceMappingURL=');
+    }
+
+    // inline: no .map files, inline data: URL in JS
+    const inlineRes = await buildProject({
+      root: appDir,
+      outDir: 'dist-inline',
+      sourcemap: 'inline',
+      logLevel: 'silent',
+    });
+    const inlineAssets = await readdir(path.join(inlineRes.outDirAbsolute, 'assets'));
+    expect(inlineAssets.some((f) => f.endsWith('.map'))).toBe(false);
+    const inlineEntry = inlineAssets.find((f) => f.startsWith('index-') && f.endsWith('.js'));
+    expect(inlineEntry).toBeDefined();
+    if (inlineEntry) {
+      const code = await readFile(
+        path.join(inlineRes.outDirAbsolute, 'assets', inlineEntry),
+        'utf8',
+      );
+      expect(code).toContain('//# sourceMappingURL=data:application/json;base64,');
+    }
+
+    // hidden: .js.map files emitted, no sourceMappingURL in JS
+    const hiddenRes = await buildProject({
+      root: appDir,
+      outDir: 'dist-hidden',
+      sourcemap: 'hidden',
+      logLevel: 'silent',
+    });
+    const hiddenAssets = await readdir(path.join(hiddenRes.outDirAbsolute, 'assets'));
+    expect(hiddenAssets.some((f) => f.endsWith('.js.map'))).toBe(true);
+    const hiddenEntry = hiddenAssets.find((f) => f.startsWith('index-') && f.endsWith('.js'));
+    expect(hiddenEntry).toBeDefined();
+    if (hiddenEntry) {
+      const code = await readFile(
+        path.join(hiddenRes.outDirAbsolute, 'assets', hiddenEntry),
+        'utf8',
+      );
+      expect(code).not.toContain('//# sourceMappingURL=');
+    }
+
+    // Bundler error (missing import) fails with CairnError
+    await writeFile(
+      path.join(appDir, 'app/routes/broken.tsx'),
+      `import { nope } from './does-not-exist-anywhere';
+      export default function Broken() { return <div>{String(nope)}</div>; }\n`,
+      'utf8',
+    );
+    await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toThrow(CairnError);
+  });
+
+  it('code-splits representative routes, layouts, groups, and boundaries without leaking Node modules', async () => {
+    const appDir = await copyExampleApp('cairn-routing-split-');
+    await mkdir(path.join(appDir, 'app/routes/docs/nested'), { recursive: true });
+    await mkdir(path.join(appDir, 'app/routes/(marketing)'), { recursive: true });
+
+    await writeFile(
+      path.join(appDir, 'app/routes/_error.tsx'),
+      `export default function RootError() { return <div>Error</div>; }\n`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/_not-found.tsx'),
+      `export default function NotFound() { return <div>NotFound</div>; }\n`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/docs/_layout.tsx'),
+      `import { Outlet } from '@cairn/router';
+      export default function DocsLayout() { return <section data-docs><Outlet /></section>; }\n`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/docs/[slug].tsx'),
+      `export default function DocSlug() { return <div>DocSlugMarker</div>; }\n`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/docs/nested/guide.tsx'),
+      `export default function NestedGuide() { return <div>NestedGuideMarker</div>; }\n`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/(marketing)/_layout.tsx'),
+      `import { Outlet } from '@cairn/router';
+      export default function MarketingLayout() { return <div data-mkt><Outlet /></div>; }\n`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/(marketing)/pricing.tsx'),
+      `export default function Pricing() { return <div>PricingGroupMarker</div>; }\n`,
+      'utf8',
+    );
+
+    const result = await buildProject({ root: appDir, manifest: true, logLevel: 'silent' });
+    const viteManifestRaw = await readFile(
+      path.join(result.outDirAbsolute, '.vite/manifest.json'),
+      'utf8',
+    );
+    const viteManifest = JSON.parse(viteManifestRaw) as Record<
+      string,
+      { readonly file: string; readonly isDynamicEntry?: boolean }
+    >;
+
+    const dynamicChunks = Object.values(viteManifest).filter((entry) => entry.isDynamicEntry);
+    // index, about, _layout, _error, _not-found, docs/_layout, docs/[slug], docs/nested/guide, (marketing)/_layout, (marketing)/pricing
+    expect(dynamicChunks.length).toBeGreaterThanOrEqual(10);
+
+    const assetsDir = path.join(result.outDirAbsolute, 'assets');
+    const jsFiles = (await readdir(assetsDir)).filter((f) => f.endsWith('.js'));
+    const combinedJs = (
+      await Promise.all(jsFiles.map((f) => readFile(path.join(assetsDir, f), 'utf8')))
+    ).join('\n');
+
+    expect(combinedJs).toContain('routes/(marketing)/pricing');
+    expect(combinedJs).toMatch(/["'`]\/pricing["'`]/);
+    expect(combinedJs).not.toMatch(/["'`]\/\(marketing\)\/pricing["'`]/);
+    expect(combinedJs).toContain('DocSlugMarker');
+    expect(combinedJs).toContain('NestedGuideMarker');
+    expect(combinedJs).toContain('PricingGroupMarker');
+    expect(combinedJs).not.toMatch(/["']node:[^"']+["']/);
+    expect(combinedJs).not.toContain('@cairn/router/scanner');
+  });
 });
