@@ -7,3 +7,9 @@ export {
 } from './config.js';
 export { startDevServer, type CairnDevServer, type StartDevServerOptions } from './dev-server.js';
 export { cairn, type CairnVitePluginOptions } from './plugin.js';
+export {
+  EMPTY_ROUTE_MANIFEST,
+  RESOLVED_VIRTUAL_ROUTES_ID,
+  VIRTUAL_ROUTES_ID,
+  generateVirtualRoutesModule,
+} from './virtual-routes.js';

@@ -1,0 +1,298 @@
+import { access, cp, mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RouteManifest } from '@cairn/router';
+import {
+  EMPTY_ROUTE_MANIFEST,
+  generateVirtualRoutesModule,
+  startDevServer,
+  VIRTUAL_ROUTES_ID,
+  type CairnDevServer,
+} from './index.js';
+
+const tempDirs: string[] = [];
+const activeServers: CairnDevServer[] = [];
+
+async function makeTempDir(prefix = 'cairn-virtual-routes-'): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitUntil(
+  predicate: () => Promise<boolean> | boolean,
+  timeoutMs = 8000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) {
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`Timed out after ${String(timeoutMs)}ms waiting for condition.`);
+}
+
+async function copyExampleApp(prefix = 'cairn-vite-routes-'): Promise<string> {
+  const appDir = await makeTempDir(prefix);
+  const exampleDir = path.resolve(import.meta.dirname, '../../../examples/basic');
+  await cp(exampleDir, appDir, {
+    recursive: true,
+    filter: (src) =>
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+  });
+  await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
+  return appDir;
+}
+
+afterEach(async () => {
+  await Promise.all(activeServers.splice(0).map((s) => s.close()));
+  await Promise.all(
+    tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 3 })),
+  );
+});
+
+describe('virtual:cairn/routes & Vite route HMR', () => {
+  it('generates deterministic browser-safe virtual module code for manifests and empty manifests', () => {
+    const emptyCode = generateVirtualRoutesModule(EMPTY_ROUTE_MANIFEST, '/tmp/my app/app/routes');
+    expect(emptyCode).toContain('export const manifest =');
+    expect(emptyCode).toContain('routes: {}');
+    expect(emptyCode).not.toContain('node:');
+    expect(emptyCode).not.toContain('@cairn/router/scanner');
+
+    const manifest: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/(marketing)/pricing',
+          path: '/pricing',
+          file: '(marketing)/pricing.tsx',
+          segments: [{ kind: 'static', value: 'pricing' }],
+          paramNames: [],
+          parentId: 'routes/_layout',
+          layoutIds: ['routes/_layout'],
+          errorId: 'routes/_error',
+          notFoundId: 'routes/_not-found',
+          isIndex: false,
+        },
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      errors: [
+        {
+          id: 'routes/_error',
+          kind: 'error',
+          scopePath: '/',
+          dir: '',
+          file: '_error.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+      notFounds: [
+        {
+          id: 'routes/_not-found',
+          kind: 'not-found',
+          scopePath: '/',
+          dir: '',
+          file: '_not-found.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+    };
+
+    const code = generateVirtualRoutesModule(manifest, '/tmp/my app/src/pages');
+    expect(code).toContain(
+      '"routes/(marketing)/pricing": () => import("/tmp/my app/src/pages/(marketing)/pricing.tsx")',
+    );
+    expect(code).toContain('"routes/_layout": () => import("/tmp/my app/src/pages/_layout.tsx")');
+    expect(code).toContain('"routes/_error": () => import("/tmp/my app/src/pages/_error.tsx")');
+    expect(code).toContain(
+      '"routes/_not-found": () => import("/tmp/my app/src/pages/_not-found.tsx")',
+    );
+  });
+
+  it('serves virtual:cairn/routes, generates types, updates on add/delete/rapid edits without restart, and recovers from invalid routes', async () => {
+    const appDir = await copyExampleApp();
+    const logs: string[] = [];
+    const devServer = await startDevServer({
+      root: appDir,
+      host: '127.0.0.1',
+      port: 0,
+      handleSignals: false,
+      log: (m) => logs.push(m),
+      logError: (m) => logs.push(m),
+    });
+    activeServers.push(devServer);
+
+    const restartSpy = vi.spyOn(devServer.viteServer, 'restart');
+
+    // Initial startup generated .cairn/types/ and serves virtual:cairn/routes
+    expect(await fileExists(path.join(appDir, '.cairn/types/routes.d.ts'))).toBe(true);
+    expect(await fileExists(path.join(appDir, '.cairn/types/app/routes/+types/index.d.ts'))).toBe(
+      true,
+    );
+
+    const initialResult = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+    expect(initialResult?.code).toContain('routes/index');
+    expect(initialResult?.code).toContain('routes/about');
+    expect(initialResult?.code).toContain('() => import(');
+
+    // Add a new route file -> manifest + types update without restarting Vite server
+    const contactPath = path.join(appDir, 'app/routes/contact.tsx');
+    await writeFile(
+      contactPath,
+      'export default function Contact() { return "Contact"; }\n',
+      'utf8',
+    );
+
+    await waitUntil(async () => {
+      const hasDecl = await fileExists(
+        path.join(appDir, '.cairn/types/app/routes/+types/contact.d.ts'),
+      );
+      if (!hasDecl) return false;
+      const res = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+      return res?.code.includes('routes/contact') ?? false;
+    });
+    expect(restartSpy).not.toHaveBeenCalled();
+
+    // Introduce invalid route -> preserves last valid virtual:cairn/routes and .cairn/types/
+    const badPath = path.join(appDir, 'app/routes/[bad-param].tsx');
+    await writeFile(badPath, 'export default function Bad() { return null; }\n', 'utf8');
+
+    await waitUntil(async () => {
+      return await fileExists(path.join(appDir, '.cairn/types/app/routes/+types/contact.d.ts'));
+    });
+    const stillValid = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+    expect(stillValid?.code).toContain('routes/contact');
+    expect(stillValid?.code).not.toContain('bad-param');
+
+    // Fix invalid route + remove contact + add faq rapidly -> serialized debounce applies final state
+    await unlink(badPath);
+    await unlink(contactPath);
+    await writeFile(
+      path.join(appDir, 'app/routes/faq.tsx'),
+      'export default function Faq() { return "FAQ"; }\n',
+      'utf8',
+    );
+
+    await waitUntil(async () => {
+      const contactGone = !(await fileExists(
+        path.join(appDir, '.cairn/types/app/routes/+types/contact.d.ts'),
+      ));
+      const faqExists = await fileExists(
+        path.join(appDir, '.cairn/types/app/routes/+types/faq.d.ts'),
+      );
+      if (!contactGone || !faqExists) return false;
+      const res = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+      return (
+        (res?.code.includes('routes/faq') ?? false) &&
+        !(res?.code.includes('routes/contact') ?? true)
+      );
+    });
+
+    expect(restartSpy).not.toHaveBeenCalled();
+  });
+
+  it('supports custom routesDir configured in cairn.config.ts', async () => {
+    const appDir = await copyExampleApp('cairn-custom-routes-dir-');
+    await rm(path.join(appDir, 'app'), { recursive: true, force: true });
+    await mkdir(path.join(appDir, 'src/pages'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'src/pages/index.tsx'),
+      'export default function CustomHome() { return "Custom"; }\n',
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'cairn.config.ts'),
+      `import { defineConfig } from '@cairn/core';\nexport default defineConfig({ routesDir: 'src/pages', outDir: 'dist' });\n`,
+      'utf8',
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      host: '127.0.0.1',
+      port: 0,
+      handleSignals: false,
+    });
+    activeServers.push(devServer);
+
+    expect(await fileExists(path.join(appDir, '.cairn/types/src/pages/+types/index.d.ts'))).toBe(
+      true,
+    );
+    const res = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+    expect(res?.code).toContain('/src/pages/index.tsx');
+  });
+
+  it('detects routesDir creation after startup and ignores unrelated files inside routesDir', async () => {
+    const appDir = await copyExampleApp('cairn-missing-routes-dir-');
+    await rm(path.join(appDir, 'app'), { recursive: true, force: true });
+
+    const devServer = await startDevServer({
+      root: appDir,
+      host: '127.0.0.1',
+      port: 0,
+      handleSignals: false,
+    });
+    activeServers.push(devServer);
+
+    const initialRes = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+    expect(initialRes?.code).toContain('routes: {}');
+
+    // Create missing app/routes directory and add index.tsx without restarting Vite
+    await mkdir(path.join(appDir, 'app/routes'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      'export default function LateHome() { return "LateHome"; }\n',
+      'utf8',
+    );
+
+    await waitUntil(async () => {
+      const hasDecl = await fileExists(
+        path.join(appDir, '.cairn/types/app/routes/+types/index.d.ts'),
+      );
+      if (!hasDecl) return false;
+      const res = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+      return res?.code.includes('routes/index') ?? false;
+    });
+
+    // Adding ignored files (.DS_Store, _helper.ts, styles.css) does not break manifest or add routes
+    await writeFile(path.join(appDir, 'app/routes/.DS_Store'), 'junk', 'utf8');
+    await writeFile(path.join(appDir, 'app/routes/_helper.ts'), 'export const x = 1;\n', 'utf8');
+    await writeFile(path.join(appDir, 'app/routes/styles.css'), 'body {}\n', 'utf8');
+
+    // Adding a real nested route still works afterward
+    await mkdir(path.join(appDir, 'app/routes/blog'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/blog/post.tsx'),
+      'export default function Post() { return "Post"; }\n',
+      'utf8',
+    );
+
+    await waitUntil(async () => {
+      const res = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+      return res?.code.includes('routes/blog/post') ?? false;
+    });
+
+    const finalRes = await devServer.viteServer.transformRequest(VIRTUAL_ROUTES_ID);
+    expect(finalRes?.code).not.toContain('.DS_Store');
+    expect(finalRes?.code).not.toContain('_helper');
+    expect(finalRes?.code).not.toContain('styles.css');
+  });
+});

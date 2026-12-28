@@ -9,6 +9,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/.cairn/**',
       '.agents/**',
+      'e2e/**',
+      'playwright.config.ts',
       'references/**',
       'coverage/**',
       'eslint.config.js',
@@ -21,7 +23,11 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         projectService: {
-          allowDefaultProject: ['packages/*/src/*.test.ts', 'packages/*/src/*.test.tsx'],
+          allowDefaultProject: [
+            'packages/*/src/*.test.ts',
+            'packages/*/src/*.test.tsx',
+            'packages/cairn-vite/client.d.ts',
+          ],
           defaultProject: 'tsconfig.test.json',
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 32,
         },

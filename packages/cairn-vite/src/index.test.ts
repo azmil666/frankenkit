@@ -148,8 +148,9 @@ describe('@cairn/vite', () => {
     expect(withReact.some((p) => p.name.includes('react'))).toBe(true);
 
     const withoutReact = cairn({ react: false });
-    expect(withoutReact).toHaveLength(1);
+    expect(withoutReact).toHaveLength(2);
     expect(withoutReact[0]?.name).toBe('cairn:foundation');
+    expect(withoutReact[1]?.name).toBe('cairn:routes');
   });
 
   it('loads defaults when cairn.config.* is absent and resolves paths against root', async () => {
@@ -228,8 +229,8 @@ describe('@cairn/vite', () => {
       expect(html).toContain('/@react-refresh');
       expect(html).toContain('/src/main.tsx');
 
-      // Load App.tsx and index.css into Vite's module graph
-      const appRes = await fetch(`${devServer.url}src/App.tsx`);
+      // Load app/routes/index.tsx and index.css into Vite's module graph
+      const appRes = await fetch(`${devServer.url}app/routes/index.tsx`);
       expect(appRes.status).toBe(200);
       const appCode = await appRes.text();
       expect(appCode).toContain('$RefreshReg$');
@@ -239,10 +240,10 @@ describe('@cairn/vite', () => {
 
       const wsUrl = devServer.url.replace(/^http/, 'ws');
 
-      // Trigger React Fast Refresh HMR by updating src/App.tsx
-      const appPath = path.join(appDir, 'src/App.tsx');
+      // Trigger React Fast Refresh HMR by updating app/routes/index.tsx
+      const appPath = path.join(appDir, 'app/routes/index.tsx');
       const originalApp = await readFile(appPath, 'utf8');
-      const reactHmr = await waitForHmrUpdate(wsUrl, '/src/App.tsx', async () => {
+      const reactHmr = await waitForHmrUpdate(wsUrl, '/app/routes/index.tsx', async () => {
         await writeFile(
           appPath,
           originalApp.replace('Cairn Basic Example', 'Cairn HMR Updated'),
@@ -252,7 +253,7 @@ describe('@cairn/vite', () => {
       expect(reactHmr.type).toBe('update');
       expect(reactHmr.updates.some((u) => u.type === 'js-update')).toBe(true);
 
-      const updatedAppRes = await fetch(`${devServer.url}src/App.tsx`);
+      const updatedAppRes = await fetch(`${devServer.url}app/routes/index.tsx`);
       expect(await updatedAppRes.text()).toContain('Cairn HMR Updated');
 
       // Trigger CSS HMR by updating src/index.css

@@ -12,12 +12,14 @@
     "clean": "tsc --build --clean tsconfig.json",
     "typecheck": "tsc --build --emitDeclarationOnly tsconfig.json",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.15.0",
     "@types/react": "^19.3.4",

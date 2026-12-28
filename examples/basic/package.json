@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "cairn dev",
-    "build": "tsc --noEmit && vite build",
+    "build": "cairn typegen && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "cairn typegen && tsc --noEmit"
   },
   "dependencies": {
     "@cairn/core": "workspace:*",

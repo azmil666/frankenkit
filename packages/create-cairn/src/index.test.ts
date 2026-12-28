@@ -30,6 +30,9 @@ describe('create-cairn', () => {
     expect(result.createdFiles).toContain('src/main.tsx');
     expect(result.createdFiles).toContain('src/App.tsx');
     expect(result.createdFiles).toContain('src/index.css');
+    expect(result.createdFiles).toContain('app/routes/_layout.tsx');
+    expect(result.createdFiles).toContain('app/routes/index.tsx');
+    expect(result.createdFiles).toContain('app/routes/about.tsx');
 
     const pkgRaw = await readFile(path.join(targetDir, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as {
@@ -40,9 +43,25 @@ describe('create-cairn', () => {
     };
     expect(pkg.name).toBe('my-cairn-app');
     expect(pkg.scripts['dev']).toBe('cairn dev');
+    expect(pkg.scripts['typecheck']).toBe('cairn typegen && tsc --noEmit');
+    expect(pkg.scripts['build']).toBe('cairn typegen && tsc --noEmit && vite build');
     expect(pkg.dependencies['react']).toBe('^19.3.1');
     expect(pkg.dependencies['@cairn/core']).toBe('^0.1.0');
     expect(pkg.devDependencies['@cairn/cli']).toBe('^0.1.0');
+
+    const tsconfigRaw = await readFile(path.join(targetDir, 'tsconfig.json'), 'utf8');
+    const tsconfig = JSON.parse(tsconfigRaw) as {
+      compilerOptions: { types: string[]; rootDirs: string[] };
+      include: string[];
+    };
+    expect(tsconfig.compilerOptions.types).toContain('vite/client');
+    expect(tsconfig.compilerOptions.types).toContain('@cairn/vite/client');
+    expect(tsconfig.compilerOptions.rootDirs).toEqual(['.', './.cairn/types']);
+    expect(tsconfig.include).toContain('.cairn/types/**/*');
+
+    const appTsx = await readFile(path.join(targetDir, 'src/App.tsx'), 'utf8');
+    expect(appTsx).toContain("import routes from 'virtual:cairn/routes';");
+    expect(appTsx).toContain('<CairnRouter manifest={routes.manifest} modules={routes.modules} />');
   });
 
   it('rejects non-empty directory unless force is true', async () => {
