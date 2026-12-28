@@ -43,14 +43,16 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ## M3 — File-Based Routing & Typegen
 
-**Goal**: Implement `@cairn/router` and out-of-band TypeScript type generation in `.cairn/types/`.
+**Goal**: Implement client-side file-based routing in `@cairn/router`, Vite virtual-module integration in `@cairn/vite`, and out-of-band TypeScript type generation in `.cairn/types/`.
 
 **Deliverables**:
 
-- `@cairn/router/scanner` for `app/routes/` (`index.tsx`, `[id].tsx`, `[...slug].tsx`, `[[lang]]`, `(group)`, `_layout.tsx`, `_error.tsx`, API routes).
-- Deterministic specificity-ranked URL matcher (`matchRoutes`).
-- React router primitives (`<CairnRouterProvider>`, `<Outlet>`, `<Link>`, `useParams`).
-- `.cairn/types/` generator (`routes.d.ts` and per-route `+types.d.ts`) and `cairn typegen`.
+- `@cairn/router/scanner` for `app/routes/` (`index.tsx`, `[param].tsx`, `[...slug].tsx`, `(group)`, `_layout.tsx`, `_error.tsx`, `_not-found.tsx`, ignoring non-special `_`-prefixed helpers).
+- Deterministic specificity-ranked URL matcher (`matchRoutes`) with segment decoding, trailing-slash normalization, and scan-time conflict detection.
+- Client router runtime (`<CairnRouter>`, `<Outlet>`, `<Link>`, `useParams`, `useLocation`, `useNavigate`, `href`) with layout persistence across sibling navigations.
+- `@cairn/vite` `virtual:cairn/routes` manifest + HMR invalidation on route file changes without full server restarts.
+- Out-of-band `.cairn/types/` generator (`routes.d.ts` module augmentation and per-route `+types/<basename>.d.ts`) with diff-only writes, stale-file pruning, and `cairn typegen [--root <dir>]` CLI command.
+- _(Explicitly deferred: `route.ts` server endpoints, `loader`/`action`, and SSR/hydration belong to M5; production build AST stripping belongs to M4.)_
 
 ---
 
