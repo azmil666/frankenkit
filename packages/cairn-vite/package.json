@@ -1,7 +1,7 @@
 {
   "name": "@cairn/vite",
   "version": "0.1.0",
-  "description": "Vite 8 integration plugin for Cairn",
+  "description": "Vite 8 integration plugin and development engine for Cairn",
   "type": "module",
   "exports": {
     ".": {
@@ -15,7 +15,8 @@
   "sideEffects": false,
   "dependencies": {
     "@cairn/core": "workspace:*",
-    "@cairn/router": "workspace:*"
+    "@cairn/router": "workspace:*",
+    "@vitejs/plugin-react": "^6.4.0"
   },
   "peerDependencies": {
     "vite": "^8.0.0"

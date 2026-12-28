@@ -56,7 +56,7 @@ function renderPackageJson(projectName: string): string {
     version: '0.1.0',
     type: 'module',
     scripts: {
-      dev: 'vite',
+      dev: 'cairn dev',
       build: 'tsc --noEmit && vite build',
       preview: 'vite preview',
       typecheck: 'tsc --noEmit',
@@ -68,10 +68,10 @@ function renderPackageJson(projectName: string): string {
       'react-dom': '^19.3.1',
     },
     devDependencies: {
+      '@cairn/cli': '^0.1.0',
       '@cairn/vite': '^0.1.0',
       '@types/react': '^19.3.4',
       '@types/react-dom': '^19.3.0',
-      '@vitejs/plugin-react': '^6.4.0',
       typescript: '~6.0.3',
       vite: '^8.4.6',
     },
@@ -94,6 +94,7 @@ function renderTsconfig(): string {
       isolatedModules: true,
       skipLibCheck: true,
       noEmit: true,
+      types: ['vite/client'],
     },
     include: ['src', 'cairn.config.ts', 'vite.config.ts'],
   };
@@ -113,12 +114,11 @@ export default defineConfig({
 
 function renderViteConfig(): string {
   return `import { cairn } from '@cairn/vite';
-import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import cairnConfig from './cairn.config.js';
 
 export default defineConfig({
-  plugins: [react(), cairn({ config: cairnConfig })],
+  plugins: [cairn({ config: cairnConfig })],
 });
 `;
 }
@@ -143,6 +143,7 @@ function renderMainTsx(): string {
   return `import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
+import './index.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -185,6 +186,20 @@ dist/
 `;
 }
 
+function renderIndexCss(): string {
+  return `:root {
+  font-family: system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  color: #111827;
+  background-color: #ffffff;
+}
+
+body {
+  margin: 0;
+}
+`;
+}
+
 /**
  * Scaffolds a minimal React + TypeScript + Vite 8 + Cairn starter application.
  */
@@ -203,6 +218,7 @@ export async function scaffoldProject(options: CreateProjectOptions): Promise<Cr
     ['index.html', renderIndexHtml(projectName)],
     ['src/main.tsx', renderMainTsx()],
     ['src/App.tsx', renderAppTsx(projectName)],
+    ['src/index.css', renderIndexCss()],
     ['.gitignore', renderGitignore()],
   ];
 

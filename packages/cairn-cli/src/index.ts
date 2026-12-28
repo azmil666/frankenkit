@@ -1,5 +1,7 @@
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CAIRN_VERSION } from '@cairn/core';
+import { startDevServer, type StartDevServerOptions } from '@cairn/vite';
 import { scaffoldProject } from 'create-cairn';
 
 /**
@@ -8,6 +10,13 @@ import { scaffoldProject } from 'create-cairn';
 export interface CliIO {
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
+}
+
+/**
+ * Optional dependency overrides for testing CLI execution.
+ */
+export interface CliDependencies {
+  readonly startDevServer?: (options?: StartDevServerOptions) => Promise<unknown>;
 }
 
 const DEFAULT_IO: CliIO = {
@@ -22,11 +31,20 @@ Usage:
 
 Commands:
   create [dir]   Scaffold a new minimal Cairn React + TypeScript application
-  dev            Start the Cairn development server (foundation stub in M1.0)
+  dev            Start the Cairn development server
 
 Options:
   -h, --help     Show this help message
   -v, --version  Show version number
+`;
+
+const DEV_HELP_TEXT = `Usage: cairn dev [options]
+
+Options:
+  --host <host>      Hostname to bind the server to
+  -p, --port <port>  Preferred port number (falls back if occupied)
+  --root <dir>       Project root directory (defaults to cwd)
+  -h, --help         Show this help message
 `;
 
 async function handleCreate(args: readonly string[], io: CliIO): Promise<number> {
@@ -58,17 +76,69 @@ async function handleCreate(args: readonly string[], io: CliIO): Promise<number>
   return 0;
 }
 
-function handleDev(io: CliIO): number {
-  io.stdout(
-    `cairn dev (v${CAIRN_VERSION}): M1.0 foundation stub. Use "pnpm dev" (Vite) in your generated app until M3 integrates the full Cairn dev server.\n`,
-  );
+function parsePortFlag(rawPort: string | undefined): number | undefined {
+  if (rawPort === undefined) {
+    return undefined;
+  }
+  const parsed = Number(rawPort);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    throw new Error(`Invalid --port value "${rawPort}". Expected an integer between 1 and 65535.`);
+  }
+  return parsed;
+}
+
+async function handleDev(
+  args: readonly string[],
+  io: CliIO,
+  deps?: CliDependencies,
+): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: {
+      host: { type: 'string' },
+      port: { type: 'string', short: 'p' },
+      root: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    io.stdout(DEV_HELP_TEXT);
+    return 0;
+  }
+
+  if (values.host !== undefined && values.host.trim().length === 0) {
+    throw new Error('Invalid --host value. Expected a non-empty hostname.');
+  }
+
+  const port = parsePortFlag(values.port);
+  const root = values.root !== undefined ? path.resolve(values.root) : process.cwd();
+
+  const startServer = deps?.startDevServer ?? startDevServer;
+  await startServer({
+    root,
+    ...(values.host !== undefined ? { host: values.host } : {}),
+    ...(port !== undefined ? { port } : {}),
+    log: (message) => {
+      io.stdout(`${message}\n`);
+    },
+    logError: (message) => {
+      io.stderr(`${message}\n`);
+    },
+  });
+
   return 0;
 }
 
 /**
  * Executes the Cairn CLI with the provided arguments and returns an exit code.
  */
-export async function runCli(argv: readonly string[], io: CliIO = DEFAULT_IO): Promise<number> {
+export async function runCli(
+  argv: readonly string[],
+  io: CliIO = DEFAULT_IO,
+  deps?: CliDependencies,
+): Promise<number> {
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
@@ -102,6 +172,9 @@ export async function runCli(argv: readonly string[], io: CliIO = DEFAULT_IO): P
     if (command === 'create') {
       return handleCreate(['--help'], io);
     }
+    if (command === 'dev') {
+      return handleDev(['--help'], io, deps);
+    }
     io.stdout(HELP_TEXT);
     return 0;
   }
@@ -117,7 +190,14 @@ export async function runCli(argv: readonly string[], io: CliIO = DEFAULT_IO): P
   }
 
   if (command === 'dev') {
-    return handleDev(io);
+    try {
+      const rawDevArgs = argv.slice(argv.indexOf('dev') + 1);
+      return await handleDev(rawDevArgs, io, deps);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      io.stderr(`Error: ${message}\n`);
+      return 1;
+    }
   }
 
   io.stderr(`Unknown command: "${command}"\n`);

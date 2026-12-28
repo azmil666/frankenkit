@@ -29,12 +29,20 @@ describe('create-cairn', () => {
     expect(result.createdFiles).toContain('vite.config.ts');
     expect(result.createdFiles).toContain('src/main.tsx');
     expect(result.createdFiles).toContain('src/App.tsx');
+    expect(result.createdFiles).toContain('src/index.css');
 
     const pkgRaw = await readFile(path.join(targetDir, 'package.json'), 'utf8');
-    const pkg = JSON.parse(pkgRaw) as { name: string; dependencies: Record<string, string> };
+    const pkg = JSON.parse(pkgRaw) as {
+      name: string;
+      scripts: Record<string, string>;
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
     expect(pkg.name).toBe('my-cairn-app');
+    expect(pkg.scripts['dev']).toBe('cairn dev');
     expect(pkg.dependencies['react']).toBe('^19.3.1');
     expect(pkg.dependencies['@cairn/core']).toBe('^0.1.0');
+    expect(pkg.devDependencies['@cairn/cli']).toBe('^0.1.0');
   });
 
   it('rejects non-empty directory unless force is true', async () => {
