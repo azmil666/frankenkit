@@ -127,6 +127,15 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
 
+  packages/cairn-server:
+    dependencies:
+      '@cairn/core':
+        specifier: workspace:*
+        version: link:../cairn-core
+      '@cairn/router':
+        specifier: workspace:*
+        version: link:../cairn-router
+
   packages/cairn-vite:
     dependencies:
       '@cairn/core':

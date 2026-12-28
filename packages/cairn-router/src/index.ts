@@ -9,7 +9,7 @@ export {
   type LinkParamsProps,
   type LinkProps,
 } from './components.js';
-export { href } from './href.js';
+export { href, normalizeBase, prependBase, stripBase } from './href.js';
 export {
   compareRoutes,
   matchRoutes,

@@ -1,4 +1,5 @@
 import { CairnError } from '@cairn/core';
+import { normalizeBase, prependBase, stripBase } from './href.js';
 import { matchRoutes } from './matcher.js';
 import type {
   CreateRouterOptions,
@@ -297,11 +298,13 @@ async function loadModulesForMatch(
 export function createRouter(options: CreateRouterOptions): Router {
   const manifest: RouteManifest = options.manifest;
   const registry: RouteModuleRegistry = options.modules;
+  const base = normalizeBase(options.base);
+  const defaultInitialUrl = base === '/' ? '/' : `${base}/`;
   const history: HistoryAdapter =
     options.history ??
     (typeof window !== 'undefined' && options.initialUrl === undefined
       ? createBrowserHistoryAdapter()
-      : createMemoryHistoryAdapter(options.initialUrl ?? '/'));
+      : createMemoryHistoryAdapter(options.initialUrl ?? defaultInitialUrl));
 
   const moduleCache = new Map<string, RouteModule | ErrorRouteModule>();
   const subscribers = new Set<() => void>();
@@ -310,8 +313,24 @@ export function createRouter(options: CreateRouterOptions): Router {
   let disposed = false;
   const isDisposed = (): boolean => disposed;
 
+  function matchLocation(location: RouterLocation): RouteMatchResult {
+    const strippedPathname = stripBase(location.pathname, base);
+    if (strippedPathname === undefined) {
+      return {
+        pathname: location.pathname,
+        route: undefined,
+        params: {},
+        layoutIds: [],
+        errorId: undefined,
+        notFoundRoute: undefined,
+        isNotFound: true,
+      };
+    }
+    return matchRoutes(manifest, strippedPathname);
+  }
+
   function buildInitialSnapshot(location: RouterLocation): RouterSnapshot {
-    const match = matchRoutes(manifest, location.pathname);
+    const match = matchLocation(location);
     const { resolved, hasPending } = collectSynchronouslyCachedModules(
       match,
       manifest,
@@ -350,7 +369,7 @@ export function createRouter(options: CreateRouterOptions): Router {
       return;
     }
     const currentNavId = ++navigationId;
-    const match = matchRoutes(manifest, location.pathname);
+    const match = matchLocation(location);
     const { resolved, hasPending } = collectSynchronouslyCachedModules(
       match,
       manifest,
@@ -443,6 +462,7 @@ export function createRouter(options: CreateRouterOptions): Router {
 
   return {
     manifest,
+    base,
     getSnapshot(): RouterSnapshot {
       return snapshot;
     },
@@ -450,7 +470,8 @@ export function createRouter(options: CreateRouterOptions): Router {
       if (disposed) {
         return;
       }
-      const nextLocation = parseLocationString(to);
+      const resolvedTo = prependBase(to, base);
+      const nextLocation = parseLocationString(resolvedTo);
       const nextUrl = formatLocationUrl(nextLocation);
       const currentUrl = formatLocationUrl(snapshot.location);
 

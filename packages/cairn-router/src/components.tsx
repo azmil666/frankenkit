@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { buildHref } from './href.js';
+import { buildHref, prependBase } from './href.js';
 import { createRouter, formatLocationUrl, getApplicableErrors } from './router.js';
 import type {
   ErrorBoundaryProps,
@@ -254,12 +254,14 @@ export type CairnRouterProps =
       readonly manifest?: never;
       readonly modules?: never;
       readonly initialUrl?: never;
+      readonly base?: never;
     }
   | {
       readonly router?: never;
       readonly manifest: RouteManifest;
       readonly modules: RouteModuleRegistry;
       readonly initialUrl?: string | undefined;
+      readonly base?: string | undefined;
     };
 
 /**
@@ -274,8 +276,9 @@ export function CairnRouter(props: CairnRouterProps): ReactElement {
       manifest: props.manifest,
       modules: props.modules,
       ...(props.initialUrl !== undefined ? { initialUrl: props.initialUrl } : {}),
+      ...(props.base !== undefined ? { base: props.base } : {}),
     });
-  }, [props.router, props.manifest, props.modules, props.initialUrl]);
+  }, [props.router, props.manifest, props.modules, props.initialUrl, props.base]);
 
   const subscribe = useCallback((listener: () => void) => router.subscribe(listener), [router]);
   const getSnapshot = useCallback(() => router.getSnapshot(), [router]);
@@ -362,7 +365,7 @@ export function Link<TTo extends LinkDestination>({
   ...rest
 }: LinkProps<TTo>): ReactElement {
   const { router } = useRouterContext('Link');
-  const resolvedHref = buildHref(to, params);
+  const resolvedHref = prependBase(buildHref(to, params), router.base);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>): void => {
     onClick?.(event);

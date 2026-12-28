@@ -253,6 +253,7 @@ export interface CreateRouterOptions {
   readonly manifest: RouteManifest;
   readonly modules: RouteModuleRegistry;
   readonly initialUrl?: string | undefined;
+  readonly base?: string | undefined;
   readonly history?: HistoryAdapter | undefined;
 }
 
@@ -290,6 +291,7 @@ export type NavigateFunction = (
  */
 export interface Router {
   readonly manifest: RouteManifest;
+  readonly base: string;
   getSnapshot(): RouterSnapshot;
   navigate(to: string, options?: NavigateOptions): Promise<void>;
   subscribe(listener: () => void): () => void;

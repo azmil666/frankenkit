@@ -78,6 +78,67 @@ export function buildHref(to: string, params?: Readonly<Record<string, string>>)
   return `${finalPathname}${suffix}`;
 }
 
+function isExternalUrl(target: string): boolean {
+  return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target);
+}
+
+/**
+ * Normalizes a router `base` path to `'/'` or `'/segment'` (no trailing slash).
+ */
+export function normalizeBase(rawBase?: string): string {
+  if (rawBase === undefined) {
+    return '/';
+  }
+  const trimmed = rawBase.trim();
+  if (trimmed.length === 0 || trimmed === '/') {
+    return '/';
+  }
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const withoutTrailing = withLeading.replace(/\/+$/, '');
+  return withoutTrailing.length === 0 ? '/' : withoutTrailing;
+}
+
+/**
+ * Strips a normalized `base` prefix from `pathname`, returning `undefined` if `pathname` is outside `base`.
+ */
+export function stripBase(pathname: string, rawBase?: string): string | undefined {
+  const base = normalizeBase(rawBase);
+  if (base === '/') {
+    return pathname;
+  }
+  if (pathname === base || pathname === `${base}/`) {
+    return '/';
+  }
+  if (pathname.startsWith(`${base}/`)) {
+    return pathname.slice(base.length);
+  }
+  return undefined;
+}
+
+/**
+ * Prepends `base` to an internal app path without double-prefixing or altering external URLs.
+ */
+export function prependBase(target: string, rawBase?: string): string {
+  if (isExternalUrl(target)) {
+    return target;
+  }
+  const base = normalizeBase(rawBase);
+  if (base === '/') {
+    return target;
+  }
+  const { pathname, suffix } = splitUrlParts(target);
+  const normalizedPath =
+    pathname.length === 0 ? '/' : pathname.startsWith('/') ? pathname : `/${pathname}`;
+
+  if (normalizedPath === base || normalizedPath.startsWith(`${base}/`)) {
+    return `${normalizedPath}${suffix}`;
+  }
+  if (normalizedPath === '/') {
+    return `${base}/${suffix}`;
+  }
+  return `${base}${normalizedPath}${suffix}`;
+}
+
 /**
  * Builds a URL path by interpolating `[param]` and `[...slug]` segments with `params`.
  */

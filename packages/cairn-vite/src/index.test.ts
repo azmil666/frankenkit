@@ -162,6 +162,7 @@ describe('@cairn/vite', () => {
       routesDir: 'app/routes',
       outDir: 'dist',
       base: '/',
+      ssr: false,
       server: { host: 'localhost', port: 3000 },
       build: {
         sourcemap: false,

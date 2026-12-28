@@ -12,6 +12,7 @@ describe('@cairn/core', () => {
       routesDir: 'app/routes',
       outDir: 'dist',
       base: '/',
+      ssr: false,
       server: {
         host: 'localhost',
         port: 3000,
@@ -27,6 +28,7 @@ describe('@cairn/core', () => {
       resolveConfig({
         routesDir: 'src/pages',
         base: '/app/',
+        ssr: true,
         server: { port: 4000 },
         build: { sourcemap: 'hidden', manifest: true },
       }),
@@ -34,6 +36,7 @@ describe('@cairn/core', () => {
       routesDir: 'src/pages',
       outDir: 'dist',
       base: '/app/',
+      ssr: true,
       server: {
         host: 'localhost',
         port: 4000,
@@ -52,12 +55,14 @@ describe('@cairn/core', () => {
       validateConfig({
         routesDir: 'app/routes',
         base: '/docs/',
+        ssr: true,
         server: { host: '0.0.0.0', port: 3001 },
         build: { sourcemap: true, minify: false, emptyOutDir: false, manifest: true },
       }),
     ).toEqual({
       routesDir: 'app/routes',
       base: '/docs/',
+      ssr: true,
       server: { host: '0.0.0.0', port: 3001 },
       build: { sourcemap: true, minify: false, emptyOutDir: false, manifest: true },
     });
@@ -70,6 +75,7 @@ describe('@cairn/core', () => {
     );
     expect(() => validateConfig({ outDir: 123 })).toThrow('"outDir" must be a non-empty string');
     expect(() => validateConfig({ base: '' })).toThrow('"base" must be a non-empty string');
+    expect(() => validateConfig({ ssr: 'true' })).toThrow('"ssr" must be a boolean');
     expect(() => validateConfig({ server: { port: 70000 } })).toThrow(
       '"server.port" must be an integer between 1 and 65535',
     );

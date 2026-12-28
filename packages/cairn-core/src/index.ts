@@ -37,6 +37,8 @@ export interface CairnConfig {
   readonly outDir?: string;
   /** Public base path when served in production. Defaults to `'/'`. */
   readonly base?: string;
+  /** Enable Server-Side Rendering (SSR). Defaults to `false`. */
+  readonly ssr?: boolean;
   /** Development server configuration. */
   readonly server?: CairnServerConfig;
   /** Production build configuration. */
@@ -68,6 +70,7 @@ export interface ResolvedCairnConfig {
   readonly routesDir: string;
   readonly outDir: string;
   readonly base: string;
+  readonly ssr: boolean;
   readonly server: ResolvedCairnServerConfig;
   readonly build: ResolvedCairnBuildConfig;
 }
@@ -75,13 +78,14 @@ export interface ResolvedCairnConfig {
 const DEFAULT_ROUTES_DIR = 'app/routes';
 const DEFAULT_OUT_DIR = 'dist';
 const DEFAULT_BASE = '/';
+const DEFAULT_SSR = false;
 const DEFAULT_HOST = 'localhost';
 const DEFAULT_PORT = 3000;
 const DEFAULT_BUILD_SOURCEMAP = false;
 const DEFAULT_BUILD_MINIFY = true;
 const DEFAULT_BUILD_MANIFEST = false;
 
-const ALLOWED_TOP_LEVEL_KEYS = new Set(['routesDir', 'outDir', 'base', 'server', 'build']);
+const ALLOWED_TOP_LEVEL_KEYS = new Set(['routesDir', 'outDir', 'base', 'ssr', 'server', 'build']);
 const ALLOWED_SERVER_KEYS = new Set(['host', 'port']);
 const ALLOWED_BUILD_KEYS = new Set(['sourcemap', 'minify', 'emptyOutDir', 'manifest']);
 
@@ -135,6 +139,14 @@ export function validateConfig(raw: unknown): CairnConfig {
   const base = raw['base'];
   if (base !== undefined && (typeof base !== 'string' || base.trim().length === 0)) {
     throw new CairnError('Invalid Cairn configuration: "base" must be a non-empty string.', {
+      code: 'CAIRN_INVALID_CONFIG',
+      statusCode: 400,
+    });
+  }
+
+  const ssr = raw['ssr'];
+  if (ssr !== undefined && typeof ssr !== 'boolean') {
+    throw new CairnError('Invalid Cairn configuration: "ssr" must be a boolean.', {
       code: 'CAIRN_INVALID_CONFIG',
       statusCode: 400,
     });
@@ -252,6 +264,7 @@ export function validateConfig(raw: unknown): CairnConfig {
     ...(routesDir !== undefined ? { routesDir } : {}),
     ...(outDir !== undefined ? { outDir } : {}),
     ...(base !== undefined ? { base } : {}),
+    ...(ssr !== undefined ? { ssr } : {}),
     ...(server !== undefined ? { server } : {}),
     ...(build !== undefined ? { build } : {}),
   };
@@ -265,6 +278,7 @@ export function resolveConfig(config?: CairnConfig): ResolvedCairnConfig {
     routesDir: config?.routesDir ?? DEFAULT_ROUTES_DIR,
     outDir: config?.outDir ?? DEFAULT_OUT_DIR,
     base: config?.base ?? DEFAULT_BASE,
+    ssr: config?.ssr ?? DEFAULT_SSR,
     server: {
       host: config?.server?.host ?? DEFAULT_HOST,
       port: config?.server?.port ?? DEFAULT_PORT,

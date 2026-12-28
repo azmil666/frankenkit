@@ -1,0 +1,23 @@
+{
+  "name": "@cairn/server",
+  "version": "0.1.0",
+  "description": "Web Fetch SSR request runtime and context for Cairn",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@cairn/core": "workspace:*",
+    "@cairn/router": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
