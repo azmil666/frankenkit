@@ -2,7 +2,12 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CAIRN_VERSION } from '@cairn/core';
 import { generateRouteTypes } from '@cairn/router/typegen';
-import { loadCairnConfig, startDevServer, type StartDevServerOptions } from '@cairn/vite';
+import {
+  buildProject,
+  loadCairnConfig,
+  startDevServer,
+  type StartDevServerOptions,
+} from '@cairn/vite';
 import { scaffoldProject } from 'create-cairn';
 
 /**
@@ -19,6 +24,7 @@ export interface CliIO {
 export interface CliDependencies {
   readonly startDevServer?: (options?: StartDevServerOptions) => Promise<unknown>;
   readonly generateRouteTypes?: typeof generateRouteTypes;
+  readonly buildProject?: typeof buildProject;
 }
 
 const DEFAULT_IO: CliIO = {
@@ -34,6 +40,7 @@ Usage:
 Commands:
   create [dir]   Scaffold a new minimal Cairn React + TypeScript application
   dev            Start the Cairn development server
+  build          Build the Cairn application for production
   typegen        Generate TypeScript route declarations in .cairn/types
 
 Options:
@@ -55,6 +62,18 @@ const TYPEGEN_HELP_TEXT = `Usage: cairn typegen [options]
 Options:
   --root <dir>   Project root directory (defaults to cwd)
   -h, --help     Show this help message
+`;
+
+const BUILD_HELP_TEXT = `Usage: cairn build [options]
+
+Options:
+  --root <dir>       Project root directory (defaults to cwd)
+  --out-dir <dir>    Override output directory
+  --base <path>      Override Vite public base path
+  --mode <mode>      Build mode (defaults to 'production')
+  --sourcemap        Enable source maps
+  --no-minify        Disable output minification
+  -h, --help         Show this help message
 `;
 
 async function handleCreate(args: readonly string[], io: CliIO): Promise<number> {
@@ -175,6 +194,60 @@ async function handleTypegen(
   return 0;
 }
 
+function assertNonEmptyFlag(value: string | undefined, flagName: string): string | undefined {
+  if (value !== undefined && value.trim().length === 0) {
+    throw new Error(`Invalid ${flagName} value. Expected a non-empty string.`);
+  }
+  return value;
+}
+
+async function handleBuild(
+  args: readonly string[],
+  io: CliIO,
+  deps?: CliDependencies,
+): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    allowPositionals: false,
+    options: {
+      root: { type: 'string' },
+      'out-dir': { type: 'string' },
+      base: { type: 'string' },
+      mode: { type: 'string' },
+      sourcemap: { type: 'boolean' },
+      'no-minify': { type: 'boolean' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    io.stdout(BUILD_HELP_TEXT);
+    return 0;
+  }
+
+  const rootArg = assertNonEmptyFlag(values.root, '--root');
+  const outDir = assertNonEmptyFlag(values['out-dir'], '--out-dir');
+  const base = assertNonEmptyFlag(values.base, '--base');
+  const mode = assertNonEmptyFlag(values.mode, '--mode');
+
+  const root = rootArg !== undefined ? path.resolve(rootArg) : process.cwd();
+  const runBuild = deps?.buildProject ?? buildProject;
+
+  const startTime = performance.now();
+  const result = await runBuild({
+    root,
+    ...(outDir !== undefined ? { outDir } : {}),
+    ...(base !== undefined ? { base } : {}),
+    ...(mode !== undefined ? { mode } : {}),
+    ...(values.sourcemap === true ? { sourcemap: true } : {}),
+    ...(values['no-minify'] === true ? { minify: false } : {}),
+  });
+  const elapsedMs = Math.round(performance.now() - startTime);
+
+  io.stdout(`Built Cairn app in ${String(elapsedMs)}ms -> ${result.outDirAbsolute}\n`);
+  return 0;
+}
+
 /**
  * Executes the Cairn CLI with the provided arguments and returns an exit code.
  */
@@ -219,6 +292,9 @@ export async function runCli(
     if (command === 'dev') {
       return handleDev(['--help'], io, deps);
     }
+    if (command === 'build') {
+      return handleBuild(['--help'], io, deps);
+    }
     if (command === 'typegen') {
       return handleTypegen(['--help'], io, deps);
     }
@@ -240,6 +316,17 @@ export async function runCli(
     try {
       const rawDevArgs = argv.slice(argv.indexOf('dev') + 1);
       return await handleDev(rawDevArgs, io, deps);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      io.stderr(`Error: ${message}\n`);
+      return 1;
+    }
+  }
+
+  if (command === 'build') {
+    try {
+      const rawBuildArgs = argv.slice(argv.indexOf('build') + 1);
+      return await handleBuild(rawBuildArgs, io, deps);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);

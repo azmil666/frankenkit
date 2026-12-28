@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -154,5 +154,144 @@ describe('@cairn/cli', () => {
     const badCfgBuf = createBufferedIO();
     expect(await runCli(['typegen', '--root', rootDir], badCfgBuf.io)).toBe(1);
     expect(badCfgBuf.err.join('')).toContain('unknown option');
+  });
+
+  it('validates cairn build arguments, prints help, and forwards options to buildProject', async () => {
+    const helpBuf = createBufferedIO();
+    expect(await runCli(['build', '--help'], helpBuf.io)).toBe(0);
+    expect(helpBuf.out.join('')).toContain('Usage: cairn build');
+    expect(helpBuf.out.join('')).toContain('--out-dir <dir>');
+    expect(helpBuf.out.join('')).toContain('--base <path>');
+    expect(helpBuf.out.join('')).toContain('--mode <mode>');
+    expect(helpBuf.out.join('')).toContain('--sourcemap');
+    expect(helpBuf.out.join('')).toContain('--no-minify');
+
+    const unknownBuf = createBufferedIO();
+    expect(await runCli(['build', '--unknown-flag'], unknownBuf.io)).toBe(1);
+    expect(unknownBuf.err.join('')).toContain('Error:');
+
+    const missingValBuf = createBufferedIO();
+    expect(await runCli(['build', '--out-dir'], missingValBuf.io)).toBe(1);
+    expect(missingValBuf.err.join('')).toContain('Error:');
+
+    const emptyBaseBuf = createBufferedIO();
+    expect(await runCli(['build', '--base', ''], emptyBaseBuf.io)).toBe(1);
+    expect(emptyBaseBuf.err.join('')).toContain('Invalid --base value');
+
+    const buildSpy = vi.fn().mockResolvedValue({
+      root: '/tmp/app',
+      outDir: 'custom',
+      outDirAbsolute: '/tmp/app/custom',
+      base: '/app/',
+      mode: 'staging',
+      output: [],
+    });
+
+    const spyBuf = createBufferedIO();
+    expect(
+      await runCli(
+        [
+          'build',
+          '--root',
+          '/tmp/app',
+          '--out-dir',
+          'custom',
+          '--base',
+          '/app/',
+          '--mode',
+          'staging',
+          '--sourcemap',
+          '--no-minify',
+        ],
+        spyBuf.io,
+        { buildProject: buildSpy },
+      ),
+    ).toBe(0);
+    expect(buildSpy).toHaveBeenCalledWith({
+      root: path.resolve('/tmp/app'),
+      outDir: 'custom',
+      base: '/app/',
+      mode: 'staging',
+      sourcemap: true,
+      minify: false,
+    });
+    expect(spyBuf.out.join('')).toContain('Built Cairn app in');
+
+    // Omitting optional flags does not pass undefined defaults that would override config
+    const minimalSpy = vi.fn().mockResolvedValue({
+      root: process.cwd(),
+      outDir: 'dist',
+      outDirAbsolute: path.resolve('dist'),
+      base: '/',
+      mode: 'production',
+      output: [],
+    });
+    const minBuf = createBufferedIO();
+    expect(await runCli(['build'], minBuf.io, { buildProject: minimalSpy })).toBe(0);
+    expect(minimalSpy).toHaveBeenCalledWith({
+      root: process.cwd(),
+    });
+  });
+
+  it('runs real cairn build end-to-end with flags and fails cleanly on invalid config or routes', async () => {
+    const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-cli-build-e2e-'));
+    tempDirs.push(appDir);
+    const exampleDir = path.resolve(import.meta.dirname, '../../../examples/basic');
+    await cp(exampleDir, appDir, {
+      recursive: true,
+      filter: (src) =>
+        !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+    });
+    await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
+
+    const buildBuf = createBufferedIO();
+    const code = await runCli(
+      [
+        'build',
+        '--root',
+        appDir,
+        '--out-dir',
+        'cli-dist',
+        '--base',
+        '/cli-sub/',
+        '--mode',
+        'staging',
+        '--sourcemap',
+        '--no-minify',
+      ],
+      buildBuf.io,
+    );
+    expect(code).toBe(0);
+    expect(buildBuf.out.join('')).toContain('Built Cairn app in');
+
+    const indexHtml = await readFile(path.join(appDir, 'cli-dist/index.html'), 'utf8');
+    expect(indexHtml).toContain('/cli-sub/assets/');
+
+    const assets = await readdir(path.join(appDir, 'cli-dist/assets'));
+    expect(assets.some((f) => f.endsWith('.js.map'))).toBe(true);
+    const entryJs = assets.find((f) => f.startsWith('index-') && f.endsWith('.js'));
+    expect(entryJs).toBeDefined();
+    if (entryJs) {
+      const jsContent = await readFile(path.join(appDir, 'cli-dist/assets', entryJs), 'utf8');
+      expect(jsContent).toContain('\n');
+    }
+
+    // Invalid route exits 1
+    const badRoutePath = path.join(appDir, 'app/routes/[bad-param].tsx');
+    await writeFile(badRoutePath, 'export default function Bad() { return null; }\n', 'utf8');
+    const badRouteBuf = createBufferedIO();
+    expect(await runCli(['build', '--root', appDir], badRouteBuf.io)).toBe(1);
+    expect(badRouteBuf.err.join('')).toContain('Invalid dynamic parameter name');
+    await rm(badRoutePath);
+
+    // Invalid Cairn config exits 1
+    await writeFile(
+      path.join(appDir, 'cairn.config.ts'),
+      `export default { unknownBuildOption: 123 };\n`,
+      'utf8',
+    );
+    const badConfigBuf = createBufferedIO();
+    expect(await runCli(['build', '--root', appDir], badConfigBuf.io)).toBe(1);
+    expect(badConfigBuf.err.join('')).toContain('unknown option "unknownBuildOption"');
   });
 });

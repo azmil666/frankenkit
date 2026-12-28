@@ -57,9 +57,10 @@ function renderPackageJson(projectName: string): string {
     type: 'module',
     scripts: {
       dev: 'cairn dev',
-      build: 'cairn typegen && tsc --noEmit && vite build',
+      typegen: 'cairn typegen',
+      typecheck: 'tsc --noEmit',
+      build: 'cairn typegen && tsc --noEmit && cairn build',
       preview: 'vite preview',
-      typecheck: 'cairn typegen && tsc --noEmit',
     },
     dependencies: {
       '@cairn/core': '^0.1.0',
