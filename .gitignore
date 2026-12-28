@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+out/
+coverage/
+
+# TypeScript
+*.tsbuildinfo
+
+# Framework-generated files
+.cairn/
+*.cairn.local.*
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Caches
+.cache/
+.temp/
+.tmp/
+.vite/
+.turbo/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Local framework reference checkouts
+# Keep curated research and reference manifests tracked.
+references/**/node_modules/
+references/**/.git/
+references/**/dist/
+references/**/build/
+
+# Local agent state
+.claude/settings.local.json
