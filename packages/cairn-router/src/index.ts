@@ -6,6 +6,7 @@ export {
   useNavigate,
   useParams,
   type CairnRouterProps,
+  type LinkParamsProps,
   type LinkProps,
 } from './components.js';
 export { href } from './href.js';
@@ -23,10 +24,15 @@ export type {
   ErrorBoundaryProps,
   ErrorModuleLoader,
   ErrorRouteModule,
+  ExternalUrl,
+  HasRequiredParams,
   HistoryAdapter,
+  LinkDestination,
+  NavigateDestination,
   NavigateFunction,
   NavigateOptions,
   RegisteredRoutePath,
+  ResolvedHref,
   ResolvedRouteModules,
   RouteComponentProps,
   RouteDefinition,
@@ -36,6 +42,8 @@ export type {
   RouteModule,
   RouteModuleLoader,
   RouteModuleRegistry,
+  RouteParamsFor,
+  RoutePathWithSuffix,
   RouteSegment,
   RouteSegmentKind,
   Router,
@@ -43,4 +51,5 @@ export type {
   RouterSnapshot,
   SpecialRouteDefinition,
   SpecialRouteKind,
+  StaticRoutePath,
 } from './types.js';

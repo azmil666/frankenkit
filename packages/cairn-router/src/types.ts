@@ -97,9 +97,93 @@ export interface CairnRouteRegistry {}
 export type RegisteredRoutePath = keyof CairnRouteRegistry;
 
 /**
+ * External URL formats supported by `<Link>` without requiring registration.
+ */
+export type ExternalUrl =
+  `http://${string}` | `https://${string}` | `mailto:${string}` | `tel:${string}` | `//${string}`;
+
+/**
+ * Allows an optional `?query` or `#hash` suffix on a registered route path.
+ */
+export type RoutePathWithSuffix<TPath extends string> =
+  TPath | `${TPath}?${string}` | `${TPath}#${string}`;
+
+/**
  * Type-safe route destination (falls back to `string` before typegen augments `CairnRouteRegistry`).
  */
-export type RouteDestination = [RegisteredRoutePath] extends [never] ? string : RegisteredRoutePath;
+export type RouteDestination = [RegisteredRoutePath] extends [never]
+  ? string
+  : RoutePathWithSuffix<Extract<RegisteredRoutePath, string>>;
+
+/**
+ * Destination accepted by `<Link>` (registered route or external URL).
+ */
+// `RegisteredRoutePath` is `never` until augmented by `.cairn/types/routes.d.ts` in consumer apps.
+export type LinkDestination = [RegisteredRoutePath] extends [never]
+  ? string
+  : // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
+    RoutePathWithSuffix<Extract<RegisteredRoutePath, string>> | ExternalUrl;
+
+/**
+ * Extracts the parameter map for a given route destination from `CairnRouteRegistry`.
+ */
+export type RouteParamsFor<TTo extends string> = [RegisteredRoutePath] extends [never]
+  ? Readonly<Record<string, string>>
+  : TTo extends RegisteredRoutePath
+    ? CairnRouteRegistry[TTo] extends { readonly params: infer TParams }
+      ? TParams
+      : Record<string, never>
+    : TTo extends `${infer TBase}?${string}`
+      ? TBase extends RegisteredRoutePath
+        ? CairnRouteRegistry[TBase] extends { readonly params: infer TParams }
+          ? TParams
+          : Record<string, never>
+        : Record<string, never>
+      : TTo extends `${infer TBase}#${string}`
+        ? TBase extends RegisteredRoutePath
+          ? CairnRouteRegistry[TBase] extends { readonly params: infer TParams }
+            ? TParams
+            : Record<string, never>
+          : Record<string, never>
+        : Record<string, never>;
+
+/**
+ * Resolves to `true` when `TParams` has at least one required parameter key.
+ */
+export type HasRequiredParams<TParams> =
+  Record<string, never> extends TParams ? false : keyof TParams extends never ? false : true;
+
+declare const CAIRN_HREF_BRAND: unique symbol;
+
+/**
+ * Branded string returned by `href()`, assignable to `string` and accepted by `useNavigate()`.
+ */
+export type ResolvedHref = string & {
+  readonly [CAIRN_HREF_BRAND]: true;
+};
+
+/**
+ * Union of registered route paths that require no dynamic parameters.
+ */
+export type StaticRoutePath = [RegisteredRoutePath] extends [never]
+  ? never
+  : {
+      [K in Extract<RegisteredRoutePath, string>]: HasRequiredParams<
+        CairnRouteRegistry[K] extends { readonly params: infer TParams }
+          ? TParams
+          : Record<string, never>
+      > extends true
+        ? never
+        : K;
+    }[Extract<RegisteredRoutePath, string>];
+
+/**
+ * Destination accepted by `useNavigate()`: static registered routes or `href()` output.
+ */
+export type NavigateDestination = [RegisteredRoutePath] extends [never]
+  ? string
+  : // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
+    RoutePathWithSuffix<StaticRoutePath> | ResolvedHref;
 
 /**
  * Props passed to a leaf route component.
@@ -196,7 +280,10 @@ export interface RouterSnapshot {
 /**
  * Function signature returned by `useNavigate()`.
  */
-export type NavigateFunction = (to: RouteDestination, options?: NavigateOptions) => Promise<void>;
+export type NavigateFunction = (
+  to: NavigateDestination,
+  options?: NavigateOptions,
+) => Promise<void>;
 
 /**
  * Client router instance.

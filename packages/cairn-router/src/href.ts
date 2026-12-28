@@ -1,5 +1,11 @@
 import { CairnError } from '@cairn/core';
-import type { RouteDestination } from './types.js';
+import type {
+  HasRequiredParams,
+  RegisteredRoutePath,
+  ResolvedHref,
+  RouteDestination,
+  RouteParamsFor,
+} from './types.js';
 
 function splitUrlParts(raw: string): {
   readonly pathname: string;
@@ -21,12 +27,9 @@ function splitUrlParts(raw: string): {
 }
 
 /**
- * Builds a URL path by interpolating `[param]` and `[...slug]` segments with `params`.
+ * Internal untyped URL builder shared by `href()` and `<Link />`.
  */
-export function href(
-  to: RouteDestination | (string & {}),
-  params?: Readonly<Record<string, string>>,
-): string {
+export function buildHref(to: string, params?: Readonly<Record<string, string>>): string {
   const { pathname, suffix } = splitUrlParts(to);
 
   if (pathname.length === 0) {
@@ -73,4 +76,17 @@ export function href(
     return `/${finalPathname}${suffix}`;
   }
   return `${finalPathname}${suffix}`;
+}
+
+/**
+ * Builds a URL path by interpolating `[param]` and `[...slug]` segments with `params`.
+ */
+export function href<TTo extends RouteDestination>(
+  ...args: [RegisteredRoutePath] extends [never]
+    ? [to: TTo, params?: Readonly<Record<string, string>>]
+    : HasRequiredParams<RouteParamsFor<TTo>> extends true
+      ? [to: TTo, params: RouteParamsFor<TTo>]
+      : [to: TTo]
+): ResolvedHref {
+  return buildHref(args[0], args[1]) as ResolvedHref;
 }

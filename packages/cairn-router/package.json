@@ -11,6 +11,10 @@
     "./scanner": {
       "types": "./dist/scanner.d.ts",
       "import": "./dist/scanner.js"
+    },
+    "./typegen": {
+      "types": "./dist/typegen.d.ts",
+      "import": "./dist/typegen.js"
     }
   },
   "files": [

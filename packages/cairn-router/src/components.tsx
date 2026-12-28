@@ -13,14 +13,18 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { href } from './href.js';
+import { buildHref } from './href.js';
 import { createRouter, formatLocationUrl, getApplicableErrors } from './router.js';
 import type {
   ErrorBoundaryProps,
+  HasRequiredParams,
+  LinkDestination,
+  NavigateDestination,
   NavigateFunction,
-  RouteDestination,
+  RegisteredRoutePath,
   RouteManifest,
   RouteModuleRegistry,
+  RouteParamsFor,
   Router,
   RouterLocation,
   RouterSnapshot,
@@ -67,7 +71,7 @@ export function useLocation(): RouterLocation {
 export function useNavigate(): NavigateFunction {
   const { router } = useRouterContext('useNavigate');
   return useCallback(
-    (to: RouteDestination, options) => {
+    (to: NavigateDestination, options) => {
       return router.navigate(to, options);
     },
     [router],
@@ -312,14 +316,25 @@ export function CairnRouter(props: CairnRouterProps): ReactElement {
 }
 
 /**
+ * Parameter props for `<Link />`, enforcing required `params` on dynamic routes when typegen is active.
+ */
+export type LinkParamsProps<TTo extends LinkDestination> = [RegisteredRoutePath] extends [never]
+  ? { readonly params?: Readonly<Record<string, string>> | undefined }
+  : HasRequiredParams<RouteParamsFor<TTo>> extends true
+    ? { readonly params: RouteParamsFor<TTo> }
+    : { readonly params?: never };
+
+/**
  * Props for `<Link />`.
  */
-export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
-  readonly to: RouteDestination | (string & {});
-  readonly params?: Readonly<Record<string, string>> | undefined;
+export type LinkProps<TTo extends LinkDestination = LinkDestination> = Omit<
+  AnchorHTMLAttributes<HTMLAnchorElement>,
+  'href'
+> & {
+  readonly to: TTo;
   readonly replace?: boolean | undefined;
   readonly ref?: Ref<HTMLAnchorElement> | undefined;
-}
+} & LinkParamsProps<TTo>;
 
 function isExternalHref(targetHref: string): boolean {
   if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(targetHref)) {
@@ -338,9 +353,16 @@ function isExternalHref(targetHref: string): boolean {
 /**
  * Accessible client-side navigation link that preserves native browser behavior for external or modified clicks.
  */
-export function Link({ to, params, replace, onClick, ref, ...rest }: LinkProps): ReactElement {
+export function Link<TTo extends LinkDestination>({
+  to,
+  params,
+  replace,
+  onClick,
+  ref,
+  ...rest
+}: LinkProps<TTo>): ReactElement {
   const { router } = useRouterContext('Link');
-  const resolvedHref = href(to, params);
+  const resolvedHref = buildHref(to, params);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>): void => {
     onClick?.(event);

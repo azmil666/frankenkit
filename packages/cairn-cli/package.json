@@ -17,6 +17,7 @@
   ],
   "dependencies": {
     "@cairn/core": "workspace:*",
+    "@cairn/router": "workspace:*",
     "@cairn/vite": "workspace:*",
     "create-cairn": "workspace:*"
   },

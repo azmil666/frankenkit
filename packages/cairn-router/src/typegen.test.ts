@@ -1,0 +1,318 @@
+import { execFile } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { afterEach, describe, expect, it } from 'vitest';
+import { generateRouteTypes } from './typegen.js';
+
+const execFileAsync = promisify(execFile);
+const tempDirs: string[] = [];
+
+async function makeTempDir(prefix = 'cairn-typegen-test-'): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+async function createRouteFiles(routesDir: string, files: readonly string[]): Promise<void> {
+  for (const rel of files) {
+    const full = path.join(routesDir, rel);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(full, 'export default function Route() { return null; }\n', 'utf8');
+  }
+}
+
+async function exists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+describe('@cairn/router/typegen', () => {
+  it('generates deterministic declarations for static, index, dynamic, multi-param, catch-all, and grouped routes', async () => {
+    const root = await makeTempDir();
+    const routesDir = path.join(root, 'app/routes');
+    await createRouteFiles(routesDir, [
+      'index.tsx',
+      'about.tsx',
+      'users/index.tsx',
+      'users/[userId].tsx',
+      'orgs/[orgId]/repos/[repoId].tsx',
+      'docs/[...slug].tsx',
+      '(marketing)/pricing.tsx',
+      '_layout.tsx',
+      '_error.tsx',
+      '_not-found.tsx',
+      '_components/Button.tsx',
+      'about.test.tsx',
+    ]);
+
+    const result = await generateRouteTypes({ root, routesDir });
+
+    expect(result.routeCount).toBe(7);
+    expect(result.removedFiles).toEqual([]);
+    expect(result.writtenFiles).toHaveLength(8); // routes.d.ts + 7 route +types files
+
+    const registry = await readFile(path.join(result.outDir, 'routes.d.ts'), 'utf8');
+    expect(registry).toContain("'/': { readonly params: Record<string, never> };");
+    expect(registry).toContain("'/about': { readonly params: Record<string, never> };");
+    expect(registry).toContain("'/pricing': { readonly params: Record<string, never> };");
+    expect(registry).toContain("'/users': { readonly params: Record<string, never> };");
+    expect(registry).toContain(
+      "'/users/[userId]': { readonly params: { readonly userId: string } };",
+    );
+    expect(registry).toContain(
+      "'/orgs/[orgId]/repos/[repoId]': { readonly params: { readonly orgId: string; readonly repoId: string } };",
+    );
+    expect(registry).toContain(
+      "'/docs/[...slug]': { readonly params: { readonly slug: string } };",
+    );
+
+    // Identical basenames in separate directories do not collide
+    const rootIndexDecl = await readFile(
+      path.join(result.outDir, 'app/routes/+types/index.d.ts'),
+      'utf8',
+    );
+    const usersIndexDecl = await readFile(
+      path.join(result.outDir, 'app/routes/users/+types/index.d.ts'),
+      'utf8',
+    );
+    expect(rootIndexDecl).toContain("export type Id = 'routes/index';");
+    expect(usersIndexDecl).toContain("export type Id = 'routes/users/index';");
+
+    const userDecl = await readFile(
+      path.join(result.outDir, 'app/routes/users/+types/[userId].d.ts'),
+      'utf8',
+    );
+    expect(userDecl).toContain("export type Destination = '/users/[userId]';");
+    expect(userDecl).toContain('readonly userId: string;');
+
+    // Special and ignored files do not emit per-route +types files
+    expect(await exists(path.join(result.outDir, 'app/routes/+types/_layout.d.ts'))).toBe(false);
+    expect(await exists(path.join(result.outDir, 'app/routes/+types/_error.d.ts'))).toBe(false);
+    expect(await exists(path.join(result.outDir, 'app/routes/+types/_not-found.d.ts'))).toBe(false);
+    expect(
+      await exists(path.join(result.outDir, 'app/routes/_components/+types/Button.d.ts')),
+    ).toBe(false);
+  });
+
+  it('is idempotent on re-run, cleans stale declarations on removal/rename, and preserves unrelated files', async () => {
+    const root = await makeTempDir();
+    const routesDir = path.join(root, 'app/routes');
+    await createRouteFiles(routesDir, ['index.tsx', 'old-page.tsx']);
+
+    const first = await generateRouteTypes({ root, routesDir });
+    expect(first.writtenFiles).toHaveLength(3);
+
+    // Unrelated user file inside .cairn/ and .cairn/types/ must never be deleted
+    const unrelatedInCairn = path.join(root, '.cairn/notes.txt');
+    const unrelatedInTypes = path.join(root, '.cairn/types/custom.d.ts');
+    await writeFile(unrelatedInCairn, 'keep me', 'utf8');
+    await writeFile(unrelatedInTypes, '// custom user declaration\n', 'utf8');
+
+    // Second run with no changes writes zero files
+    const second = await generateRouteTypes({ root, routesDir });
+    expect(second.writtenFiles).toEqual([]);
+    expect(second.unchangedFiles).toHaveLength(3);
+    expect(second.removedFiles).toEqual([]);
+
+    // Rename old-page.tsx -> new-page.tsx
+    await rm(path.join(routesDir, 'old-page.tsx'));
+    await createRouteFiles(routesDir, ['new-page.tsx']);
+
+    const third = await generateRouteTypes({ root, routesDir });
+    expect(third.removedFiles).toEqual([
+      path.join(third.outDir, 'app/routes/+types/old-page.d.ts'),
+    ]);
+    expect(await exists(path.join(third.outDir, 'app/routes/+types/old-page.d.ts'))).toBe(false);
+    expect(await exists(path.join(third.outDir, 'app/routes/+types/new-page.d.ts'))).toBe(true);
+    expect(await readFile(unrelatedInCairn, 'utf8')).toBe('keep me');
+    expect(await readFile(unrelatedInTypes, 'utf8')).toBe('// custom user declaration\n');
+  });
+
+  it('handles empty routesDir, spaces in paths, custom routesDir, and preserves valid output on error', async () => {
+    const emptyRoot = await makeTempDir();
+    const emptyRoutes = path.join(emptyRoot, 'app/routes');
+    await mkdir(emptyRoutes, { recursive: true });
+    const emptyResult = await generateRouteTypes({ root: emptyRoot, routesDir: emptyRoutes });
+    expect(emptyResult.routeCount).toBe(0);
+    expect(await exists(path.join(emptyResult.outDir, 'routes.d.ts'))).toBe(true);
+
+    // Spaces in path + custom routesDir
+    const spacedRoot = await makeTempDir('cairn space test-');
+    const customRoutes = path.join(spacedRoot, 'src/pages');
+    await createRouteFiles(customRoutes, ['index.tsx', 'blog/[slug].tsx']);
+    const spacedResult = await generateRouteTypes({ root: spacedRoot, routesDir: customRoutes });
+    expect(await exists(path.join(spacedResult.outDir, 'src/pages/blog/+types/[slug].d.ts'))).toBe(
+      true,
+    );
+
+    // Invalid route added later must fail without deleting previous valid declarations
+    await createRouteFiles(customRoutes, ['[bad-param].tsx']);
+    await expect(generateRouteTypes({ root: spacedRoot, routesDir: customRoutes })).rejects.toThrow(
+      'Invalid dynamic parameter name',
+    );
+    expect(await exists(path.join(spacedResult.outDir, 'src/pages/blog/+types/[slug].d.ts'))).toBe(
+      true,
+    );
+  });
+
+  it('passes real tsc --noEmit type-level checks for Route types, href(), and <Link>', async () => {
+    const fixtureRoot = await makeTempDir('cairn-tsc-fixture-');
+    const routesDir = path.join(fixtureRoot, 'app/routes');
+    await createRouteFiles(routesDir, [
+      'index.tsx',
+      'about.tsx',
+      'users/[userId].tsx',
+      'docs/[...slug].tsx',
+    ]);
+
+    await generateRouteTypes({ root: fixtureRoot, routesDir });
+
+    // Link workspace node_modules packages so tsc resolves @cairn/router, react, and @types/react
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+    const fixtureNodeModules = path.join(fixtureRoot, 'node_modules');
+    await mkdir(path.join(fixtureNodeModules, '@cairn'), { recursive: true });
+    await mkdir(path.join(fixtureNodeModules, '@types'), { recursive: true });
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-router'),
+      path.join(fixtureNodeModules, '@cairn/router'),
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-core'),
+      path.join(fixtureNodeModules, '@cairn/core'),
+    );
+    await symlink(
+      path.join(repoRoot, 'node_modules/react'),
+      path.join(fixtureNodeModules, 'react'),
+    );
+    await symlink(
+      path.join(repoRoot, 'node_modules/@types/react'),
+      path.join(fixtureNodeModules, '@types/react'),
+    );
+
+    await writeFile(
+      path.join(fixtureRoot, 'tsconfig.json'),
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: 'ES2022',
+            lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            jsx: 'react-jsx',
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            skipLibCheck: true,
+            noEmit: true,
+            rootDirs: ['.', './.cairn/types'],
+          },
+          include: ['app', '.cairn/types/**/*'],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    await writeFile(
+      path.join(routesDir, 'users/[userId].tsx'),
+      `import type { ReactElement } from 'react';
+import { href, Link, useNavigate } from '@cairn/router';
+import type { Route } from './+types/[userId]';
+
+const _id: Route.Id = 'routes/users/[userId]';
+const _path: Route.Path = '/users/:userId';
+const _dest: Route.Destination = '/users/[userId]';
+void _id;
+void _path;
+void _dest;
+
+export default function UserPage({ params }: Route.ComponentProps): ReactElement {
+  const uid: string = params.userId;
+
+  // Valid href() calls
+  const h1 = href('/');
+  const h2 = href('/about');
+  const h3 = href('/about?tab=team#bio');
+  const h4 = href('/users/[userId]', { userId: uid });
+  const h5 = href('/docs/[...slug]', { slug: 'guides/intro' });
+  void [h1, h2, h3, h4, h5];
+
+  // Invalid href() calls caught at compile time:
+  // @ts-expect-error unknown destination
+  href('/does-not-exist');
+  // @ts-expect-error missing required parameter
+  href('/users/[userId]');
+  // @ts-expect-error wrong parameter name
+  href('/users/[userId]', { id: uid });
+  // @ts-expect-error unnecessary parameter on static route
+  href('/about', { extra: '1' });
+
+  const navigate = useNavigate();
+  void navigate('/');
+  void navigate('/about', { replace: true });
+  void navigate('/about?tab=1#top');
+  void navigate(href('/'));
+  void navigate(href('/users/[userId]', { userId: uid }));
+  void navigate(href('/users/[userId]?tab=profile', { userId: uid }));
+  // @ts-expect-error unknown navigate destination
+  void navigate('/does-not-exist');
+  // @ts-expect-error raw dynamic pattern without href()
+  void navigate('/users/[userId]');
+
+  return (
+    <div>
+      <Link to="/">Home</Link>
+      <Link to="/about">About</Link>
+      <Link to="/about?ref=nav#top">AboutSuffix</Link>
+      <Link to="/users/[userId]" params={{ userId: uid }}>
+        User
+      </Link>
+      <Link to="/docs/[...slug]" params={{ slug: 'a/b' }}>
+        Docs
+      </Link>
+      <Link to="https://example.com">External</Link>
+
+      {/* @ts-expect-error unknown Link destination */}
+      <Link to="/does-not-exist">Invalid</Link>
+      {/* @ts-expect-error missing required Link params */}
+      <Link to="/users/[userId]">MissingParams</Link>
+      {/* @ts-expect-error wrong Link param key */}
+      <Link to="/users/[userId]" params={{ wrong: uid }}>
+        WrongParam
+      </Link>
+    </div>
+  );
+}
+`,
+      'utf8',
+    );
+
+    const tscBin = path.join(repoRoot, 'node_modules/.bin/tsc');
+    try {
+      const { stdout, stderr } = await execFileAsync(tscBin, [
+        '--noEmit',
+        '-p',
+        path.join(fixtureRoot, 'tsconfig.json'),
+      ]);
+      expect(stdout).toBe('');
+      expect(stderr).toBe('');
+    } catch (error: unknown) {
+      const execErr = error as { stdout?: string; stderr?: string; message?: string };
+      throw new Error(
+        `tsc --noEmit failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
+        { cause: error },
+      );
+    }
+  });
+});

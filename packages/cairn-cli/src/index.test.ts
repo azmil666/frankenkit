@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -93,5 +93,66 @@ describe('@cairn/cli', () => {
     const errBuf = createBufferedIO();
     expect(await runCli(['dev', '--root', dir], errBuf.io)).toBe(1);
     expect(errBuf.err.join('')).toContain('"server.port" must be an integer');
+  });
+
+  it('runs cairn typegen with --help, --root, default cwd, and fails cleanly on errors without starting Vite', async () => {
+    const helpBuf = createBufferedIO();
+    expect(await runCli(['typegen', '--help'], helpBuf.io)).toBe(0);
+    expect(helpBuf.out.join('')).toContain('Usage: cairn typegen');
+
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'cairn-cli-typegen-'));
+    tempDirs.push(rootDir);
+    await writeFile(
+      path.join(rootDir, 'cairn.config.ts'),
+      `export default { routesDir: 'src/pages' };\n`,
+      'utf8',
+    );
+    await mkdir(path.join(rootDir, 'src/pages'), { recursive: true });
+    await writeFile(
+      path.join(rootDir, 'src/pages/index.tsx'),
+      'export default function Home() { return null; }\n',
+      'utf8',
+    );
+
+    const startDevServerSpy = vi.fn();
+    const okBuf = createBufferedIO();
+    expect(
+      await runCli(['typegen', '--root', rootDir], okBuf.io, {
+        startDevServer: startDevServerSpy,
+      }),
+    ).toBe(0);
+    expect(okBuf.out.join('')).toContain('Generated route types for 1 route(s)');
+    expect(startDevServerSpy).not.toHaveBeenCalled();
+
+    // Default cwd behavior
+    const prevCwd = process.cwd();
+    process.chdir(rootDir);
+    try {
+      const cwdBuf = createBufferedIO();
+      expect(await runCli(['typegen'], cwdBuf.io)).toBe(0);
+      expect(cwdBuf.out.join('')).toContain('0 written, 2 unchanged');
+    } finally {
+      process.chdir(prevCwd);
+    }
+
+    // Invalid route fails with non-zero exit
+    await writeFile(
+      path.join(rootDir, 'src/pages/[bad-id].tsx'),
+      'export default function Bad() { return null; }\n',
+      'utf8',
+    );
+    const badRouteBuf = createBufferedIO();
+    expect(await runCli(['typegen', '--root', rootDir], badRouteBuf.io)).toBe(1);
+    expect(badRouteBuf.err.join('')).toContain('Invalid dynamic parameter name');
+
+    // Invalid config fails with non-zero exit
+    await writeFile(
+      path.join(rootDir, 'cairn.config.ts'),
+      `export default { unknownOption: true };\n`,
+      'utf8',
+    );
+    const badCfgBuf = createBufferedIO();
+    expect(await runCli(['typegen', '--root', rootDir], badCfgBuf.io)).toBe(1);
+    expect(badCfgBuf.err.join('')).toContain('unknown option');
   });
 });

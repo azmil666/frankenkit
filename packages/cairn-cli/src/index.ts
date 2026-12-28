@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CAIRN_VERSION } from '@cairn/core';
-import { startDevServer, type StartDevServerOptions } from '@cairn/vite';
+import { generateRouteTypes } from '@cairn/router/typegen';
+import { loadCairnConfig, startDevServer, type StartDevServerOptions } from '@cairn/vite';
 import { scaffoldProject } from 'create-cairn';
 
 /**
@@ -17,6 +18,7 @@ export interface CliIO {
  */
 export interface CliDependencies {
   readonly startDevServer?: (options?: StartDevServerOptions) => Promise<unknown>;
+  readonly generateRouteTypes?: typeof generateRouteTypes;
 }
 
 const DEFAULT_IO: CliIO = {
@@ -32,6 +34,7 @@ Usage:
 Commands:
   create [dir]   Scaffold a new minimal Cairn React + TypeScript application
   dev            Start the Cairn development server
+  typegen        Generate TypeScript route declarations in .cairn/types
 
 Options:
   -h, --help     Show this help message
@@ -45,6 +48,13 @@ Options:
   -p, --port <port>  Preferred port number (falls back if occupied)
   --root <dir>       Project root directory (defaults to cwd)
   -h, --help         Show this help message
+`;
+
+const TYPEGEN_HELP_TEXT = `Usage: cairn typegen [options]
+
+Options:
+  --root <dir>   Project root directory (defaults to cwd)
+  -h, --help     Show this help message
 `;
 
 async function handleCreate(args: readonly string[], io: CliIO): Promise<number> {
@@ -131,6 +141,40 @@ async function handleDev(
   return 0;
 }
 
+async function handleTypegen(
+  args: readonly string[],
+  io: CliIO,
+  deps?: CliDependencies,
+): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    allowPositionals: false,
+    options: {
+      root: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    io.stdout(TYPEGEN_HELP_TEXT);
+    return 0;
+  }
+
+  const root = values.root !== undefined ? path.resolve(values.root) : process.cwd();
+  const loaded = await loadCairnConfig(root);
+  const runTypegen = deps?.generateRouteTypes ?? generateRouteTypes;
+  const result = await runTypegen({
+    root: loaded.root,
+    routesDir: loaded.routesDirAbsolute,
+  });
+
+  io.stdout(
+    `Generated route types for ${String(result.routeCount)} route(s) in ${result.outDir} ` +
+      `(${String(result.writtenFiles.length)} written, ${String(result.unchangedFiles.length)} unchanged, ${String(result.removedFiles.length)} removed)\n`,
+  );
+  return 0;
+}
+
 /**
  * Executes the Cairn CLI with the provided arguments and returns an exit code.
  */
@@ -175,6 +219,9 @@ export async function runCli(
     if (command === 'dev') {
       return handleDev(['--help'], io, deps);
     }
+    if (command === 'typegen') {
+      return handleTypegen(['--help'], io, deps);
+    }
     io.stdout(HELP_TEXT);
     return 0;
   }
@@ -193,6 +240,17 @@ export async function runCli(
     try {
       const rawDevArgs = argv.slice(argv.indexOf('dev') + 1);
       return await handleDev(rawDevArgs, io, deps);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      io.stderr(`Error: ${message}\n`);
+      return 1;
+    }
+  }
+
+  if (command === 'typegen') {
+    try {
+      const rawTypegenArgs = argv.slice(argv.indexOf('typegen') + 1);
+      return await handleTypegen(rawTypegenArgs, io, deps);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);
