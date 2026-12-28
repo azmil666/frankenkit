@@ -72,15 +72,16 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ## M5 — SSR & Hydration
 
-**Goal**: Implement `@cairn/server`, `@cairn/react`, `@cairn/node`, multi-environment SSR builds, per-route SSG, and `cairn start` using stable React 19 APIs.
+**Goal**: Implement opt-in Server-Side Rendering (`ssr: true`), client hydration, Web Fetch request runtime, and Node production serving using stable React 19 APIs (`renderToPipeableStream`, `hydrateRoot`).
 
 **Deliverables**:
 
-- Multi-environment `createBuilder()` / `builder.buildApp()` (`client` -> `ssr`) and AST boundary transforms (`loader`/`action` stripping, 3-way `defineServerFn`, `cairn/server-only` & `cairn/client-only` guards).
-- `@cairn/server`: Fetch `Request`/`Response` handler, `loader`/`action` execution, `defineServerFn` RPC dispatcher, `AsyncLocalStorage` context, CSRF/Origin validation.
-- `@cairn/react`: `renderToReadableStream` / `renderToPipeableStream` SSR, `hydrateRoot` client hydration, `<Scripts />`, `<Meta />`, `<Links />`, structured hydration payload serializer.
-- Per-route SSG via `export const prerender = true` using `react-dom/static` `prerender()`.
-- `@cairn/node` (`node:http` to Web Fetch bridge + static asset serving), `cairn start`, and E2E verification on `examples/basic`.
+- **Phase 5.1**: `@cairn/core` `ssr` config flag (default `false`), `@cairn/router` `base` parity, and `@cairn/server` (`createCairnHandler`, `AsyncLocalStorage` `RequestContext`, `redirect`, 404/500 responses).
+- **Phase 5.2**: `@cairn/react` (`@cairn/react/server` `renderCairnToStream` + document shell `<Links />`/`<Scripts />`, XSS-safe `#__CAIRN_DATA__`, and `@cairn/react/client` `hydrateCairn` preloading initial lazy chunks before `hydrateRoot`).
+- **Phase 5.3**: `@cairn/vite` `cairn/server-only` & `cairn/client-only` virtual boundary guards and `createBuilder()` (`client` -> `ssr`) behind `buildProject()` when `ssr: true`.
+- **Phase 5.4**: `@cairn/vite` dev SSR middleware (`RunnableDevEnvironment`), CSS FOUC prevention via `EnvironmentModuleGraph`, and dual-environment route invalidation.
+- **Phase 5.5**: `@cairn/node` (`node:http` Fetch bridge, static asset serving, `SIGINT`/`SIGTERM` shutdown), `cairn start` CLI command, `--ssr` template support, and hydration E2E tests.
+- _(Explicitly deferred after the M5 SSR foundation: `loader`/`action` + AST export stripping, `defineServerFn` 3-way RPC transform, per-route SSG `prerender`, middleware ecosystem, and non-Node deployment adapters.)_
 
 ---
 
