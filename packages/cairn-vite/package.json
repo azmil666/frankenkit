@@ -1,0 +1,29 @@
+{
+  "name": "@cairn/vite",
+  "version": "0.1.0",
+  "description": "Vite 8 integration plugin for Cairn",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@cairn/core": "workspace:*",
+    "@cairn/router": "workspace:*"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

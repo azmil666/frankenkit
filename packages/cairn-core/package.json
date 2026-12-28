@@ -1,0 +1,19 @@
+{
+  "name": "@cairn/core",
+  "version": "0.1.0",
+  "description": "Core types, configuration helpers, and invariants for Cairn",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

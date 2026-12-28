@@ -1,0 +1,21 @@
+{
+  "name": "create-cairn",
+  "version": "0.1.0",
+  "description": "Project scaffolding CLI for Cairn applications",
+  "type": "module",
+  "bin": {
+    "create-cairn": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

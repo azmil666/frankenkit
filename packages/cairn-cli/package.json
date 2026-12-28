@@ -1,0 +1,29 @@
+{
+  "name": "@cairn/cli",
+  "version": "0.1.0",
+  "description": "Command-line interface for Cairn",
+  "type": "module",
+  "bin": {
+    "cairn": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@cairn/core": "workspace:*",
+    "@cairn/vite": "workspace:*",
+    "create-cairn": "workspace:*"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "references": [
+    { "path": "../cairn-core" },
+    { "path": "../cairn-vite" },
+    { "path": "../create-cairn" }
+  ],
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

@@ -1,0 +1,85 @@
+# Cairn Implementation Roadmap
+
+This roadmap translates the Milestone 0 architectural research and ADRs (`research/decisions/ADR-001` through `ADR-005`) into concrete implementation milestones.
+
+## Guiding Principles
+
+- **Web Standards First**: Universal Fetch `Request` / `Response` server contract.
+- **Proven Infrastructure**: Build on Vite 8 (`Environment API` + `Rolldown`) and stable React 19 (`19.3.x`) APIs.
+- **Strict Package Boundaries**: Acyclic ESM-only monorepo (`@cairn/core` at the base).
+- **Incremental Delivery**: Each milestone has an explicit acceptance gate; do not build future-milestone abstractions prematurely.
+
+---
+
+## M1.0 — Repository Foundation (Current)
+
+**Goal**: Establish the monorepo, tooling, documentation, initial package boundaries, CLI entrypoint, and minimal React + TypeScript project scaffolding.
+
+**Deliverables**:
+
+- Foundation docs (`docs/roadmap.md`, `docs/development-workflow.md`, `docs/architecture-principles.md`).
+- `pnpm` workspace, strict `tsconfig.base.json` (`isolatedDeclarations`, `verbatimModuleSyntax`), ESLint, Prettier, Vitest, and GitHub Actions CI (Node 22 & 24 matrix).
+- Initial packages: `@cairn/core`, `@cairn/router`, `@cairn/vite`, `@cairn/cli`, `create-cairn`.
+- CLI foundation: `cairn --help`, `cairn --version`, `cairn create`, `cairn dev` (stub).
+- Minimal React + TypeScript + Vite 8 example app (`examples/basic`) and verified standalone generation in a clean temporary directory.
+
+**Scaffolding Limitation**: Generated projects reference `@cairn/core`, `@cairn/router`, and `@cairn/vite` at `^0.1.0`, which are not yet published to npm. See `docs/development-workflow.md` for the temporary local package installation workflow.
+
+**Acceptance Gate**: Clean `pnpm install`, `pnpm typecheck`, `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm test`, and standalone project generation + install + build in a clean temp directory.
+
+---
+
+## M2 — Development Engine, Vite Integration, `cairn dev`, HMR & Configuration Loading
+
+**Goal**: Implement the Vite 8 development engine in `@cairn/vite`, configuration loading, `cairn dev`, and React Fast Refresh HMR.
+
+**Deliverables**:
+
+- Configuration loader for `cairn.config.ts` with validation and defaults.
+- `@cairn/vite` development server orchestration (`client` and `ssr` environments isolated behind internal wrappers).
+- Working `cairn dev` CLI command backed by Vite 8 DevServer and HMR.
+
+---
+
+## M3 — File-Based Routing & Typegen
+
+**Goal**: Implement `@cairn/router` and out-of-band TypeScript type generation in `.cairn/types/`.
+
+**Deliverables**:
+
+- `@cairn/router/scanner` for `app/routes/` (`index.tsx`, `[id].tsx`, `[...slug].tsx`, `[[lang]]`, `(group)`, `_layout.tsx`, `_error.tsx`, API routes).
+- Deterministic specificity-ranked URL matcher (`matchRoutes`).
+- React router primitives (`<CairnRouterProvider>`, `<Outlet>`, `<Link>`, `useParams`).
+- `.cairn/types/` generator (`routes.d.ts` and per-route `+types.d.ts`) and `cairn typegen`.
+
+---
+
+## M4 — Production Build
+
+**Goal**: Implement the production build pipeline, compile-time boundary enforcement, and `cairn build`.
+
+**Deliverables**:
+
+- `builder.buildApp()` production pipeline (`client` manifest -> `ssr` bundle via Rolldown).
+- AST boundary transforms: strip server-only route exports from `client`, 3-way `defineServerFn` transform, `cairn/server-only` and `cairn/client-only` enforcement.
+- `cairn build` command and package boundary verification (`publint`, `@arethetypeswrong/cli`).
+
+---
+
+## M5 — SSR & Hydration
+
+**Goal**: Implement `@cairn/server`, `@cairn/react`, `@cairn/node`, per-route SSG, and `cairn start` using stable React 19 APIs.
+
+**Deliverables**:
+
+- `@cairn/server`: Fetch `Request`/`Response` handler, `loader`/`action` execution, `defineServerFn` RPC dispatcher, `AsyncLocalStorage` context, CSRF/Origin validation.
+- `@cairn/react`: `renderToReadableStream` / `renderToPipeableStream` SSR, `hydrateRoot` client hydration, `<Scripts />`, `<Meta />`, `<Links />`, structured hydration payload serializer.
+- Per-route SSG via `export const prerender = true` using `react-dom/static` `prerender()`.
+- `@cairn/node` (`node:http` to Web Fetch bridge + static asset serving), `cairn start`, and E2E verification on `examples/basic`.
+
+---
+
+## Post-MVP (Phase 5+)
+
+- Non-Node deployment adapters (Cloudflare Workers, Bun, Deno, Vercel).
+- Middleware ecosystem and optional React Server Components (RSC) exploration once `react-server-dom-*` stabilizes.

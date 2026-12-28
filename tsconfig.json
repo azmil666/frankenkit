@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/cairn-core" },
+    { "path": "packages/cairn-router" },
+    { "path": "packages/cairn-vite" },
+    { "path": "packages/create-cairn" },
+    { "path": "packages/cairn-cli" }
+  ]
+}
