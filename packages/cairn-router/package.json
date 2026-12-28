@@ -1,7 +1,7 @@
 {
   "name": "@cairn/router",
   "version": "0.1.0",
-  "description": "File-based routing primitives and URL matcher for Cairn",
+  "description": "File-based routing primitives, URL matcher, and React router runtime for Cairn",
   "type": "module",
   "exports": {
     ".": {
@@ -23,10 +23,9 @@
   "peerDependencies": {
     "react": "^19.3.0"
   },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1"
   },
   "engines": {
     "node": ">=22.12.0"

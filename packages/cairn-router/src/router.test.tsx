@@ -1,0 +1,999 @@
+// @vitest-environment jsdom
+import { act, StrictMode, useEffect, useState, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CairnRouter,
+  createRouter,
+  href,
+  Link,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useParams,
+  type ErrorBoundaryProps,
+  type RouteDefinition,
+  type RouteManifest,
+  type RouteModule,
+  type RouteModuleRegistry,
+} from './index.js';
+
+// Enable React 19 act() environment in jsdom
+(globalThis as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
+
+function makeRoute(
+  id: string,
+  segments: RouteDefinition['segments'],
+  options?: {
+    readonly layoutIds?: readonly string[];
+    readonly errorId?: string;
+    readonly notFoundId?: string;
+    readonly isIndex?: boolean;
+  },
+): RouteDefinition {
+  const path =
+    segments.length === 0
+      ? '/'
+      : `/${segments
+          .map((s) =>
+            s.kind === 'static' ? s.value : s.kind === 'dynamic' ? `:${s.name}` : `*${s.name}`,
+          )
+          .join('/')}`;
+  const paramNames = segments
+    .filter((s) => s.kind !== 'static')
+    .map((s) => (s.kind === 'static' ? '' : s.name));
+
+  return {
+    id,
+    path,
+    file: `${id.replace(/^routes\//, '')}.tsx`,
+    segments,
+    paramNames,
+    parentId: options?.layoutIds?.[options.layoutIds.length - 1],
+    layoutIds: options?.layoutIds ?? [],
+    errorId: options?.errorId,
+    notFoundId: options?.notFoundId,
+    isIndex: options?.isIndex ?? segments.length === 0,
+  };
+}
+
+let container: HTMLDivElement | undefined;
+let root: Root | undefined;
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+  container = document.createElement('div');
+  document.body.appendChild(container);
+});
+
+afterEach(() => {
+  if (root) {
+    const activeRoot = root;
+    root = undefined;
+    act(() => {
+      activeRoot.unmount();
+    });
+  }
+  container?.remove();
+  container = undefined;
+  vi.restoreAllMocks();
+});
+
+function renderApp(element: ReactElement): HTMLDivElement {
+  if (!container) {
+    throw new Error('Test container missing');
+  }
+  root = createRoot(container);
+  act(() => {
+    root?.render(element);
+  });
+  return container;
+}
+
+describe('@cairn/router runtime (Phase 3.2)', () => {
+  it('interpolates parameters and preserves query/hash in href()', () => {
+    expect(href('/')).toBe('/');
+    expect(href('about')).toBe('/about');
+    expect(href('about?tab=1#top')).toBe('/about?tab=1#top');
+    expect(href('https://example.com/a')).toBe('https://example.com/a');
+    expect(href('/users/[userId]', { userId: 'ada lovelace' })).toBe('/users/ada%20lovelace');
+    expect(href('/docs/[...slug]?tab=api#install', { slug: 'guide/quick start' })).toBe(
+      '/docs/guide/quick%20start?tab=api#install',
+    );
+    expect(() => href('/users/[userId]')).toThrow('Missing required route parameter "userId"');
+  });
+
+  it('initializes on root, static, dynamic, catch-all, unknown routes and preserves query/hash', () => {
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/index', []),
+        makeRoute('routes/about', [{ kind: 'static', value: 'about' }]),
+        makeRoute('routes/users/[userId]', [
+          { kind: 'static', value: 'users' },
+          { kind: 'dynamic', name: 'userId' },
+        ]),
+        makeRoute('routes/docs/[...slug]', [
+          { kind: 'static', value: 'docs' },
+          { kind: 'catch-all', name: 'slug' },
+        ]),
+      ],
+      layouts: [],
+      errors: [],
+      notFounds: [],
+    };
+
+    function HomePage(): ReactElement {
+      return <h1>Home</h1>;
+    }
+    function AboutPage(): ReactElement {
+      const loc = useLocation();
+      return (
+        <div data-testid="about">
+          About:{loc.pathname}
+          {loc.search}
+          {loc.hash}
+        </div>
+      );
+    }
+    function UserPage(): ReactElement {
+      const params = useParams();
+      return <div data-testid="user">User:{params['userId']}</div>;
+    }
+    function DocsPage(): ReactElement {
+      const params = useParams();
+      return <div data-testid="docs">Docs:{params['slug']}</div>;
+    }
+
+    const modules: RouteModuleRegistry = {
+      routes: {
+        'routes/index': { default: HomePage },
+        'routes/about': { default: AboutPage },
+        'routes/users/[userId]': { default: UserPage },
+        'routes/docs/[...slug]': { default: DocsPage },
+      },
+    };
+
+    // Root
+    const c1 = renderApp(<CairnRouter manifest={manifest} modules={modules} initialUrl="/" />);
+    expect(c1.textContent).toBe('Home');
+    act(() => {
+      root?.unmount();
+      root = undefined;
+    });
+
+    // Static with query + hash
+    const c2 = renderApp(
+      <CairnRouter manifest={manifest} modules={modules} initialUrl="/about?tab=team#bio" />,
+    );
+    expect(c2.textContent).toBe('About:/about?tab=team#bio');
+    act(() => {
+      root?.unmount();
+      root = undefined;
+    });
+
+    // Dynamic encoded
+    const c3 = renderApp(
+      <CairnRouter manifest={manifest} modules={modules} initialUrl="/users/ada%20lovelace" />,
+    );
+    expect(c3.textContent).toBe('User:ada lovelace');
+    act(() => {
+      root?.unmount();
+      root = undefined;
+    });
+
+    // Catch-all
+    const c4 = renderApp(
+      <CairnRouter manifest={manifest} modules={modules} initialUrl="/docs/a/b/c" />,
+    );
+    expect(c4.textContent).toBe('Docs:a/b/c');
+    act(() => {
+      root?.unmount();
+      root = undefined;
+    });
+
+    // Unknown fallback
+    const c5 = renderApp(
+      <CairnRouter manifest={manifest} modules={modules} initialUrl="/missing-page" />,
+    );
+    expect(c5.textContent).toContain('404');
+  });
+
+  it('composes nested layouts, preserves sibling layout state, and isolates sibling route groups', async () => {
+    const events: string[] = [];
+
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/(marketing)/about', [{ kind: 'static', value: 'about' }], {
+          layoutIds: ['routes/_layout', 'routes/(marketing)/_layout'],
+        }),
+        makeRoute('routes/(dashboard)/settings', [{ kind: 'static', value: 'settings' }], {
+          layoutIds: ['routes/_layout', 'routes/(dashboard)/_layout'],
+        }),
+        makeRoute('routes/(dashboard)/profile', [{ kind: 'static', value: 'profile' }], {
+          layoutIds: ['routes/_layout', 'routes/(dashboard)/_layout'],
+        }),
+        makeRoute(
+          'routes/docs/[slug]',
+          [
+            { kind: 'static', value: 'docs' },
+            { kind: 'dynamic', name: 'slug' },
+          ],
+          {
+            layoutIds: ['routes/_layout', 'routes/docs/_layout'],
+          },
+        ),
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+        {
+          id: 'routes/(marketing)/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '(marketing)',
+          file: '(marketing)/_layout.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+        {
+          id: 'routes/(dashboard)/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '(dashboard)',
+          file: '(dashboard)/_layout.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+        {
+          id: 'routes/docs/_layout',
+          kind: 'layout',
+          scopePath: '/docs',
+          dir: 'docs',
+          file: 'docs/_layout.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+      errors: [],
+      notFounds: [],
+    };
+
+    function RootLayout(): ReactElement {
+      useEffect(() => {
+        events.push('mount:root');
+        return () => {
+          events.push('unmount:root');
+        };
+      }, []);
+      return (
+        <div data-testid="root-layout">
+          <Outlet />
+        </div>
+      );
+    }
+
+    function MarketingLayout(): ReactElement {
+      useEffect(() => {
+        events.push('mount:marketing');
+        return () => {
+          events.push('unmount:marketing');
+        };
+      }, []);
+      return (
+        <div data-testid="marketing-layout">
+          <span>Marketing|</span>
+          <Outlet />
+        </div>
+      );
+    }
+
+    function DashboardLayout(): ReactElement {
+      const [count, setCount] = useState(0);
+      useEffect(() => {
+        events.push('mount:dashboard');
+        return () => {
+          events.push('unmount:dashboard');
+        };
+      }, []);
+      return (
+        <div data-testid="dashboard-layout">
+          <button
+            type="button"
+            data-testid="dash-inc"
+            onClick={() => {
+              setCount((c) => c + 1);
+            }}
+          >
+            DashCount:{count}
+          </button>
+          <Outlet />
+        </div>
+      );
+    }
+
+    function DocsLayout(): ReactElement {
+      return (
+        <div data-testid="docs-layout">
+          <span>DocsShell|</span>
+          <Outlet />
+        </div>
+      );
+    }
+
+    const router = createRouter({
+      manifest,
+      initialUrl: '/about',
+      modules: {
+        layouts: {
+          'routes/_layout': { default: RootLayout },
+          'routes/(marketing)/_layout': { default: MarketingLayout },
+          'routes/(dashboard)/_layout': { default: DashboardLayout },
+          'routes/docs/_layout': { default: DocsLayout },
+        },
+        routes: {
+          'routes/(marketing)/about': { default: () => <span>AboutPage</span> },
+          'routes/(dashboard)/settings': { default: () => <span>SettingsPage</span> },
+          'routes/(dashboard)/profile': { default: () => <span>ProfilePage</span> },
+          'routes/docs/[slug]': {
+            default: () => {
+              const p = useParams();
+              return <span>Doc:{p['slug']}</span>;
+            },
+          },
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+    expect(c.textContent).toBe('Marketing|AboutPage');
+    expect(events).toEqual(['mount:marketing', 'mount:root']);
+
+    // Cross-group navigation: root stays mounted, marketing unmounts, dashboard mounts
+    await act(async () => {
+      await router.navigate('/settings');
+    });
+    expect(c.textContent).toContain('DashCount:0SettingsPage');
+    expect(events).toEqual([
+      'mount:marketing',
+      'mount:root',
+      'unmount:marketing',
+      'mount:dashboard',
+    ]);
+
+    // Increment dashboard state, then navigate to sibling /profile -> state is preserved!
+    const btn = c.querySelector('[data-testid="dash-inc"]');
+    expect(btn).not.toBeNull();
+    act(() => {
+      btn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(c.textContent).toContain('DashCount:1SettingsPage');
+
+    await act(async () => {
+      await router.navigate('/profile');
+    });
+    expect(c.textContent).toContain('DashCount:1ProfilePage');
+    expect(events).toEqual([
+      'mount:marketing',
+      'mount:root',
+      'unmount:marketing',
+      'mount:dashboard',
+    ]);
+
+    // Nested non-group layout
+    await act(async () => {
+      await router.navigate('/docs/intro');
+    });
+    expect(c.textContent).toBe('DocsShell|Doc:intro');
+
+    // Global 404 must NOT inherit marketing or dashboard group layouts
+    await act(async () => {
+      await router.navigate('/nonexistent');
+    });
+    expect(c.querySelector('[data-testid="marketing-layout"]')).toBeNull();
+    expect(c.querySelector('[data-testid="dashboard-layout"]')).toBeNull();
+    expect(c.textContent).toContain('404');
+  });
+
+  it('handles Link clicks, push vs replace, popstate, external links, modified clicks, and rapid navigation', async () => {
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/index', []),
+        makeRoute('routes/about', [{ kind: 'static', value: 'about' }]),
+        makeRoute('routes/slow', [{ kind: 'static', value: 'slow' }]),
+        makeRoute('routes/fast', [{ kind: 'static', value: 'fast' }]),
+      ],
+      layouts: [],
+      errors: [],
+      notFounds: [],
+    };
+
+    let resolveSlow: ((mod: RouteModule) => void) | undefined;
+
+    function HomePage(): ReactElement {
+      const navigate = useNavigate();
+      return (
+        <div>
+          <Link to="/about?ref=nav#top">AboutLink</Link>
+          <Link to="https://external.example.com" data-testid="ext-link">
+            Ext
+          </Link>
+          <Link to="/about" target="_blank" data-testid="blank-link">
+            Blank
+          </Link>
+          <Link to="/about" download="file.txt" data-testid="dl-link">
+            Download
+          </Link>
+          <button
+            type="button"
+            data-testid="replace-btn"
+            onClick={() => {
+              void navigate('/about', { replace: true });
+            }}
+          >
+            Replace
+          </button>
+        </div>
+      );
+    }
+
+    const router = createRouter({
+      manifest,
+      modules: {
+        routes: {
+          'routes/index': { default: HomePage },
+          'routes/about': {
+            default: () => {
+              const loc = useLocation();
+              return (
+                <div>
+                  About:{loc.pathname}
+                  {loc.search}
+                  {loc.hash}
+                </div>
+              );
+            },
+          },
+          'routes/slow': () =>
+            new Promise<RouteModule>((resolve) => {
+              resolveSlow = resolve;
+            }),
+          'routes/fast': () => Promise.resolve({ default: () => <div>FastPage</div> }),
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+
+    // External, target="_blank", download, and ctrl+click must NOT be intercepted
+    for (const testId of ['ext-link', 'blank-link', 'dl-link']) {
+      const el = c.querySelector(`[data-testid="${testId}"]`);
+      const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      act(() => {
+        el?.dispatchEvent(ev);
+      });
+      expect(ev.defaultPrevented).toBe(false);
+    }
+
+    const internalLink = c.querySelector('a[href="/about?ref=nav#top"]');
+    const ctrlClick = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      ctrlKey: true,
+    });
+    act(() => {
+      internalLink?.dispatchEvent(ctrlClick);
+    });
+    expect(ctrlClick.defaultPrevented).toBe(false);
+
+    // Normal left click IS intercepted and pushes history
+    const normalClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      internalLink?.dispatchEvent(normalClick);
+    });
+    expect(normalClick.defaultPrevented).toBe(true);
+    expect(pushSpy).toHaveBeenCalledWith(null, '', '/about?ref=nav#top');
+    expect(c.textContent).toBe('About:/about?ref=nav#top');
+
+    // Browser popstate back to '/'
+    act(() => {
+      window.history.replaceState(null, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(c.querySelector('a[href="/about?ref=nav#top"]')).not.toBeNull();
+
+    // Replace navigation uses replaceState
+    const replaceBtn = c.querySelector('[data-testid="replace-btn"]');
+    act(() => {
+      replaceBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(replaceSpy).toHaveBeenCalledWith(null, '', '/about');
+
+    // Rapid successive navigations: /slow starts, then /fast completes before /slow resolves
+    await act(async () => {
+      void router.navigate('/slow');
+      await router.navigate('/fast');
+    });
+    expect(c.textContent).toBe('FastPage');
+
+    // Resolving stale /slow navigation must NOT overwrite /fast
+    act(() => {
+      resolveSlow?.({ default: () => <div>SlowPage</div> });
+    });
+    expect(c.textContent).toBe('FastPage');
+  });
+
+  it('throws useful CairnError when hooks or Outlet/Link are used outside CairnRouter', () => {
+    function BadParams(): ReactElement {
+      useParams();
+      return <div />;
+    }
+    function BadLocation(): ReactElement {
+      useLocation();
+      return <div />;
+    }
+    function BadNavigate(): ReactElement {
+      useNavigate();
+      return <div />;
+    }
+
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    for (const Bad of [BadParams, BadLocation, BadNavigate]) {
+      expect(() => renderApp(<Bad />)).toThrow('must be used inside <CairnRouter>');
+      root = undefined;
+    }
+
+    expect(consoleSpy).toHaveBeenCalled();
+  });
+
+  it('handles route-level _error.tsx, nested error boundaries, scoped _not-found.tsx, and missing modules', async () => {
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/boom', [{ kind: 'static', value: 'boom' }], {
+          layoutIds: ['routes/_layout'],
+          errorId: 'routes/_error',
+        }),
+        makeRoute(
+          'routes/nested/boom',
+          [
+            { kind: 'static', value: 'nested' },
+            { kind: 'static', value: 'boom' },
+          ],
+          {
+            layoutIds: ['routes/_layout'],
+            errorId: 'routes/nested/_error',
+          },
+        ),
+        makeRoute('routes/missing-mod', [{ kind: 'static', value: 'missing-mod' }], {
+          layoutIds: ['routes/_layout'],
+          errorId: 'routes/_error',
+        }),
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      errors: [
+        {
+          id: 'routes/_error',
+          kind: 'error',
+          scopePath: '/',
+          dir: '',
+          file: '_error.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+        {
+          id: 'routes/nested/_error',
+          kind: 'error',
+          scopePath: '/nested',
+          dir: 'nested',
+          file: 'nested/_error.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+      notFounds: [
+        {
+          id: 'routes/_not-found',
+          kind: 'not-found',
+          scopePath: '/',
+          dir: '',
+          file: '_not-found.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+        {
+          id: 'routes/nested/_not-found',
+          kind: 'not-found',
+          scopePath: '/nested',
+          dir: 'nested',
+          file: 'nested/_not-found.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+    };
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const router = createRouter({
+      manifest,
+      initialUrl: '/boom',
+      modules: {
+        layouts: {
+          'routes/_layout': {
+            default: () => (
+              <div data-testid="shell">
+                Shell|
+                <Outlet />
+              </div>
+            ),
+          },
+        },
+        errors: {
+          'routes/_error': {
+            default: ({ error }: ErrorBoundaryProps) => (
+              <span>RootErr:{error instanceof Error ? error.message : 'unknown'}</span>
+            ),
+          },
+          'routes/nested/_error': {
+            default: ({ error }: ErrorBoundaryProps) => (
+              <span>NestedErr:{error instanceof Error ? error.message : 'unknown'}</span>
+            ),
+          },
+        },
+        notFounds: {
+          'routes/_not-found': { default: () => <span>Root404</span> },
+          'routes/nested/_not-found': { default: () => <span>Nested404</span> },
+        },
+        routes: {
+          'routes/boom': {
+            default: () => {
+              throw new Error('BoomFailure');
+            },
+          },
+          'routes/nested/boom': {
+            default: () => {
+              throw new Error('NestedFailure');
+            },
+          },
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+    expect(c.textContent).toBe('Shell|RootErr:BoomFailure');
+
+    await act(async () => {
+      await router.navigate('/nested/boom');
+    });
+    expect(c.textContent).toBe('Shell|NestedErr:NestedFailure');
+
+    // Missing module is caught by boundary safely rather than crashing
+    await act(async () => {
+      await router.navigate('/missing-mod');
+    });
+    expect(c.textContent).toContain('Shell|RootErr:Missing route module');
+
+    // Scoped _not-found.tsx
+    await act(async () => {
+      await router.navigate('/nested/nope');
+    });
+    expect(c.textContent).toBe('Shell|Nested404');
+
+    await act(async () => {
+      await router.navigate('/other-nope');
+    });
+    expect(c.textContent).toBe('Shell|Root404');
+  });
+
+  it('cleans up popstate listeners on unmount and avoids duplicate subscriptions in StrictMode', () => {
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+
+    const manifest: RouteManifest = {
+      routes: [makeRoute('routes/index', [])],
+      layouts: [],
+      errors: [],
+      notFounds: [],
+    };
+
+    const router = createRouter({
+      manifest,
+      modules: {
+        routes: { 'routes/index': { default: () => <div>StrictHome</div> } },
+      },
+    });
+
+    const c = renderApp(
+      <StrictMode>
+        <CairnRouter router={router} />
+      </StrictMode>,
+    );
+    expect(c.textContent).toBe('StrictHome');
+
+    const popAddsBeforeUnmount = addSpy.mock.calls.filter(([t]) => t === 'popstate').length;
+    const popRemovesBeforeUnmount = removeSpy.mock.calls.filter(([t]) => t === 'popstate').length;
+    // StrictMode mounts -> cleans up -> remounts, leaving exactly 1 active subscription
+    expect(popAddsBeforeUnmount - popRemovesBeforeUnmount).toBe(1);
+
+    act(() => {
+      root?.unmount();
+      root = undefined;
+    });
+
+    const popAddsAfterUnmount = addSpy.mock.calls.filter(([t]) => t === 'popstate').length;
+    const popRemovesAfterUnmount = removeSpy.mock.calls.filter(([t]) => t === 'popstate').length;
+    expect(popAddsAfterUnmount - popRemovesAfterUnmount).toBe(0);
+  });
+
+  it('propagates nested layout errors to ancestor _error.tsx, resets on navigation/reset(), and catches rejected lazy loaders', async () => {
+    let shouldThrowInPage = true;
+    let shouldThrowInNestedLayout = false;
+    const rootEvents: string[] = [];
+
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/index', [], {
+          layoutIds: ['routes/_layout'],
+          errorId: 'routes/_error',
+        }),
+        makeRoute(
+          'routes/dashboard/settings',
+          [
+            { kind: 'static', value: 'dashboard' },
+            { kind: 'static', value: 'settings' },
+          ],
+          {
+            layoutIds: ['routes/_layout', 'routes/dashboard/_layout'],
+            errorId: 'routes/dashboard/_error',
+          },
+        ),
+        makeRoute(
+          'routes/dashboard/lazy-fail',
+          [
+            { kind: 'static', value: 'dashboard' },
+            { kind: 'static', value: 'lazy-fail' },
+          ],
+          {
+            layoutIds: ['routes/_layout', 'routes/dashboard/_layout'],
+            errorId: 'routes/dashboard/_error',
+          },
+        ),
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+        {
+          id: 'routes/dashboard/_layout',
+          kind: 'layout',
+          scopePath: '/dashboard',
+          dir: 'dashboard',
+          file: 'dashboard/_layout.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+      errors: [
+        {
+          id: 'routes/_error',
+          kind: 'error',
+          scopePath: '/',
+          dir: '',
+          file: '_error.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+        {
+          id: 'routes/dashboard/_error',
+          kind: 'error',
+          scopePath: '/dashboard',
+          dir: 'dashboard',
+          file: 'dashboard/_error.tsx',
+          parentLayoutId: 'routes/dashboard/_layout',
+        },
+      ],
+      notFounds: [],
+    };
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const router = createRouter({
+      manifest,
+      initialUrl: '/dashboard/settings',
+      modules: {
+        layouts: {
+          'routes/_layout': {
+            default: () => {
+              useEffect(() => {
+                rootEvents.push('mount:root');
+                return () => {
+                  rootEvents.push('unmount:root');
+                };
+              }, []);
+              return (
+                <div data-testid="root-shell">
+                  RootShell|
+                  <Outlet />
+                </div>
+              );
+            },
+          },
+          'routes/dashboard/_layout': {
+            default: () => {
+              if (shouldThrowInNestedLayout) {
+                throw new Error('NestedLayoutBoom');
+              }
+              return (
+                <div data-testid="dash-shell">
+                  DashShell|
+                  <Outlet />
+                </div>
+              );
+            },
+          },
+        },
+        errors: {
+          'routes/_error': {
+            default: ({ error }: ErrorBoundaryProps) => (
+              <span>RootErr:{error instanceof Error ? error.message : 'unknown'}</span>
+            ),
+          },
+          'routes/dashboard/_error': {
+            default: ({ error, reset }: ErrorBoundaryProps) => (
+              <div>
+                <span>DashErr:{error instanceof Error ? error.message : 'unknown'}</span>
+                <button type="button" data-testid="retry-btn" onClick={reset}>
+                  Retry
+                </button>
+              </div>
+            ),
+          },
+        },
+        routes: {
+          'routes/index': { default: () => <span>HomeOK</span> },
+          'routes/dashboard/settings': {
+            default: () => {
+              if (shouldThrowInPage) {
+                throw new Error('TransientPageError');
+              }
+              return <span>SettingsRecovered</span>;
+            },
+          },
+          'routes/dashboard/lazy-fail': () => Promise.reject(new Error('ChunkLoadFailed')),
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+    // Nested _error.tsx catches page error while outer layouts remain mounted
+    expect(c.textContent).toContain('RootShell|DashShell|DashErr:TransientPageError');
+    expect(rootEvents).toEqual(['mount:root']);
+
+    // Calling reset() retries the route and recovers once transient error is cleared
+    shouldThrowInPage = false;
+    const retryBtn = c.querySelector('[data-testid="retry-btn"]');
+    expect(retryBtn).not.toBeNull();
+    act(() => {
+      retryBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(c.textContent).toBe('RootShell|DashShell|SettingsRecovered');
+
+    // Rejected lazy route-module loader reaches the nested _error.tsx boundary
+    await act(async () => {
+      await router.navigate('/dashboard/lazy-fail');
+    });
+    expect(c.textContent).toContain('RootShell|DashShell|DashErr:Failed to load route module');
+
+    // Navigating away resets the error boundary
+    await act(async () => {
+      await router.navigate('/');
+    });
+    expect(c.textContent).toBe('RootShell|HomeOK');
+
+    // Nested layout throwing bubbles to ancestor routes/_error while routes/_layout stays mounted!
+    shouldThrowInNestedLayout = true;
+    await act(async () => {
+      await router.navigate('/dashboard/settings');
+    });
+    expect(c.textContent).toBe('RootShell|RootErr:NestedLayoutBoom');
+    expect(rootEvents).toEqual(['mount:root']);
+  });
+
+  it('loads lazy initial route, avoids duplicate history entries, and blocks navigation after dispose()', async () => {
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/index', []),
+        makeRoute('routes/about', [{ kind: 'static', value: 'about' }]),
+        makeRoute('routes/pending', [{ kind: 'static', value: 'pending' }]),
+      ],
+      layouts: [],
+      errors: [],
+      notFounds: [],
+    };
+
+    let resolveInitial: ((mod: RouteModule) => void) | undefined;
+    let resolvePending: ((mod: RouteModule) => void) | undefined;
+    const aboutLoader = vi.fn(() => Promise.resolve({ default: () => <div>AboutLazy</div> }));
+
+    const router = createRouter({
+      manifest,
+      modules: {
+        routes: {
+          'routes/index': () =>
+            new Promise<RouteModule>((resolve) => {
+              resolveInitial = resolve;
+            }),
+          'routes/about': aboutLoader,
+          'routes/pending': () =>
+            new Promise<RouteModule>((resolve) => {
+              resolvePending = resolve;
+            }),
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+    expect(router.getSnapshot().isNavigating).toBe(true);
+
+    // Lazy initial route resolves and renders
+    await act(async () => {
+      resolveInitial?.({ default: () => <div>InitialLazyReady</div> });
+      await Promise.resolve();
+    });
+    expect(c.textContent).toBe('InitialLazyReady');
+
+    // Duplicate navigation to active URL '/' does not call pushState
+    const pushCountBefore = pushSpy.mock.calls.length;
+    await act(async () => {
+      await router.navigate('/');
+    });
+    expect(pushSpy.mock.calls.length).toBe(pushCountBefore);
+
+    // Start an in-flight navigation, then dispose before it resolves
+    const subSpy = vi.fn();
+    router.subscribe(subSpy);
+    let navPromise: Promise<void> | undefined;
+    act(() => {
+      navPromise = router.navigate('/pending');
+    });
+    const callsBeforeDispose = subSpy.mock.calls.length;
+
+    router.dispose();
+    // Repeated dispose() is safe
+    router.dispose();
+
+    resolvePending?.({ default: () => <div>PendingAfterDispose</div> });
+    await navPromise;
+
+    // In-flight completion after dispose() must not notify subscribers or update snapshot
+    expect(subSpy.mock.calls.length).toBe(callsBeforeDispose);
+    expect(router.getSnapshot().isNavigating).toBe(true);
+
+    // Navigation after dispose() must not mutate history or invoke loaders
+    const pushesAtDispose = pushSpy.mock.calls.length;
+    const replacesAtDispose = replaceSpy.mock.calls.length;
+    await router.navigate('/about');
+    await router.navigate('/about', { replace: true });
+    expect(pushSpy.mock.calls.length).toBe(pushesAtDispose);
+    expect(replaceSpy.mock.calls.length).toBe(replacesAtDispose);
+    expect(aboutLoader).not.toHaveBeenCalled();
+  });
+});

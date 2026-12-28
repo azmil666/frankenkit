@@ -1,16 +1,46 @@
 export {
+  CairnRouter,
+  Link,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useParams,
+  type CairnRouterProps,
+  type LinkProps,
+} from './components.js';
+export { href } from './href.js';
+export {
   compareRoutes,
   matchRoutes,
   normalizePathname,
   normalizeRoutePath,
   sortRoutes,
 } from './matcher.js';
+export { createRouter, formatLocationUrl, parseLocationString } from './router.js';
 export type {
+  CairnRouteRegistry,
+  CreateRouterOptions,
+  ErrorBoundaryProps,
+  ErrorModuleLoader,
+  ErrorRouteModule,
+  HistoryAdapter,
+  NavigateFunction,
+  NavigateOptions,
+  RegisteredRoutePath,
+  ResolvedRouteModules,
+  RouteComponentProps,
   RouteDefinition,
+  RouteDestination,
   RouteManifest,
   RouteMatchResult,
+  RouteModule,
+  RouteModuleLoader,
+  RouteModuleRegistry,
   RouteSegment,
   RouteSegmentKind,
+  Router,
+  RouterLocation,
+  RouterSnapshot,
   SpecialRouteDefinition,
   SpecialRouteKind,
 } from './types.js';
