@@ -11,6 +11,23 @@ export interface CairnServerConfig {
 }
 
 /**
+ * Production build options in `cairn.config.ts`.
+ */
+export interface CairnBuildConfig {
+  /** Emit source maps (`true`, `false`, `'inline'`, or `'hidden'`). Defaults to `false`. */
+  readonly sourcemap?: boolean | 'inline' | 'hidden';
+  /** Minify JS/CSS output. Defaults to `true`. */
+  readonly minify?: boolean;
+  /**
+   * Empty `outDir` before writing build output. Defaults to `undefined`, letting Vite's native
+   * behavior apply.
+   */
+  readonly emptyOutDir?: boolean | undefined;
+  /** Emit `.vite/manifest.json` in `outDir`. Defaults to `false`. */
+  readonly manifest?: boolean;
+}
+
+/**
  * User-facing Cairn configuration options.
  */
 export interface CairnConfig {
@@ -18,8 +35,12 @@ export interface CairnConfig {
   readonly routesDir?: string;
   /** Output directory for production builds. */
   readonly outDir?: string;
+  /** Public base path when served in production. Defaults to `'/'`. */
+  readonly base?: string;
   /** Development server configuration. */
   readonly server?: CairnServerConfig;
+  /** Production build configuration. */
+  readonly build?: CairnBuildConfig;
 }
 
 /**
@@ -31,21 +52,38 @@ export interface ResolvedCairnServerConfig {
 }
 
 /**
+ * Normalized Cairn build configuration with defaults applied.
+ */
+export interface ResolvedCairnBuildConfig {
+  readonly sourcemap: boolean | 'inline' | 'hidden';
+  readonly minify: boolean;
+  readonly emptyOutDir: boolean | undefined;
+  readonly manifest: boolean;
+}
+
+/**
  * Normalized Cairn configuration with defaults applied.
  */
 export interface ResolvedCairnConfig {
   readonly routesDir: string;
   readonly outDir: string;
+  readonly base: string;
   readonly server: ResolvedCairnServerConfig;
+  readonly build: ResolvedCairnBuildConfig;
 }
 
 const DEFAULT_ROUTES_DIR = 'app/routes';
 const DEFAULT_OUT_DIR = 'dist';
+const DEFAULT_BASE = '/';
 const DEFAULT_HOST = 'localhost';
 const DEFAULT_PORT = 3000;
+const DEFAULT_BUILD_SOURCEMAP = false;
+const DEFAULT_BUILD_MINIFY = true;
+const DEFAULT_BUILD_MANIFEST = false;
 
-const ALLOWED_TOP_LEVEL_KEYS = new Set(['routesDir', 'outDir', 'server']);
+const ALLOWED_TOP_LEVEL_KEYS = new Set(['routesDir', 'outDir', 'base', 'server', 'build']);
 const ALLOWED_SERVER_KEYS = new Set(['host', 'port']);
+const ALLOWED_BUILD_KEYS = new Set(['sourcemap', 'minify', 'emptyOutDir', 'manifest']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -89,6 +127,14 @@ export function validateConfig(raw: unknown): CairnConfig {
   const outDir = raw['outDir'];
   if (outDir !== undefined && (typeof outDir !== 'string' || outDir.trim().length === 0)) {
     throw new CairnError('Invalid Cairn configuration: "outDir" must be a non-empty string.', {
+      code: 'CAIRN_INVALID_CONFIG',
+      statusCode: 400,
+    });
+  }
+
+  const base = raw['base'];
+  if (base !== undefined && (typeof base !== 'string' || base.trim().length === 0)) {
+    throw new CairnError('Invalid Cairn configuration: "base" must be a non-empty string.', {
       code: 'CAIRN_INVALID_CONFIG',
       statusCode: 400,
     });
@@ -138,10 +184,76 @@ export function validateConfig(raw: unknown): CairnConfig {
     };
   }
 
+  const rawBuild = raw['build'];
+  let build: CairnBuildConfig | undefined;
+  if (rawBuild !== undefined) {
+    if (!isPlainObject(rawBuild)) {
+      throw new CairnError('Invalid Cairn configuration: "build" must be an object.', {
+        code: 'CAIRN_INVALID_CONFIG',
+        statusCode: 400,
+      });
+    }
+
+    for (const key of Object.keys(rawBuild)) {
+      if (!ALLOWED_BUILD_KEYS.has(key)) {
+        throw new CairnError(`Invalid Cairn configuration: unknown option "build.${key}".`, {
+          code: 'CAIRN_INVALID_CONFIG',
+          statusCode: 400,
+        });
+      }
+    }
+
+    const sourcemap = rawBuild['sourcemap'];
+    if (
+      sourcemap !== undefined &&
+      typeof sourcemap !== 'boolean' &&
+      sourcemap !== 'inline' &&
+      sourcemap !== 'hidden'
+    ) {
+      throw new CairnError(
+        'Invalid Cairn configuration: "build.sourcemap" must be a boolean, "inline", or "hidden".',
+        { code: 'CAIRN_INVALID_CONFIG', statusCode: 400 },
+      );
+    }
+
+    const minify = rawBuild['minify'];
+    if (minify !== undefined && typeof minify !== 'boolean') {
+      throw new CairnError('Invalid Cairn configuration: "build.minify" must be a boolean.', {
+        code: 'CAIRN_INVALID_CONFIG',
+        statusCode: 400,
+      });
+    }
+
+    const emptyOutDir = rawBuild['emptyOutDir'];
+    if (emptyOutDir !== undefined && typeof emptyOutDir !== 'boolean') {
+      throw new CairnError('Invalid Cairn configuration: "build.emptyOutDir" must be a boolean.', {
+        code: 'CAIRN_INVALID_CONFIG',
+        statusCode: 400,
+      });
+    }
+
+    const manifest = rawBuild['manifest'];
+    if (manifest !== undefined && typeof manifest !== 'boolean') {
+      throw new CairnError('Invalid Cairn configuration: "build.manifest" must be a boolean.', {
+        code: 'CAIRN_INVALID_CONFIG',
+        statusCode: 400,
+      });
+    }
+
+    build = {
+      ...(sourcemap !== undefined ? { sourcemap } : {}),
+      ...(minify !== undefined ? { minify } : {}),
+      ...(emptyOutDir !== undefined ? { emptyOutDir } : {}),
+      ...(manifest !== undefined ? { manifest } : {}),
+    };
+  }
+
   return {
     ...(routesDir !== undefined ? { routesDir } : {}),
     ...(outDir !== undefined ? { outDir } : {}),
+    ...(base !== undefined ? { base } : {}),
     ...(server !== undefined ? { server } : {}),
+    ...(build !== undefined ? { build } : {}),
   };
 }
 
@@ -152,9 +264,16 @@ export function resolveConfig(config?: CairnConfig): ResolvedCairnConfig {
   return {
     routesDir: config?.routesDir ?? DEFAULT_ROUTES_DIR,
     outDir: config?.outDir ?? DEFAULT_OUT_DIR,
+    base: config?.base ?? DEFAULT_BASE,
     server: {
       host: config?.server?.host ?? DEFAULT_HOST,
       port: config?.server?.port ?? DEFAULT_PORT,
+    },
+    build: {
+      sourcemap: config?.build?.sourcemap ?? DEFAULT_BUILD_SOURCEMAP,
+      minify: config?.build?.minify ?? DEFAULT_BUILD_MINIFY,
+      emptyOutDir: config?.build?.emptyOutDir,
+      manifest: config?.build?.manifest ?? DEFAULT_BUILD_MANIFEST,
     },
   };
 }

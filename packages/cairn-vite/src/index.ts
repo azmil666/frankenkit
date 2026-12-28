@@ -1,8 +1,16 @@
 export {
+  buildProject,
+  type BuildProjectOptions,
+  type BuildProjectResult,
+  type CairnBuildOutput,
+} from './build.js';
+export {
   CAIRN_CONFIG_FILES,
   VITE_CONFIG_FILES,
+  assertSafeOutDir,
   findConfigFile,
   loadCairnConfig,
+  type LoadCairnConfigOptions,
   type LoadedCairnConfig,
 } from './config.js';
 export { startDevServer, type CairnDevServer, type StartDevServerOptions } from './dev-server.js';

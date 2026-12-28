@@ -11,27 +11,55 @@ describe('@cairn/core', () => {
     expect(resolveConfig()).toEqual({
       routesDir: 'app/routes',
       outDir: 'dist',
+      base: '/',
       server: {
         host: 'localhost',
         port: 3000,
       },
+      build: {
+        sourcemap: false,
+        minify: true,
+        emptyOutDir: undefined,
+        manifest: false,
+      },
     });
-    expect(resolveConfig({ routesDir: 'src/pages', server: { port: 4000 } })).toEqual({
+    expect(
+      resolveConfig({
+        routesDir: 'src/pages',
+        base: '/app/',
+        server: { port: 4000 },
+        build: { sourcemap: 'hidden', manifest: true },
+      }),
+    ).toEqual({
       routesDir: 'src/pages',
       outDir: 'dist',
+      base: '/app/',
       server: {
         host: 'localhost',
         port: 4000,
+      },
+      build: {
+        sourcemap: 'hidden',
+        minify: true,
+        emptyOutDir: undefined,
+        manifest: true,
       },
     });
   });
 
   it('validates valid and invalid configurations', () => {
     expect(
-      validateConfig({ routesDir: 'app/routes', server: { host: '0.0.0.0', port: 3001 } }),
+      validateConfig({
+        routesDir: 'app/routes',
+        base: '/docs/',
+        server: { host: '0.0.0.0', port: 3001 },
+        build: { sourcemap: true, minify: false, emptyOutDir: false, manifest: true },
+      }),
     ).toEqual({
       routesDir: 'app/routes',
+      base: '/docs/',
       server: { host: '0.0.0.0', port: 3001 },
+      build: { sourcemap: true, minify: false, emptyOutDir: false, manifest: true },
     });
 
     expect(() => validateConfig(null)).toThrow('expected a plain object');
@@ -41,10 +69,27 @@ describe('@cairn/core', () => {
       '"routesDir" must be a non-empty string',
     );
     expect(() => validateConfig({ outDir: 123 })).toThrow('"outDir" must be a non-empty string');
+    expect(() => validateConfig({ base: '' })).toThrow('"base" must be a non-empty string');
     expect(() => validateConfig({ server: { port: 70000 } })).toThrow(
       '"server.port" must be an integer between 1 and 65535',
     );
     expect(() => validateConfig({ server: { extra: 1 } })).toThrow('unknown option "server.extra"');
+    expect(() => validateConfig({ build: 'invalid' })).toThrow('"build" must be an object');
+    expect(() => validateConfig({ build: { unknown: true } })).toThrow(
+      'unknown option "build.unknown"',
+    );
+    expect(() => validateConfig({ build: { sourcemap: 'yes' } })).toThrow(
+      '"build.sourcemap" must be a boolean, "inline", or "hidden"',
+    );
+    expect(() => validateConfig({ build: { minify: 'no' } })).toThrow(
+      '"build.minify" must be a boolean',
+    );
+    expect(() => validateConfig({ build: { emptyOutDir: 1 } })).toThrow(
+      '"build.emptyOutDir" must be a boolean',
+    );
+    expect(() => validateConfig({ build: { manifest: 'true' } })).toThrow(
+      '"build.manifest" must be a boolean',
+    );
   });
 
   it('constructs CairnError with defaults and custom fields', () => {

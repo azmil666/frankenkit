@@ -5,6 +5,7 @@ import type { RouteManifest } from '@cairn/router';
 import { generateRouteTypes } from '@cairn/router/typegen';
 import react, { type Options as ReactPluginOptions } from '@vitejs/plugin-react';
 import type { Plugin, ViteDevServer } from 'vite';
+import { assertSafeOutDir } from './config.js';
 import {
   EMPTY_ROUTE_MANIFEST,
   generateVirtualRoutesModule,
@@ -176,8 +177,9 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
   }
 
   function enqueueSync(triggerHmr: boolean): Promise<void> {
-    syncChain = syncChain.then(() => syncRoutes(triggerHmr));
-    return syncChain;
+    const next = syncChain.catch(() => undefined).then(() => syncRoutes(triggerHmr));
+    syncChain = next;
+    return next;
   }
 
   function scheduleRouteSync(): void {
@@ -199,9 +201,19 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
   const foundationPlugin: Plugin = {
     name: 'cairn:foundation',
     config(userConfig) {
+      const emptyOutDir =
+        userConfig.build?.emptyOutDir !== undefined
+          ? userConfig.build.emptyOutDir
+          : resolved.build.emptyOutDir;
+
       return {
+        base: userConfig.base ?? resolved.base,
         build: {
           outDir: userConfig.build?.outDir ?? resolved.outDir,
+          sourcemap: userConfig.build?.sourcemap ?? resolved.build.sourcemap,
+          minify: userConfig.build?.minify ?? resolved.build.minify,
+          manifest: userConfig.build?.manifest ?? resolved.build.manifest,
+          ...(emptyOutDir !== undefined ? { emptyOutDir } : {}),
         },
         server: {
           host: userConfig.server?.host ?? resolved.server.host,
@@ -212,11 +224,20 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
     configResolved(resolvedConfig) {
       projectRoot = resolvedConfig.root;
       routesDirAbsolute = path.resolve(projectRoot, resolved.routesDir);
+      if (resolvedConfig.command === 'build') {
+        assertSafeOutDir(projectRoot, resolvedConfig.build.outDir);
+      }
     },
   };
 
   const routesPlugin: Plugin = {
     name: 'cairn:routes',
+    async buildStart() {
+      if (activeServer) {
+        return;
+      }
+      await enqueueSync(false);
+    },
     resolveId(id) {
       if (id === VIRTUAL_ROUTES_ID) {
         return RESOLVED_VIRTUAL_ROUTES_ID;

@@ -161,7 +161,14 @@ describe('@cairn/vite', () => {
     expect(loaded.config).toEqual({
       routesDir: 'app/routes',
       outDir: 'dist',
+      base: '/',
       server: { host: 'localhost', port: 3000 },
+      build: {
+        sourcemap: false,
+        minify: true,
+        emptyOutDir: undefined,
+        manifest: false,
+      },
     });
     expect(loaded.routesDirAbsolute).toBe(path.join(dir, 'app/routes'));
     expect(loaded.outDirAbsolute).toBe(path.join(dir, 'dist'));
