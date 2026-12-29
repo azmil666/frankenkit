@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { CAIRN_VERSION } from '@cairn/core';
+import { CAIRN_VERSION, CairnError } from '@cairn/core';
+import { startNodeServer } from '@cairn/node';
 import { generateRouteTypes } from '@cairn/router/typegen';
 import {
   buildProject,
@@ -23,6 +24,8 @@ export interface CliIO {
  */
 export interface CliDependencies {
   readonly startDevServer?: (options?: StartDevServerOptions) => Promise<unknown>;
+  readonly startNodeServer?: typeof startNodeServer;
+  readonly loadCairnConfig?: typeof loadCairnConfig;
   readonly generateRouteTypes?: typeof generateRouteTypes;
   readonly buildProject?: typeof buildProject;
 }
@@ -41,6 +44,7 @@ Commands:
   create [dir]   Scaffold a new minimal Cairn React + TypeScript application
   dev            Start the Cairn development server
   build          Build the Cairn application for production
+  start          Start the Cairn SSR production server
   typegen        Generate TypeScript route declarations in .cairn/types
 
 Options:
@@ -73,6 +77,16 @@ Options:
   --mode <mode>      Build mode (defaults to 'production')
   --sourcemap        Enable source maps
   --no-minify        Disable output minification
+  -h, --help         Show this help message
+`;
+
+const START_HELP_TEXT = `Usage: cairn start [options]
+
+Options:
+  --host <host>      Hostname to bind the server to (default: 127.0.0.1)
+  -p, --port <port>  Port number to listen on (default: 3000)
+  --root <dir>       Project root directory (defaults to cwd)
+  --out-dir <dir>    Build output directory (defaults to config outDir or 'dist')
   -h, --help         Show this help message
 `;
 
@@ -248,6 +262,71 @@ async function handleBuild(
   return 0;
 }
 
+async function handleStart(
+  args: readonly string[],
+  io: CliIO,
+  deps?: CliDependencies,
+): Promise<number> {
+  const { values } = parseArgs({
+    args: [...args],
+    allowPositionals: false,
+    options: {
+      host: { type: 'string' },
+      port: { type: 'string', short: 'p' },
+      root: { type: 'string' },
+      'out-dir': { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    io.stdout(START_HELP_TEXT);
+    return 0;
+  }
+
+  const hostFlag = assertNonEmptyFlag(values.host, '--host');
+  const rootArg = assertNonEmptyFlag(values.root, '--root');
+  const outDirFlag = assertNonEmptyFlag(values['out-dir'], '--out-dir');
+  const portFlag = parsePortFlag(values.port);
+
+  const root = rootArg !== undefined ? path.resolve(rootArg) : process.cwd();
+  const loadConfig = deps?.loadCairnConfig ?? loadCairnConfig;
+  const loaded = await loadConfig(root, { command: 'build', mode: 'production' });
+
+  if (!loaded.config.ssr) {
+    throw new CairnError(
+      'cairn start requires "ssr: true" in cairn.config.ts. For non-SSR builds, use "vite preview".',
+      { code: 'CAIRN_SSR_REQUIRED', statusCode: 400 },
+    );
+  }
+
+  const envHost = process.env['HOST'];
+  const envPort = process.env['PORT'];
+  const host = hostFlag ?? (envHost && envHost.trim().length > 0 ? envHost.trim() : '127.0.0.1');
+  const port =
+    portFlag ??
+    (envPort && envPort.trim().length > 0 ? parsePortFlag(envPort.trim()) : 3000) ??
+    3000;
+  const outDir = outDirFlag ?? loaded.config.outDir;
+
+  const startServer = deps?.startNodeServer ?? startNodeServer;
+  await startServer({
+    root: loaded.root,
+    outDir,
+    host,
+    port,
+    handleSignals: true,
+    log: (message) => {
+      io.stdout(`${message}\n`);
+    },
+    logError: (message) => {
+      io.stderr(`${message}\n`);
+    },
+  });
+
+  return 0;
+}
+
 /**
  * Executes the Cairn CLI with the provided arguments and returns an exit code.
  */
@@ -295,6 +374,9 @@ export async function runCli(
     if (command === 'build') {
       return handleBuild(['--help'], io, deps);
     }
+    if (command === 'start') {
+      return handleStart(['--help'], io, deps);
+    }
     if (command === 'typegen') {
       return handleTypegen(['--help'], io, deps);
     }
@@ -327,6 +409,17 @@ export async function runCli(
     try {
       const rawBuildArgs = argv.slice(argv.indexOf('build') + 1);
       return await handleBuild(rawBuildArgs, io, deps);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      io.stderr(`Error: ${message}\n`);
+      return 1;
+    }
+  }
+
+  if (command === 'start') {
+    try {
+      const rawStartArgs = argv.slice(argv.indexOf('start') + 1);
+      return await handleStart(rawStartArgs, io, deps);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);

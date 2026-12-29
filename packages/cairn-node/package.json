@@ -1,0 +1,24 @@
+{
+  "name": "@cairn/node",
+  "version": "0.1.0",
+  "description": "Node.js HTTP production adapter for Cairn SSR applications",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@cairn/core": "workspace:*",
+    "@cairn/router": "workspace:*",
+    "@cairn/server": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

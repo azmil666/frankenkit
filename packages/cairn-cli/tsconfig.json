@@ -7,6 +7,7 @@
   },
   "references": [
     { "path": "../cairn-core" },
+    { "path": "../cairn-node" },
     { "path": "../cairn-router" },
     { "path": "../cairn-vite" },
     { "path": "../create-cairn" }

@@ -99,6 +99,9 @@ importers:
       '@cairn/core':
         specifier: workspace:*
         version: link:../cairn-core
+      '@cairn/node':
+        specifier: workspace:*
+        version: link:../cairn-node
       '@cairn/router':
         specifier: workspace:*
         version: link:../cairn-router
@@ -113,6 +116,18 @@ importers:
         version: 8.4.6(@types/node@22.20.8)
 
   packages/cairn-core: {}
+
+  packages/cairn-node:
+    dependencies:
+      '@cairn/core':
+        specifier: workspace:*
+        version: link:../cairn-core
+      '@cairn/router':
+        specifier: workspace:*
+        version: link:../cairn-router
+      '@cairn/server':
+        specifier: workspace:*
+        version: link:../cairn-server
 
   packages/cairn-react:
     dependencies:
