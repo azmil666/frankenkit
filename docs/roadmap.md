@@ -101,9 +101,13 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
   - **M6.1** _(Done)_: Core `LoaderArgs`/`ActionArgs`, `SearchValidator`, `CairnHydrationData` extension, and `.cairn/types/` `loaderData`/`search` inference (`@cairn/core`, `@cairn/router`, `@cairn/react`).
   - **M6.2** _(Done)_: AST route-module stripping (`loader`/`action` + iterative unused-binding/import pruning via Vite `this.parse` + `applyRemovalsWithMap`) & boundary integration (`@cairn/vite`).
   - **M6.3** _(Done)_: Parallel `loader` execution in `createCairnHandler()`, SSR hydration, `useLoaderData()`/`useSearch()`, and `${base}__cairn/data` client navigation (`@cairn/server`, `@cairn/react`, `@cairn/router`, `@cairn/vite`).
-  - **M6.4** _(Architecture Specified)_: `action` execution (`POST`/`PUT`/`PATCH`/`DELETE`), `<Form>` progressive enhancement, `useSubmit()`, `useActionData()`, `useNavigation()`, parallel active-tree revalidation, and `dev-ssr.ts` streaming body forwarding (`@cairn/server`, `@cairn/router`, `@cairn/react`, `@cairn/vite`).
-  - **M6.5**: CSRF/Origin protection, `maxBodyBytes` limits, sanitized production errors, and Playwright E2E suite (`@cairn/server`, `@cairn/node`, `@cairn/vite`, `e2e/`).
-- **Architecture & ADRs**: `research/architecture/m6-route-data-and-mutations-specification.md`, `research/architecture/m6-server-client-module-transformation.md`, `ADR-012`, `ADR-013`, `ADR-014`, `ADR-015`.
+  - **M6.4** _(Done)_: `action` execution (`POST`/`PUT`/`PATCH`/`DELETE`), `<Form>` progressive enhancement, `useSubmit()`, `useActionData()`, `useNavigation()`, parallel active-tree revalidation, and `dev-ssr.ts` streaming body forwarding (`@cairn/server`, `@cairn/router`, `@cairn/react`, `@cairn/vite`).
+  - **M6.5** _(M6.5.1 Architecture & Contracts Documented; M6.5.2–M6.5.4 Pending)_:
+    - **M6.5.1** _(Done — Docs)_: Security architecture, `CairnConfig.security` contract, `ADR-016`, and spec alignment.
+    - **M6.5.2** _(Pending)_: Strict CSRF (`Origin`/`Referer`/`Sec-Fetch-Site`) & reverse-proxy origin/`trustProxy` enforcement (`@cairn/core`, `@cairn/server`, `@cairn/node`, `@cairn/vite`).
+    - **M6.5.3** _(Pending)_: Streaming `maxBodyBytes` (`413`) enforcement (`@cairn/node`, `@cairn/vite`, `@cairn/server`, `@cairn/router`).
+    - **M6.5.4** _(Pending)_: Production `5xx` error sanitization (`mode` contract across `@cairn/vite`, `@cairn/server`, `@cairn/react`) and security Playwright E2E suite (`e2e/`).
+- **Architecture & ADRs**: `research/architecture/m6-route-data-and-mutations-specification.md`, `research/architecture/m6-server-client-module-transformation.md`, `ADR-012`, `ADR-013`, `ADR-014`, `ADR-015`, `ADR-016`.
 - **Dependencies**: M5 (`@cairn/server`, `@cairn/react`, `@cairn/vite`, `@cairn/router`).
 - **Acceptance Criteria**: Client bundles contain zero `loader`/`action` code or server-only imports; `POST` `<Form>` works with and without JS; typed `loaderData` and search params pass `tsc --noEmit`; E2E tests cover loader errors, redirects, and revalidation.
 - **Explicit Non-Goals**: `defineServerFn` RPC, API `route.ts` endpoints, SSG, or RSC.

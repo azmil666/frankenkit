@@ -184,15 +184,27 @@ M6.4 reuses the dedicated `${base}__cairn/data?url=<encodedTarget>` endpoint for
 
 ---
 
-## 5. Security Model & M6.5 Hardening Boundary
+## 5. Security Model & M6.5 Hardening Contract
 
-| Concern | M6.4 Requirement | Deferred to M6.5 |
+For the full threat model, CSRF decision matrix, proxy-origin rules, `413` streaming lifecycle, and error-sanitization contract, see `research/decisions/ADR-016-m6-security-hardening.md`.
+
+| Concern | M6.4 Baseline | M6.5 Contract (`ADR-016`) |
 |---|---|---|
-| **Same-origin** | `__cairn/data` rejects cross-origin `url` params (`400`); `fetch()` uses `credentials: 'same-origin'` | Full `Origin` / `Referer` / `Sec-Fetch-Site` CSRF validation on all `POST`/`PUT`/`PATCH`/`DELETE` requests (`403`) |
-| **Body size limits** | Streamed via `Readable.toWeb(req)` | Configurable `maxBodyBytes` (default `1_048_576` bytes / `413 Payload Too Large`) in `@cairn/node` and `dev-ssr.ts` |
+| **CSRF / Origin** | `__cairn/data` rejects cross-origin `url` params (`400`); `fetch()` uses `credentials: 'same-origin'` | Fail-closed `Origin` / `Referer` / `Sec-Fetch-Site` validation (`403`) at `createCairnHandler()` for all `POST`/`PUT`/`PATCH`/`DELETE` requests (`GET`/`HEAD` exempt); rejects `same-site`, `none`, `Origin: null`, malformed/conflicting headers, and missing all three headers; explicit `allowedOrigins` opt-in cannot override contradictory or malformed signals |
+| **Reverse-proxy origin** | `req.socket.encrypted` + `Host` only | `security.origin` (highest precedence) or opt-in `security.trustProxy` (`X-Forwarded-Proto` / `X-Forwarded-Host` with `400` on conflicting/malformed values; `false` by default) in `@cairn/node` and `dev-ssr.ts` |
+| **Body size limits** | Streamed via `Readable.toWeb(req)` | `security.maxBodyBytes` (default `1_048_576` bytes / `413 Payload Too Large`) enforced via `Content-Length` pre-flight and streaming byte-counter (stopping reads and returning `413` with `Connection: close` without premature `req.destroy()`), plus defensive `@cairn/server` enforcement |
 | **Open redirects** | Cross-origin `redirect()` triggers full-page `window.location.assign()` on client; internal redirects stay within `base` | Application allowlist guidance |
-| **Error sanitization** | JSON error descriptors omit `Error.stack` | Full production error sanitization audit across SSR and data endpoints |
+| **Error sanitization** | JSON error descriptors omit `Error.stack` | Explicit `mode` (`'development' \| 'production'`, default `'production'`) on `CairnServerBuild` / `CreateCairnHandlerOptions` and `isProduction` on `ServerRenderInput`; all production `5xx` responses redact client messages to `"Internal Server Error"` across HTML, `ServerErrorFallback`, and `__cairn/data` JSON while preserving intentional `4xx` messages |
 | **Server-only leakage** | M6.2 `cairn:route-strip` already removes `action` and its server-only dependencies from client bundles | — |
+
+### 5.1 Canonical `CairnConfig.security` Shape
+
+- `security.maxBodyBytes?: number` (default `1_048_576`, finite positive safe integer)
+- `security.csrf?: { readonly enabled?: boolean; readonly allowedOrigins?: readonly string[] }` (defaults: `enabled: true`, `allowedOrigins: []`)
+- `security.origin?: string` (default `undefined`, valid `http:`/`https:` origin without path/query/fragment/credentials)
+- `security.trustProxy?: boolean` (default `false`)
+
+Precedence: runtime options (`StartNodeServerOptions.security` / `CreateCairnHandlerOptions.security`) > `CairnServerBuild.security` (`cairn.config.ts`) > defaults.
 
 ---
 
@@ -215,4 +227,7 @@ M6.4 reuses the dedicated `${base}__cairn/data?url=<encodedTarget>` endpoint for
 | **M6.2** | AST route-module stripping (`loader`/`action` + unused-binding/import pruning) & boundary integration | `@cairn/vite` | M6.1 |
 | **M6.3** | Parallel `loader` execution in `createCairnHandler()`, SSR hydration, `useLoaderData()`/`useSearch()`, and `${base}__cairn/data` client navigation | `@cairn/server`, `@cairn/react`, `@cairn/router`, `@cairn/vite` | M6.1, M6.2 |
 | **M6.4** | `action` execution, `<Form>` progressive enhancement, `useSubmit()`, `useActionData()`, `useNavigation()`, parallel revalidation, and `dev-ssr.ts` body streaming | `@cairn/server`, `@cairn/router`, `@cairn/react`, `@cairn/vite` | M6.3 |
-| **M6.5** | CSRF/Origin protection, `maxBodyBytes` enforcement, sanitized production errors, and Playwright E2E suite | `@cairn/server`, `@cairn/node`, `@cairn/vite`, `e2e/` | M6.4 |
+| **M6.5.1** | Security architecture, `CairnConfig.security` contract, `ADR-016`, and specification alignment | `docs/`, `research/` | M6.4 |
+| **M6.5.2** | Strict CSRF (`Origin`/`Referer`/`Sec-Fetch-Site`) & reverse-proxy origin/`trustProxy` enforcement | `@cairn/core`, `@cairn/server`, `@cairn/node`, `@cairn/vite` | M6.5.1 |
+| **M6.5.3** | Streaming `maxBodyBytes` (`413`) enforcement without premature connection teardown | `@cairn/node`, `@cairn/vite`, `@cairn/server`, `@cairn/router` | M6.5.2 |
+| **M6.5.4** | Production `5xx` error sanitization (`mode` contract) and security Playwright E2E suite | `@cairn/vite`, `@cairn/server`, `@cairn/react`, `e2e/` | M6.5.3 |

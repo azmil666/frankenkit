@@ -1,8 +1,8 @@
 # Cairn Project Status
 
 - **Updated Date**: 2026-12-29
-- **Current Commit**: `181e35c` (`main`)
-- **Completed Milestones**: M0 (Research & ADRs), M1.0 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`), M6.1 (Route Data Contracts & Typegen), M6.2 (AST Route Server-Code Stripping), M6.3 (Server Loaders, SSR Hydration & `__cairn/data` Client Navigation).
+- **Current Commit**: `dab3bca` (`main`)
+- **Completed Milestones**: M0 (Research & ADRs), M1.0 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`), M6.1 (Route Data Contracts & Typegen), M6.2 (AST Route Server-Code Stripping), M6.3 (Server Loaders, SSR Hydration & `__cairn/data` Client Navigation), M6.4 (Server Actions, Native & Enhanced `<Form>`, `useSubmit()`, `useActionData()`, `useNavigation()`, Parallel Revalidation & Dev SSR Body Streaming), M6.5.1 (Security Architecture & Contracts — Documentation Only).
 
 ---
 
@@ -39,12 +39,11 @@
 
 - **Module boundaries without AST export stripping**: `*.server.*` and `cairn/server-only` block client imports cleanly, but because route files in `app/routes/` are bundled for both client and server, server-only code cannot yet live inside shared route files.
 - **Scaffolding (`create-cairn`)**: Only scaffolds `ssr: false` SPA apps; no `--ssr` template flag yet.
-- **Request body & proxy handling**: `@cairn/node` streams `POST`/`PUT`/`PATCH` request bodies, but `dev-ssr.ts` omits request bodies and neither trusts `X-Forwarded-*` headers.
+- **Request body & proxy handling**: `@cairn/node` and `dev-ssr.ts` stream `POST`/`PUT`/`PATCH`/`DELETE` request bodies, but neither yet enforces `maxBodyBytes` (`413`) or resolves `trustProxy` / `security.origin` (contracts specified in `ADR-016`, pending M6.5.2–M6.5.3).
 
 ### Missing (Not Implemented)
 
-- Route `action` functions, `<Form>` progressive enhancement, `useSubmit()`, `useActionData()`, `useNavigation()`, and automatic loader revalidation (M6.4 — architecture specified in `ADR-014` and `ADR-015`).
-- CSRF/Origin protection and `maxBodyBytes` body-size limits (M6.5).
+- CSRF/Origin enforcement (`403`), `maxBodyBytes` body-size limits (`413`), and production `5xx` error sanitization (M6.5.1 contracts documented in `ADR-016`; runtime implementation pending in M6.5.2–M6.5.4).
 - API routes (`route.ts`) and server-function RPC (`defineServerFn`).
 - Static Site Generation (SSG / `prerender`), caching/revalidation, and selective/island hydration.
 - Built-in performance analyzer / bundle budget diagnostics and non-Node deployment adapters.
@@ -63,4 +62,4 @@
 
 ## 4. Next Recommended Milestone
 
-**M6.4: Actions, Mutations, `<Form>` Progressive Enhancement & Automatic Revalidation** — Architecture & ADRs designed (`research/architecture/m6-route-data-and-mutations-specification.md`, `ADR-014`, `ADR-015`); ready for implementation.
+**M6.5.2–M6.5.4: Security Hardening Implementation** — Architecture & contracts approved in `ADR-016` and `research/architecture/m6-route-data-and-mutations-specification.md`; next implementation step is M6.5.2 (CSRF enforcement & reverse-proxy origin resolution).
