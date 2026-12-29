@@ -80,7 +80,8 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 - **Phase 5.2**: `@cairn/react` (`@cairn/react/server` `renderCairnToStream` + document shell `<Links />`/`<Scripts />`, XSS-safe `#__CAIRN_DATA__`, and `@cairn/react/client` `hydrateCairn` preloading initial lazy chunks before `hydrateRoot`).
 - **Phase 5.3**: `@cairn/vite` `cairn/server-only` & `cairn/client-only` virtual boundary guards and `createBuilder()` (`client` -> `ssr`) behind `buildProject()` when `ssr: true`.
 - **Phase 5.4**: `@cairn/vite` dev SSR middleware (`RunnableDevEnvironment`), CSS FOUC prevention via `EnvironmentModuleGraph`, and dual-environment route invalidation.
-- **Phase 5.5**: `@cairn/node` (`node:http` Fetch bridge, static asset serving, `SIGINT`/`SIGTERM` shutdown), `cairn start` CLI command, `--ssr` template support, and hydration E2E tests.
+- **Phase 5.5**: `@cairn/node` (`node:http` Fetch bridge, static asset serving, `SIGINT`/`SIGTERM` shutdown), `cairn start` CLI command.
+- **Phase 5.6**: SSR documentation (`docs/ssr.md`, `README.md`), standalone SSR example (`examples/ssr`), and E2E hydration verification.
 - _(Explicitly deferred after the M5 SSR foundation: `loader`/`action` + AST export stripping, `defineServerFn` 3-way RPC transform, per-route SSG `prerender`, middleware ecosystem, and non-Node deployment adapters.)_
 
 ---

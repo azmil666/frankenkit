@@ -1,0 +1,30 @@
+{
+  "name": "cairn-example-ssr",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "cairn dev",
+    "typegen": "cairn typegen",
+    "typecheck": "tsc --noEmit",
+    "build": "cairn typegen && tsc --noEmit && cairn build",
+    "start": "cairn start"
+  },
+  "dependencies": {
+    "@cairn/core": "workspace:*",
+    "@cairn/react": "workspace:*",
+    "@cairn/router": "workspace:*",
+    "@cairn/server": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cairn/cli": "workspace:*",
+    "@cairn/node": "workspace:*",
+    "@cairn/vite": "workspace:*",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.6"
+  }
+}
