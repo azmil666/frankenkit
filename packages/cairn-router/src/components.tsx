@@ -25,6 +25,7 @@ import type {
   RouteManifest,
   RouteModuleRegistry,
   RouteParamsFor,
+  RouteSearchFor,
   Router,
   RouterLocation,
   RouterSnapshot,
@@ -328,6 +329,17 @@ export type LinkParamsProps<TTo extends LinkDestination> = [RegisteredRoutePath]
     : { readonly params?: never };
 
 /**
+ * Search parameter props for `<Link />`, typed via `CairnRouteRegistry` when typegen is active.
+ */
+export type LinkSearchProps<TTo extends LinkDestination> = [RegisteredRoutePath] extends [never]
+  ? {
+      readonly search?:
+        | Readonly<Record<string, string | readonly string[] | number | boolean | undefined>>
+        | undefined;
+    }
+  : { readonly search?: RouteSearchFor<TTo> | undefined };
+
+/**
  * Props for `<Link />`.
  */
 export type LinkProps<TTo extends LinkDestination = LinkDestination> = Omit<
@@ -337,7 +349,8 @@ export type LinkProps<TTo extends LinkDestination = LinkDestination> = Omit<
   readonly to: TTo;
   readonly replace?: boolean | undefined;
   readonly ref?: Ref<HTMLAnchorElement> | undefined;
-} & LinkParamsProps<TTo>;
+} & LinkParamsProps<TTo> &
+  LinkSearchProps<TTo>;
 
 function isExternalHref(targetHref: string): boolean {
   if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(targetHref)) {
@@ -359,6 +372,8 @@ function isExternalHref(targetHref: string): boolean {
 export function Link<TTo extends LinkDestination>({
   to,
   params,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  search: _search,
   replace,
   onClick,
   ref,

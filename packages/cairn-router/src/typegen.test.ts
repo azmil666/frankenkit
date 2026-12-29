@@ -62,19 +62,15 @@ describe('@cairn/router/typegen', () => {
     expect(result.writtenFiles).toHaveLength(8); // routes.d.ts + 7 route +types files
 
     const registry = await readFile(path.join(result.outDir, 'routes.d.ts'), 'utf8');
-    expect(registry).toContain("'/': { readonly params: Record<string, never> };");
-    expect(registry).toContain("'/about': { readonly params: Record<string, never> };");
-    expect(registry).toContain("'/pricing': { readonly params: Record<string, never> };");
-    expect(registry).toContain("'/users': { readonly params: Record<string, never> };");
+    expect(registry).toContain("'/': {\n      readonly id: 'routes/index';");
+    expect(registry).toContain("'/about': {\n      readonly id: 'routes/about';");
+    expect(registry).toContain("'/pricing': {\n      readonly id: 'routes/(marketing)/pricing';");
+    expect(registry).toContain("'/users': {\n      readonly id: 'routes/users/index';");
+    expect(registry).toContain('readonly params: { readonly userId: string };');
     expect(registry).toContain(
-      "'/users/[userId]': { readonly params: { readonly userId: string } };",
+      'readonly params: { readonly orgId: string; readonly repoId: string };',
     );
-    expect(registry).toContain(
-      "'/orgs/[orgId]/repos/[repoId]': { readonly params: { readonly orgId: string; readonly repoId: string } };",
-    );
-    expect(registry).toContain(
-      "'/docs/[...slug]': { readonly params: { readonly slug: string } };",
-    );
+    expect(registry).toContain('readonly params: { readonly slug: string };');
 
     // Identical basenames in separate directories do not collide
     const rootIndexDecl = await readFile(
@@ -290,6 +286,162 @@ export default function UserPage({ params }: Route.ComponentProps): ReactElement
       {/* @ts-expect-error wrong Link param key */}
       <Link to="/users/[userId]" params={{ wrong: uid }}>
         WrongParam
+      </Link>
+    </div>
+  );
+}
+`,
+      'utf8',
+    );
+
+    const tscBin = path.join(repoRoot, 'node_modules/.bin/tsc');
+    try {
+      const { stdout, stderr } = await execFileAsync(tscBin, [
+        '--noEmit',
+        '-p',
+        path.join(fixtureRoot, 'tsconfig.json'),
+      ]);
+      expect(stdout).toBe('');
+      expect(stderr).toBe('');
+    } catch (error: unknown) {
+      const execErr = error as { stdout?: string; stderr?: string; message?: string };
+      throw new Error(
+        `tsc --noEmit failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
+        { cause: error },
+      );
+    }
+  });
+
+  it('infers M6.1 LoaderArgs, ActionArgs, SearchValidator, LoaderData, ActionData, RegisteredRouteId, and Link search via tsc --noEmit', async () => {
+    const fixtureRoot = await makeTempDir('cairn-typegen-m6-tsc-');
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+    const routesDir = path.join(fixtureRoot, 'app/routes');
+
+    const nmDir = path.join(fixtureRoot, 'node_modules');
+    const cairnScope = path.join(nmDir, '@cairn');
+    await mkdir(cairnScope, { recursive: true });
+    await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScope, 'core'));
+    await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScope, 'router'));
+    await symlink(path.join(repoRoot, 'node_modules/react'), path.join(nmDir, 'react'));
+    await symlink(
+      path.join(repoRoot, 'node_modules/@types/react'),
+      path.join(nmDir, '@types-react-link'),
+    );
+    await mkdir(path.join(nmDir, '@types'), { recursive: true });
+    await symlink(
+      path.join(repoRoot, 'node_modules/@types/react'),
+      path.join(nmDir, '@types/react'),
+    );
+
+    await writeFile(
+      path.join(fixtureRoot, 'tsconfig.json'),
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: 'ES2022',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            jsx: 'react-jsx',
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            noEmit: true,
+            skipLibCheck: true,
+            rootDirs: ['.', './.cairn/types'],
+          },
+          include: ['app', 'src', '.cairn/types/**/*'],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    await mkdir(path.join(routesDir, 'users'), { recursive: true });
+    await writeFile(
+      path.join(routesDir, 'index.tsx'),
+      `import type { Route } from './+types/index';
+
+export default function HomePage({ loaderData, actionData }: Route.ComponentProps) {
+  const checkUndefinedLoader: undefined = loaderData;
+  const checkUndefinedAction: undefined = actionData;
+  void checkUndefinedLoader;
+  void checkUndefinedAction;
+  return null;
+}
+`,
+      'utf8',
+    );
+
+    await writeFile(
+      path.join(routesDir, 'users/[userId].tsx'),
+      `import type { SearchValidator } from '@cairn/router';
+import type { Route } from './+types/[userId]';
+
+export const validateSearch: SearchValidator<{ readonly page: number; readonly filter?: string }> = (raw) => ({
+  page: Number(raw['page'] ?? 1),
+  ...(typeof raw['filter'] === 'string' ? { filter: raw['filter'] } : {}),
+});
+
+export async function loader({ params, search, context }: Route.LoaderArgs) {
+  const uid: string = params.userId;
+  const page: number = search.page;
+  const url: URL = context.url;
+  void url;
+  if (uid === 'redirect') {
+    return new Response(null, { status: 302, headers: { location: '/' } });
+  }
+  return { uid, page, role: 'member' as const };
+}
+
+export async function action({ params, request }: Route.ActionArgs) {
+  const form = await request.formData();
+  return { updated: params.userId, ok: form.has('name') };
+}
+
+export default function UserPage({ params, loaderData, search, actionData }: Route.ComponentProps) {
+  const uid: string = params.userId;
+  const page: number | undefined = search?.page;
+  const role: 'member' | undefined = loaderData?.role;
+  const updated: string | undefined = actionData?.updated;
+  // @ts-expect-error Response is excluded from LoaderData
+  const badLoader: Response | undefined = loaderData;
+  void uid;
+  void page;
+  void role;
+  void updated;
+  void badLoader;
+  return null;
+}
+`,
+      'utf8',
+    );
+
+    await generateRouteTypes({ root: fixtureRoot, routesDir });
+
+    await mkdir(path.join(fixtureRoot, 'src'), { recursive: true });
+    await writeFile(
+      path.join(fixtureRoot, 'src/check.tsx'),
+      `import { Link, type RegisteredRouteId } from '@cairn/router';
+
+const validId: RegisteredRouteId = 'routes/users/[userId]';
+// @ts-expect-error unregistered route id
+const invalidId: RegisteredRouteId = 'routes/missing';
+void validId;
+void invalidId;
+
+export function NavCheck() {
+  return (
+    <div>
+      <Link to="/users/[userId]" params={{ userId: 'ada' }} search={{ page: 2, filter: 'active' }}>
+        User
+      </Link>
+      {/* @ts-expect-error wrong search property type */}
+      <Link to="/users/[userId]" params={{ userId: 'ada' }} search={{ page: 'two' }}>
+        BadSearchType
+      </Link>
+      {/* @ts-expect-error search not accepted on route without validateSearch */}
+      <Link to="/" search={{ extra: true }}>
+        BadHomeSearch
       </Link>
     </div>
   );

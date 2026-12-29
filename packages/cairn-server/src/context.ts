@@ -1,17 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { CairnError } from '@cairn/core';
+import type { RouteDataContext } from '@cairn/router';
 
 /**
  * Request-scoped context available via `getRequestContext()` during SSR request handling.
  */
-export interface RequestContext {
-  readonly request: Request;
-  readonly url: URL;
-  readonly headers: Headers;
-  readonly params: Readonly<Record<string, string>>;
-  readonly locals: Record<string, unknown>;
-  readonly platformContext?: unknown;
-}
+export type RequestContext = RouteDataContext;
 
 const STORAGE_KEY = Symbol.for('cairn.requestContextStorage');
 const globalStore = globalThis as Record<symbol, AsyncLocalStorage<RequestContext> | undefined>;

@@ -86,7 +86,93 @@ export interface NavigateOptions {
 }
 
 /**
- * Augmentable route registry populated by `.cairn/types/routes.d.ts` in Phase 3.3.
+ * Request-scoped context shape shared between route loaders/actions and `@cairn/server`.
+ */
+export interface RouteDataContext {
+  readonly request: Request;
+  readonly url: URL;
+  readonly headers: Headers;
+  readonly params: Readonly<Record<string, string>>;
+  readonly locals: Record<string, unknown>;
+  readonly platformContext?: unknown;
+}
+
+/**
+ * Raw URL search parameter map passed to a route `validateSearch` function.
+ */
+export type RawSearchParams = Readonly<Record<string, string | readonly string[]>>;
+
+/**
+ * Library-agnostic search parameter validator / parser exported by a route module.
+ */
+export type SearchValidator<TSearch = Record<string, never>> = (raw: RawSearchParams) => TSearch;
+
+/**
+ * Infers the validated search output type from a `SearchValidator`.
+ */
+export type InferSearch<TValidator> =
+  TValidator extends SearchValidator<infer TSearch> ? TSearch : Record<string, never>;
+
+/**
+ * Arguments passed to a route `loader` function.
+ */
+export interface LoaderArgs<
+  TParams extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+  TSearch = Record<string, never>,
+  TContext extends RouteDataContext = RouteDataContext,
+> {
+  readonly request: Request;
+  readonly params: TParams;
+  readonly url: URL;
+  readonly search: TSearch;
+  readonly context: TContext;
+}
+
+/**
+ * Arguments passed to a route `action` function.
+ */
+export type ActionArgs<
+  TParams extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+  TSearch = Record<string, never>,
+  TContext extends RouteDataContext = RouteDataContext,
+> = LoaderArgs<TParams, TSearch, TContext>;
+
+/**
+ * Server-only route `loader` function signature.
+ */
+export type LoaderFunction<
+  TData = unknown,
+  TParams extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+  TSearch = Record<string, never>,
+  TContext extends RouteDataContext = RouteDataContext,
+> = (args: LoaderArgs<TParams, TSearch, TContext>) => Promise<TData> | TData;
+
+/**
+ * Server-only route `action` function signature.
+ */
+export type ActionFunction<
+  TData = unknown,
+  TParams extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+  TSearch = Record<string, never>,
+  TContext extends RouteDataContext = RouteDataContext,
+> = (args: ActionArgs<TParams, TSearch, TContext>) => Promise<TData> | TData;
+
+/**
+ * Infers the serialized data type returned by a route `loader`, excluding `Response` redirects.
+ */
+export type InferLoaderData<TLoader> = TLoader extends (...args: never[]) => infer TResult
+  ? Exclude<Awaited<TResult>, Response>
+  : undefined;
+
+/**
+ * Infers the serialized data type returned by a route `action`, excluding `Response` redirects.
+ */
+export type InferActionData<TAction> = TAction extends (...args: never[]) => infer TResult
+  ? Exclude<Awaited<TResult>, Response>
+  : undefined;
+
+/**
+ * Augmentable route registry populated by `.cairn/types/routes.d.ts` in Phase 3.3+.
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface CairnRouteRegistry {}
@@ -95,6 +181,19 @@ export interface CairnRouteRegistry {}
  * Union of registered route paths when `CairnRouteRegistry` is augmented.
  */
 export type RegisteredRoutePath = keyof CairnRouteRegistry;
+
+/**
+ * Union of registered route IDs when `CairnRouteRegistry` is augmented.
+ */
+export type RegisteredRouteId = [RegisteredRoutePath] extends [never]
+  ? string
+  : {
+      [K in Extract<RegisteredRoutePath, string>]: CairnRouteRegistry[K] extends {
+        readonly id: infer TId;
+      }
+        ? TId
+        : never;
+    }[Extract<RegisteredRoutePath, string>];
 
 /**
  * External URL formats supported by `<Link>` without requiring registration.
@@ -148,6 +247,29 @@ export type RouteParamsFor<TTo extends string> = [RegisteredRoutePath] extends [
         : Record<string, never>;
 
 /**
+ * Extracts the validated search type for a given route destination from `CairnRouteRegistry`.
+ */
+export type RouteSearchFor<TTo extends string> = [RegisteredRoutePath] extends [never]
+  ? Readonly<Record<string, string | readonly string[] | number | boolean | undefined>>
+  : TTo extends RegisteredRoutePath
+    ? CairnRouteRegistry[TTo] extends { readonly search: infer TSearch }
+      ? TSearch
+      : Record<string, never>
+    : TTo extends `${infer TBase}?${string}`
+      ? TBase extends RegisteredRoutePath
+        ? CairnRouteRegistry[TBase] extends { readonly search: infer TSearch }
+          ? TSearch
+          : Record<string, never>
+        : Record<string, never>
+      : TTo extends `${infer TBase}#${string}`
+        ? TBase extends RegisteredRoutePath
+          ? CairnRouteRegistry[TBase] extends { readonly search: infer TSearch }
+            ? TSearch
+            : Record<string, never>
+          : Record<string, never>
+        : Record<string, never>;
+
+/**
  * Resolves to `true` when `TParams` has at least one required parameter key.
  */
 export type HasRequiredParams<TParams> =
@@ -190,8 +312,14 @@ export type NavigateDestination = [RegisteredRoutePath] extends [never]
  */
 export interface RouteComponentProps<
   TParams extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+  TLoaderData = undefined,
+  TSearch = Record<string, never>,
+  TActionData = undefined,
 > {
   readonly params: TParams;
+  readonly loaderData?: TLoaderData | undefined;
+  readonly search?: TSearch | undefined;
+  readonly actionData?: TActionData | undefined;
 }
 
 /**

@@ -60,27 +60,44 @@ function formatParamsTypeInline(paramNames: readonly string[]): string {
   return `{ ${fields} }`;
 }
 
-function renderRegistryFile(routes: readonly RouteDefinition[]): string {
+function renderRegistryFile(routes: readonly RouteDefinition[], relativeRoutesDir: string): string {
   const entries = [...routes]
-    .map((route) => ({
-      destination: formatRouteDestination(route),
-      paramsType: formatParamsTypeInline(route.paramNames),
-    }))
+    .map((route) => {
+      const ext = path.posix.extname(route.file);
+      const withoutExt = route.file.slice(0, -ext.length);
+      const moduleSpecifier = `./${path.posix.join(relativeRoutesDir, withoutExt)}`;
+      return {
+        id: route.id,
+        destination: formatRouteDestination(route),
+        paramsType: formatParamsTypeInline(route.paramNames),
+        moduleSpecifier,
+      };
+    })
     .sort((a, b) => a.destination.localeCompare(b.destination, 'en'));
 
-  const lines: string[] = [
-    GENERATED_HEADER,
-    "import '@cairn/router';",
-    '',
-    "declare module '@cairn/router' {",
-    '  interface CairnRouteRegistry {',
-  ];
+  const lines: string[] = [GENERATED_HEADER, "import '@cairn/router';"];
 
-  for (const entry of entries) {
-    lines.push(
-      `    '${escapeSingleQuotedString(entry.destination)}': { readonly params: ${entry.paramsType} };`,
-    );
+  if (entries.length > 0) {
+    lines.push("import type { InferSearch } from '@cairn/router';");
+    entries.forEach((entry, index) => {
+      lines.push(
+        `import type * as Route_${String(index)} from '${escapeSingleQuotedString(entry.moduleSpecifier)}';`,
+      );
+    });
   }
+
+  lines.push('', "declare module '@cairn/router' {", '  interface CairnRouteRegistry {');
+
+  entries.forEach((entry, index) => {
+    const alias = `Route_${String(index)}`;
+    lines.push(
+      `    '${escapeSingleQuotedString(entry.destination)}': {`,
+      `      readonly id: '${escapeSingleQuotedString(entry.id)}';`,
+      `      readonly params: ${entry.paramsType};`,
+      `      readonly search: typeof ${alias} extends { validateSearch: infer TValidator } ? InferSearch<TValidator> : Record<string, never>;`,
+      '    };',
+    );
+  });
 
   lines.push('  }', '}', '');
   return lines.join('\n');
@@ -88,9 +105,19 @@ function renderRegistryFile(routes: readonly RouteDefinition[]): string {
 
 function renderRouteTypesFile(route: RouteDefinition): string {
   const destination = formatRouteDestination(route);
+  const ext = path.posix.extname(route.file);
+  const basename = path.posix.basename(route.file, ext);
   const lines: string[] = [
     GENERATED_HEADER,
-    "import type { RouteComponentProps } from '@cairn/router';",
+    'import type {',
+    '  ActionArgs as CairnActionArgs,',
+    '  InferActionData,',
+    '  InferLoaderData,',
+    '  InferSearch,',
+    '  LoaderArgs as CairnLoaderArgs,',
+    '  RouteComponentProps as CairnRouteComponentProps,',
+    "} from '@cairn/router';",
+    `import type * as RouteModule from '../${escapeSingleQuotedString(basename)}';`,
     '',
     'export namespace Route {',
     `  export type Id = '${escapeSingleQuotedString(route.id)}';`,
@@ -109,7 +136,27 @@ function renderRouteTypesFile(route: RouteDefinition): string {
     lines.push('  }');
   }
 
-  lines.push('', '  export type ComponentProps = RouteComponentProps<Params>;', '}', '');
+  lines.push(
+    '',
+    '  export type Search = typeof RouteModule extends { validateSearch: infer TValidator }',
+    '    ? InferSearch<TValidator>',
+    '    : Record<string, never>;',
+    '',
+    '  export type LoaderArgs = CairnLoaderArgs<Params, Search>;',
+    '  export type ActionArgs = CairnActionArgs<Params, Search>;',
+    '',
+    '  export type LoaderData = typeof RouteModule extends { loader: infer TLoader }',
+    '    ? InferLoaderData<TLoader>',
+    '    : undefined;',
+    '',
+    '  export type ActionData = typeof RouteModule extends { action: infer TAction }',
+    '    ? InferActionData<TAction>',
+    '    : undefined;',
+    '',
+    '  export type ComponentProps = CairnRouteComponentProps<Params, LoaderData, Search, ActionData>;',
+    '}',
+    '',
+  );
   return lines.join('\n');
 }
 
@@ -219,7 +266,10 @@ export async function generateRouteTypes(
   const relativeRoutesDir = resolveRelativeRoutesDir(resolvedRoot, resolvedRoutesDir);
 
   const desiredFiles = new Map<string, string>();
-  desiredFiles.set(path.join(resolvedOutDir, 'routes.d.ts'), renderRegistryFile(manifest.routes));
+  desiredFiles.set(
+    path.join(resolvedOutDir, 'routes.d.ts'),
+    renderRegistryFile(manifest.routes, relativeRoutesDir),
+  );
 
   for (const route of manifest.routes) {
     const declPath = getRouteDeclarationPath(resolvedOutDir, relativeRoutesDir, route);

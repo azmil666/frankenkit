@@ -8,6 +8,7 @@ export {
   type CairnRouterProps,
   type LinkParamsProps,
   type LinkProps,
+  type LinkSearchProps,
 } from './components.js';
 export { href, normalizeBase, prependBase, stripBase } from './href.js';
 export {
@@ -19,6 +20,8 @@ export {
 } from './matcher.js';
 export { createRouter, formatLocationUrl, parseLocationString } from './router.js';
 export type {
+  ActionArgs,
+  ActionFunction,
   CairnRouteRegistry,
   CreateRouterOptions,
   ErrorBoundaryProps,
@@ -27,14 +30,22 @@ export type {
   ExternalUrl,
   HasRequiredParams,
   HistoryAdapter,
+  InferActionData,
+  InferLoaderData,
+  InferSearch,
   LinkDestination,
+  LoaderArgs,
+  LoaderFunction,
   NavigateDestination,
   NavigateFunction,
   NavigateOptions,
+  RawSearchParams,
+  RegisteredRouteId,
   RegisteredRoutePath,
   ResolvedHref,
   ResolvedRouteModules,
   RouteComponentProps,
+  RouteDataContext,
   RouteDefinition,
   RouteDestination,
   RouteManifest,
@@ -44,11 +55,13 @@ export type {
   RouteModuleRegistry,
   RouteParamsFor,
   RoutePathWithSuffix,
+  RouteSearchFor,
   RouteSegment,
   RouteSegmentKind,
   Router,
   RouterLocation,
   RouterSnapshot,
+  SearchValidator,
   SpecialRouteDefinition,
   SpecialRouteKind,
   StaticRoutePath,

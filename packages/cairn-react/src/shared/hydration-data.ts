@@ -14,6 +14,9 @@ export interface CairnHydrationData {
   readonly params: Readonly<Record<string, string>>;
   readonly statusCode: number;
   readonly base: string;
+  readonly loaderData?: Readonly<Record<string, unknown>> | undefined;
+  readonly search?: unknown;
+  readonly actionData?: unknown;
 }
 
 const HTML_ESCAPE_RE = /[<>&\u2028\u2029]/g;
