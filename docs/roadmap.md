@@ -98,10 +98,12 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 - **Objective**: Enable routes to load server data, handle form/POST mutations with progressive enhancement, and safely co-locate `loader`/`action` exports inside route files without leaking server code into client bundles.
 - **User Problem**: Currently, route components in `app/routes/` are bundled for both SSR and client hydration, preventing server-only data fetching inside routes.
 - **Scope**:
-  - Route `loader` and `action` conventions with typed `loaderData` / `actionData` in `.cairn/types/`.
-  - AST stripping transform in `@cairn/vite` to strip server-only route exports from client builds.
-  - `<Form>` progressive enhancement, revalidation after mutations, and CSRF origin checks.
-  - Type-safe search parameters (`useSearch` / schema validation) and `dev-ssr.ts` request body forwarding.
+  - **M6.1**: Core `LoaderArgs`/`ActionArgs`, `SearchValidator`, `CairnHydrationData` extension, and `.cairn/types/` `loaderData`/`search` inference (`@cairn/core`, `@cairn/router`, `@cairn/react`).
+  - **M6.2**: AST route-module stripping (`loader`/`action` + iterative unused-binding/import pruning via Vite `this.parse` + `magic-string`) & boundary integration (`@cairn/vite`).
+  - **M6.3**: Parallel `loader` execution in `createCairnHandler()`, SSR hydration, `useLoaderData()`/`useSearch()`, and `${base}__cairn/data` client navigation (`@cairn/server`, `@cairn/react`, `@cairn/router`, `@cairn/vite`).
+  - **M6.4**: `action` execution, `<Form>` progressive enhancement, `useActionData()`, `useNavigation()`, parallel revalidation, and `dev-ssr.ts` request body streaming (`@cairn/server`, `@cairn/router`, `@cairn/vite`).
+  - **M6.5**: CSRF/Origin protection, `maxBodyBytes` limits, sanitized production errors, and Playwright E2E suite (`@cairn/server`, `@cairn/node`, `@cairn/vite`, `e2e/`).
+- **Architecture & ADRs**: `research/architecture/m6-route-data-and-mutations-specification.md`, `research/architecture/m6-server-client-module-transformation.md`, `ADR-012`, `ADR-013`.
 - **Dependencies**: M5 (`@cairn/server`, `@cairn/react`, `@cairn/vite`, `@cairn/router`).
 - **Acceptance Criteria**: Client bundles contain zero `loader`/`action` code or server-only imports; `POST` `<Form>` works with and without JS; typed `loaderData` and search params pass `tsc --noEmit`; E2E tests cover loader errors, redirects, and revalidation.
 - **Explicit Non-Goals**: `defineServerFn` RPC, API `route.ts` endpoints, SSG, or RSC.

@@ -62,4 +62,4 @@
 
 ## 4. Next Recommended Milestone
 
-**M6: Route Data Loading, Mutations, Type-Safe Search & AST Server-Export Stripping** — the primary blocker preventing Cairn from functioning as a complete full-stack application framework.
+**M6: Route Data Loading, Mutations, Type-Safe Search & AST Server-Export Stripping** — Architecture & ADRs designed (`research/architecture/m6-route-data-and-mutations-specification.md`, `research/architecture/m6-server-client-module-transformation.md`, `ADR-012`, `ADR-013`); **not yet implemented**.
