@@ -300,6 +300,7 @@ export function createDevSsrMiddleware(
         const devBuild: CairnServerBuild = {
           ...baseBuild,
           clientManifest,
+          mode: 'development',
         };
 
         const handler = createCairnHandler(devBuild);

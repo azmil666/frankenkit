@@ -654,4 +654,40 @@ export default function SubmitRoute() {
     expect(okRes.status).toBe(200);
     expect(await okRes.json()).toMatchObject({ actionData: { size: 64 } });
   });
+
+  it('preserves diagnostic 5xx error messages in development SSR and __cairn/data', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true, base: '/' });
+    await writeFile(
+      path.join(appDir, 'app/routes/boom.tsx'),
+      `export function loader() {
+  throw new Error('DevDiagnosticDetail: /app/routes/boom.tsx');
+}
+export default function Boom() {
+  return <div>boom</div>;
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const baseOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+
+    const htmlRes = await fetch(`${baseOrigin}/boom`);
+    expect(htmlRes.status).toBe(500);
+    expect(await htmlRes.text()).toContain('DevDiagnosticDetail');
+
+    const dataRes = await fetch(`${baseOrigin}/__cairn/data?url=${encodeURIComponent('/boom')}`);
+    expect(dataRes.status).toBe(500);
+    expect(await dataRes.json()).toEqual({
+      __cairnError: true,
+      message: 'DevDiagnosticDetail: /app/routes/boom.tsx',
+      status: 500,
+    });
+  });
 });

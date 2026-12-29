@@ -45,6 +45,8 @@ export interface ClientAssetManifest {
   readonly routes: Readonly<Record<string, ClientRouteAssetEntry>>;
 }
 
+export type CairnServerMode = 'development' | 'production';
+
 /**
  * Input passed to the `ServerRenderer` seam (implemented by `@cairn/react` in Phase 5.2).
  */
@@ -57,6 +59,7 @@ export interface ServerRenderInput {
   readonly status: number;
   readonly clientManifest: ClientAssetManifest;
   readonly base: string;
+  readonly isProduction?: boolean | undefined;
   readonly loaderData?: Readonly<Record<string, unknown>> | undefined;
   readonly search?: unknown;
   readonly actionData?: unknown;
@@ -76,6 +79,7 @@ export interface CairnServerBuild {
   readonly modules: RouteModuleRegistry;
   readonly clientManifest: ClientAssetManifest;
   readonly base: string;
+  readonly mode?: CairnServerMode | undefined;
   readonly render?: ServerRenderer | undefined;
   readonly security?: CairnSecurityConfig | undefined;
 }
@@ -85,6 +89,7 @@ export interface CairnServerBuild {
  */
 export interface CreateCairnHandlerOptions {
   readonly security?: CairnSecurityConfig | undefined;
+  readonly mode?: CairnServerMode | undefined;
 }
 
 function isLoader<T>(entry: T | (() => Promise<T>)): entry is () => Promise<T> {
@@ -417,7 +422,17 @@ function unwrapResponseError(error: unknown): Response | undefined {
   return undefined;
 }
 
-function toDataEndpointResponseResult(responseError: Response): Response {
+function sanitizeNativeServerResponse(response: Response, isProduction: boolean): Response {
+  if (!isProduction || response.status < 500 || response.status >= 600) {
+    return response;
+  }
+  return new Response('Internal Server Error', {
+    status: response.status,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  });
+}
+
+function toDataEndpointResponseResult(responseError: Response, isProduction: boolean): Response {
   if (responseError.status >= 300 && responseError.status < 400) {
     const res = Response.json(
       {
@@ -432,14 +447,21 @@ function toDataEndpointResponseResult(responseError: Response): Response {
   if (responseError.status === 404) {
     return Response.json({ __cairnNotFound: true, status: 404 }, { status: 404 });
   }
+  const message =
+    isProduction && responseError.status >= 500
+      ? 'Internal Server Error'
+      : responseError.statusText || `HTTP ${String(responseError.status)}`;
   const errRes = Response.json(
     {
       __cairnError: true,
-      message: responseError.statusText || `HTTP ${String(responseError.status)}`,
+      message,
       status: responseError.status,
     },
     { status: responseError.status },
   );
+  if (isProduction && responseError.status >= 500) {
+    return errRes;
+  }
   return withForwardedHeaders(errRes, responseError.headers);
 }
 
@@ -449,6 +471,7 @@ async function handleDataEndpointRequest(
   base: string,
   build: CairnServerBuild,
   platformContext: unknown,
+  isProduction: boolean,
 ): Promise<Response> {
   const method = request.method.toUpperCase();
   if (!READ_METHODS.has(method) && !MUTATION_METHODS.has(method)) {
@@ -537,7 +560,7 @@ async function handleDataEndpointRequest(
           return createPayloadTooLargeResponse(true);
         }
         if (actionResult.kind === 'response') {
-          return toDataEndpointResponseResult(actionResult.response);
+          return toDataEndpointResponseResult(actionResult.response, isProduction);
         }
         if (actionResult.kind === 'not-found') {
           return Response.json({ __cairnNotFound: true, status: 404 }, { status: 404 });
@@ -555,7 +578,7 @@ async function handleDataEndpointRequest(
         context,
       );
       if ('response' in loaderResult) {
-        return toDataEndpointResponseResult(loaderResult.response);
+        return toDataEndpointResponseResult(loaderResult.response, isProduction);
       }
 
       const jsonRes = Response.json(
@@ -575,7 +598,7 @@ async function handleDataEndpointRequest(
 
       const responseError = unwrapResponseError(error);
       if (responseError) {
-        return toDataEndpointResponseResult(responseError);
+        return toDataEndpointResponseResult(responseError, isProduction);
       }
 
       if (request.signal.aborted) {
@@ -583,7 +606,12 @@ async function handleDataEndpointRequest(
       }
 
       const status = error instanceof CairnError ? error.statusCode : 500;
-      const message = error instanceof Error ? error.message : 'Internal Server Error';
+      const message =
+        isProduction && status >= 500
+          ? 'Internal Server Error'
+          : error instanceof Error
+            ? error.message
+            : 'Internal Server Error';
       return Response.json({ __cairnError: true, message, status }, { status });
     }
   });
@@ -599,6 +627,8 @@ export function createCairnHandler(
   const base = normalizeBase(build.base);
   const dataEndpointPath = base === '/' ? '/__cairn/data' : `${base}/__cairn/data`;
   const effectiveSecurity = resolveSecurityConfig(build.security, options?.security);
+  const effectiveMode: CairnServerMode = options?.mode ?? build.mode ?? 'production';
+  const isProduction = effectiveMode === 'production';
 
   return async (request: Request, platformContext?: unknown): Promise<Response> => {
     const url = new URL(request.url);
@@ -658,7 +688,14 @@ export function createCairnHandler(
     }
 
     if (isDataEndpoint) {
-      return handleDataEndpointRequest(effectiveRequest, url, base, build, platformContext);
+      return handleDataEndpointRequest(
+        effectiveRequest,
+        url,
+        base,
+        build,
+        platformContext,
+        isProduction,
+      );
     }
 
     const strippedPathname = stripBase(url.pathname, base);
@@ -727,6 +764,7 @@ export function createCairnHandler(
           status: 404,
           clientManifest: build.clientManifest,
           base,
+          isProduction,
         });
       };
 
@@ -754,7 +792,7 @@ export function createCairnHandler(
             if (loaderResult.response.status === 404 && loaderResult.response.body === null) {
               return await renderNotFoundFromLoader();
             }
-            return loaderResult.response;
+            return sanitizeNativeServerResponse(loaderResult.response, isProduction);
           }
           return await build.render({
             request,
@@ -765,6 +803,7 @@ export function createCairnHandler(
             status: 404,
             clientManifest: build.clientManifest,
             base,
+            isProduction,
             loaderData: loaderResult.loaderData,
             search: loaderResult.search,
           });
@@ -808,7 +847,7 @@ export function createCairnHandler(
             return createPayloadTooLargeResponse(false);
           }
           if (actionResult.kind === 'response') {
-            return actionResult.response;
+            return sanitizeNativeServerResponse(actionResult.response, isProduction);
           }
           if (actionResult.kind === 'not-found') {
             return await renderNotFoundFromLoader();
@@ -829,10 +868,13 @@ export function createCairnHandler(
           if (loaderResult.response.status === 404 && loaderResult.response.body === null) {
             return await renderNotFoundFromLoader();
           }
-          return withForwardedHeaders(loaderResult.response, actionHeaders);
+          return withForwardedHeaders(
+            sanitizeNativeServerResponse(loaderResult.response, isProduction),
+            actionHeaders,
+          );
         }
         const rendered = await build.render({
-          request,
+          request: effectiveRequest,
           url,
           pathname: strippedPathname,
           match,
@@ -840,6 +882,7 @@ export function createCairnHandler(
           status: renderStatus,
           clientManifest: build.clientManifest,
           base,
+          isProduction,
           loaderData: loaderResult.loaderData,
           search: loaderResult.search,
           ...(actionData !== undefined ? { actionData } : {}),
@@ -854,14 +897,15 @@ export function createCairnHandler(
           if (responseError.status === 404 && responseError.body === null) {
             return await renderNotFoundFromLoader();
           }
-          return responseError;
+          return sanitizeNativeServerResponse(responseError, isProduction);
         }
-        if (request.signal.aborted) {
+        if (effectiveRequest.signal.aborted) {
           return new Response(null, { status: 499 });
         }
+        const clientError = isProduction ? new Error('Internal Server Error') : error;
         try {
           return await build.render({
-            request,
+            request: effectiveRequest,
             url,
             pathname: strippedPathname,
             match,
@@ -869,13 +913,15 @@ export function createCairnHandler(
             status: 500,
             clientManifest: build.clientManifest,
             base,
-            error,
+            isProduction,
+            error: clientError,
           });
         } catch (fallbackError: unknown) {
           if (fallbackError instanceof Response) {
-            return fallbackError;
+            return sanitizeNativeServerResponse(fallbackError, isProduction);
           }
-          const message = error instanceof Error ? error.message : 'Internal Server Error';
+          const message =
+            !isProduction && error instanceof Error ? error.message : 'Internal Server Error';
           return new Response(message, {
             status: 500,
             headers: { 'content-type': 'text/plain; charset=utf-8' },

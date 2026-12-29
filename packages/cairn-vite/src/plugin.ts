@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveConfig, validateConfig, type CairnConfig } from '@cairn/core';
 import type { RouteManifest } from '@cairn/router';
 import { generateRouteTypes } from '@cairn/router/typegen';
+import type { CairnServerMode } from '@cairn/server';
 import react, { type Options as ReactPluginOptions } from '@vitejs/plugin-react';
 import type { Manifest, Plugin, ViteDevServer } from 'vite';
 import { createBoundaryPlugin } from './boundary.js';
@@ -121,6 +122,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
   let projectRoot = process.cwd();
   let routesDirAbsolute = path.resolve(projectRoot, resolved.routesDir);
   let resolvedBase = resolved.base;
+  let resolvedServerMode: CairnServerMode = 'production';
   let clientOutDirAbsolute = path.resolve(projectRoot, resolved.outDir, 'client');
   let clientManifestRelPath = '.vite/manifest.json';
   let currentManifest: RouteManifest = EMPTY_ROUTE_MANIFEST;
@@ -293,6 +295,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
       projectRoot = resolvedConfig.root;
       routesDirAbsolute = path.resolve(projectRoot, resolved.routesDir);
       resolvedBase = resolvedConfig.base;
+      resolvedServerMode = resolvedConfig.mode === 'development' ? 'development' : 'production';
       const clientEnvConfig = resolvedConfig.environments['client'];
       if (clientEnvConfig) {
         clientOutDirAbsolute = path.resolve(projectRoot, clientEnvConfig.build.outDir);
@@ -328,7 +331,11 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
     },
     async load(id) {
       if (id === RESOLVED_VIRTUAL_SERVER_ENTRY_ID) {
-        return generateVirtualServerEntryModule(resolvedBase, resolved.security);
+        return generateVirtualServerEntryModule(
+          resolvedBase,
+          resolved.security,
+          resolvedServerMode,
+        );
       }
       if (id === RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID) {
         if (activeServer) {

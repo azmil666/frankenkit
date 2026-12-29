@@ -316,8 +316,8 @@ test('SSR loaders, hydration without refetch, client __cairn/data navigation, re
   await expect(page.getByTestId('login-prompt')).toHaveText('PleaseLogIn');
   expect(page.url()).toBe(`${url}/login`);
 
-  // 5. Client navigation to failing loader renders _error.tsx boundary
+  // 5. Client navigation to failing loader renders _error.tsx boundary (sanitized in production)
   expect(consoleErrors).toEqual([]);
   await page.getByTestId('nav-boom').click();
-  await expect(page.getByTestId('error-boundary')).toHaveText('ServerLoaderExploded');
+  await expect(page.getByTestId('error-boundary')).toHaveText('Internal Server Error');
 });

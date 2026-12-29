@@ -39,7 +39,7 @@ async function listenRawServer(
 
 async function createAndBuildSsrApp(
   base = '/',
-  options?: { readonly withAction?: boolean },
+  options?: { readonly withAction?: boolean; readonly withErrorRoute?: boolean },
 ): Promise<{
   readonly appDir: string;
   readonly outDir: string;
@@ -115,6 +115,15 @@ export default function User() { const { id } = useParams(); return <h1>Node Use
     path.join(appDir, 'app/routes/docs/v1.0.tsx'),
     `export default function DocsV1() { return <h1>Docs v1.0</h1>; }\n`,
   );
+  if (options?.withErrorRoute) {
+    await writeFile(
+      path.join(appDir, 'app/routes/boom.tsx'),
+      `export function loader() {
+  throw new Error('ProdSecretDBError: postgres://admin:pw@10.0.0.1/db');
+}
+export default function Boom() { return <h1>Never</h1>; }\n`,
+    );
+  }
   await writeFile(
     path.join(appDir, 'app/routes/_not-found.tsx'),
     `export default function NotFound() { return <h1>Node 404</h1>; }\n`,
@@ -627,5 +636,32 @@ describe('@cairn/node production server & static assets', () => {
     );
     expect(chunkedExact.status).toBe(200);
     expect(JSON.parse(chunkedExact.body)).toMatchObject({ actionData: { size: 64 } });
+  });
+
+  it('sanitizes 5xx errors in production Node SSR builds and __cairn/data responses', async () => {
+    const { appDir, outDir } = await createAndBuildSsrApp('/', { withErrorRoute: true });
+    const server = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(server);
+
+    const origin = server.url.replace(/\/$/, '');
+    const htmlRes = await fetch(`${origin}/boom`);
+    expect(htmlRes.status).toBe(500);
+    const html = await htmlRes.text();
+    expect(html).toContain('Internal Server Error');
+    expect(html).not.toContain('ProdSecretDBError');
+
+    const dataRes = await fetch(`${origin}/__cairn/data?url=${encodeURIComponent('/boom')}`);
+    expect(dataRes.status).toBe(500);
+    expect(await dataRes.json()).toEqual({
+      __cairnError: true,
+      message: 'Internal Server Error',
+      status: 500,
+    });
   });
 });

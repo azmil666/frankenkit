@@ -1,5 +1,5 @@
 import { resolveSecurityConfig, type ResolvedCairnSecurityConfig } from '@cairn/core';
-import type { ClientAssetManifest } from '@cairn/server';
+import type { CairnServerMode, ClientAssetManifest } from '@cairn/server';
 
 export const VIRTUAL_SERVER_ENTRY_ID = 'virtual:cairn/server-entry';
 export const RESOLVED_VIRTUAL_SERVER_ENTRY_ID = '\0virtual:cairn/server-entry';
@@ -13,6 +13,7 @@ export const RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID = '\0virtual:cairn/client-manif
 export function generateVirtualServerEntryModule(
   base: string,
   security: ResolvedCairnSecurityConfig = resolveSecurityConfig(),
+  mode: CairnServerMode = 'production',
 ): string {
   return [
     "import { createCairnServerRenderer } from '@cairn/react/server';",
@@ -20,6 +21,7 @@ export function generateVirtualServerEntryModule(
     "import clientManifest from 'virtual:cairn/client-manifest';",
     '',
     `export const base = ${JSON.stringify(base)};`,
+    `export const mode = ${JSON.stringify(mode)};`,
     `export const security = ${JSON.stringify(security)};`,
     'export const render = createCairnServerRenderer();',
     'export { manifest, modules, clientManifest };',
@@ -29,6 +31,7 @@ export function generateVirtualServerEntryModule(
     '  modules,',
     '  clientManifest,',
     '  base,',
+    '  mode,',
     '  render,',
     '  security,',
     '};',

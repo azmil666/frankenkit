@@ -141,8 +141,14 @@ function synthesizeManifestFromMatch(match: RouteMatchResult): RouteManifest {
   };
 }
 
-function ServerErrorFallback({ error }: { readonly error: unknown }): ReactElement {
-  const message = error instanceof Error ? error.message : 'Internal Server Error';
+function ServerErrorFallback({
+  error,
+  isProduction,
+}: {
+  readonly error: unknown;
+  readonly isProduction: boolean;
+}): ReactElement {
+  const message = !isProduction && error instanceof Error ? error.message : 'Internal Server Error';
   return (
     <main role="alert">
       <h1>500 — Internal Server Error</h1>
@@ -191,15 +197,17 @@ export function renderCairnToStream(
   };
 
   const DocumentComponent = options?.document ?? DefaultDocument;
+  const isProduction = input.isProduction ?? true;
   let appContent: ReactNode;
 
-  if (input.status === 500 && input.error !== undefined) {
+  if (input.status >= 500 && input.status < 600 && input.error !== undefined) {
+    const safeError = isProduction ? new Error('Internal Server Error') : input.error;
     const errorBoundaryId = input.match.errorId ?? Object.keys(input.modules.errors)[0];
     const ErrorComponent = errorBoundaryId ? input.modules.errors[errorBoundaryId] : undefined;
     appContent = ErrorComponent ? (
-      <ErrorComponent error={input.error} reset={() => {}} />
+      <ErrorComponent error={safeError} reset={() => {}} />
     ) : (
-      <ServerErrorFallback error={input.error} />
+      <ServerErrorFallback error={safeError} isProduction={isProduction} />
     );
   } else {
     appContent = (

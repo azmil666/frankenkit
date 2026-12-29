@@ -236,13 +236,16 @@ describe('@cairn/server M6.3 loader execution & __cairn/data', () => {
         { status: input.status },
       ),
     );
-    const h2 = createCairnHandler({
-      manifest: MANIFEST,
-      modules: parentErrorModules,
-      clientManifest: CLIENT_MANIFEST,
-      base: '/app',
-      render: renderErr,
-    });
+    const h2 = createCairnHandler(
+      {
+        manifest: MANIFEST,
+        modules: parentErrorModules,
+        clientManifest: CLIENT_MANIFEST,
+        base: '/app',
+        render: renderErr,
+      },
+      { mode: 'development' },
+    );
 
     const ssrRes2 = await h2(new Request('https://example.com/app/'));
     expect(ssrRes2.status).toBe(500);

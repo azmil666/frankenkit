@@ -371,17 +371,20 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
       },
     };
 
-    const handler = createCairnHandler({
-      manifest: MANIFEST,
-      modules,
-      clientManifest: CLIENT_MANIFEST,
-      base: '/',
-      render: (input) =>
-        new Response(
-          `status:${String(input.status)}|actionData:${String(input.actionData)}|err:${input.error instanceof Error ? input.error.message : ''}`,
-          { status: input.status },
-        ),
-    });
+    const handler = createCairnHandler(
+      {
+        manifest: MANIFEST,
+        modules,
+        clientManifest: CLIENT_MANIFEST,
+        base: '/',
+        render: (input) =>
+          new Response(
+            `status:${String(input.status)}|actionData:${String(input.actionData)}|err:${input.error instanceof Error ? input.error.message : ''}`,
+            { status: input.status },
+          ),
+      },
+      { mode: 'development' },
+    );
 
     // Redirect skips render & loader revalidation
     const redirRes = await handler(
@@ -481,17 +484,20 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
       },
     };
 
-    const handler = createCairnHandler({
-      manifest: MANIFEST,
-      modules,
-      clientManifest: CLIENT_MANIFEST,
-      base: '/app',
-      render: (input) =>
-        new Response(`HTML:${String(input.status)}`, {
-          status: input.status,
-          headers: { 'content-type': 'text/html; charset=utf-8' },
-        }),
-    });
+    const handler = createCairnHandler(
+      {
+        manifest: MANIFEST,
+        modules,
+        clientManifest: CLIENT_MANIFEST,
+        base: '/app',
+        render: (input) =>
+          new Response(`HTML:${String(input.status)}`, {
+            status: input.status,
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+          }),
+      },
+      { mode: 'development' },
+    );
 
     // 1. Native POST validation preserves Set-Cookie + custom headers
     const nativeValRes = await handler(

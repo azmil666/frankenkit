@@ -278,13 +278,16 @@ describe('@cairn/react/server', () => {
       },
     };
 
-    const handler = createCairnHandler({
-      manifest: TEST_MANIFEST,
-      modules,
-      clientManifest: TEST_CLIENT_MANIFEST,
-      base: '/',
-      render: createCairnServerRenderer({ manifest: TEST_MANIFEST, onError }),
-    });
+    const handler = createCairnHandler(
+      {
+        manifest: TEST_MANIFEST,
+        modules,
+        clientManifest: TEST_CLIENT_MANIFEST,
+        base: '/',
+        render: createCairnServerRenderer({ manifest: TEST_MANIFEST, onError }),
+      },
+      { mode: 'development' },
+    );
 
     const errRes = await handler(new Request('https://example.com/'));
     expect(errRes.status).toBe(500);
@@ -468,5 +471,86 @@ describe('@cairn/react/server', () => {
     expect(match?.[1]).toBeDefined();
     const parsed = parseHydrationData(match?.[1] ?? '');
     expect(parsed.actionData).toEqual({ saved: 'SavedFromPost' });
+  });
+
+  it('sanitizes 5xx errors in ServerErrorFallback and _error.tsx in production while keeping #__CAIRN_DATA__ clean', async () => {
+    const secretErr = 'postgres://admin:secret@10.0.0.1/db at /Users/internal/db.ts:12';
+    const modules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': {
+          default: () => <Outlet />,
+        },
+      },
+      routes: {
+        'routes/index': {
+          default: () => {
+            throw new Error(secretErr);
+          },
+        },
+      },
+    };
+
+    const prodHandler = createCairnHandler({
+      manifest: TEST_MANIFEST,
+      modules,
+      clientManifest: TEST_CLIENT_MANIFEST,
+      base: '/',
+      mode: 'production',
+      render: createCairnServerRenderer({ manifest: TEST_MANIFEST }),
+    });
+
+    const prodRes = await prodHandler(new Request('https://example.com/'));
+    expect(prodRes.status).toBe(500);
+    const prodHtml = await prodRes.text();
+    expect(prodHtml).toContain('Internal Server Error');
+    expect(prodHtml).not.toContain('postgres://');
+    expect(prodHtml).not.toContain('/Users/internal');
+
+    const match = prodHtml.match(/<script id="__CAIRN_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    const hydration = parseHydrationData(match?.[1] ?? '');
+    expect(hydration.statusCode).toBe(500);
+    expect(JSON.stringify(hydration)).not.toContain('postgres://');
+  });
+
+  it('sanitizes 502 and 503 errors in direct renderCairnToStream() calls when isProduction is true', async () => {
+    const sensitiveError = new Error(
+      'postgres://admin:secret@10.0.0.1/db at /Users/internal/db.ts:99',
+    );
+    for (const status of [502, 503] as const) {
+      const res = await renderCairnToStream(
+        {
+          request: new Request('https://example.com/'),
+          url: new URL('https://example.com/'),
+          pathname: '/',
+          match: {
+            route: TEST_MANIFEST.routes[0],
+            params: {},
+            layoutIds: ['routes/_layout'],
+            errorId: undefined,
+            notFoundRoute: undefined,
+            isNotFound: false,
+          },
+          modules: {
+            layouts: { 'routes/_layout': () => <Outlet /> },
+            leaf: () => <div>Never</div>,
+            errors: {},
+            notFound: undefined,
+          },
+          status,
+          clientManifest: TEST_CLIENT_MANIFEST,
+          base: '/',
+          isProduction: true,
+          error: sensitiveError,
+        },
+        { manifest: TEST_MANIFEST },
+      );
+
+      expect(res.status).toBe(status);
+      const html = await res.text();
+      expect(html).toContain('Internal Server Error');
+      expect(html).not.toContain('postgres://');
+      expect(html).not.toContain('/Users/internal');
+      expect(html).not.toContain(sensitiveError.stack ?? 'stack');
+    }
   });
 });

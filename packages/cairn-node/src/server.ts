@@ -3,7 +3,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CairnError, resolveSecurityConfig, type CairnSecurityConfig } from '@cairn/core';
-import { createCairnHandler, type CairnServerBuild } from '@cairn/server';
+import { createCairnHandler, type CairnServerBuild, type CairnServerMode } from '@cairn/server';
 import { nodeRequestToFetchRequest } from './request.js';
 import { sendFetchResponse } from './response.js';
 import { tryServeStaticAsset } from './static.js';
@@ -25,6 +25,7 @@ export interface StartNodeServerOptions {
   readonly shutdownTimeoutMs?: number;
   readonly handleSignals?: boolean;
   readonly security?: CairnSecurityConfig | undefined;
+  readonly mode?: CairnServerMode | undefined;
   readonly log?: (message: string) => void;
   readonly logError?: (message: string) => void;
 }
@@ -125,7 +126,10 @@ export async function startNodeServer(options?: StartNodeServerOptions): Promise
   }
 
   const effectiveSecurity = resolveSecurityConfig(serverBuild.security, options?.security);
-  const handler = createCairnHandler(serverBuild, { security: effectiveSecurity });
+  const handler = createCairnHandler(serverBuild, {
+    security: effectiveSecurity,
+    ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+  });
   let isShuttingDown = false;
 
   const requestListener = (req: IncomingMessage, res: ServerResponse): void => {

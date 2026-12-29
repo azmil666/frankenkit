@@ -9,6 +9,7 @@ export { getRequestContext, runWithRequestContext, type RequestContext } from '.
 export {
   createCairnHandler,
   type CairnServerBuild,
+  type CairnServerMode,
   type ClientAssetManifest,
   type ClientRouteAssetEntry,
   type CreateCairnHandlerOptions,

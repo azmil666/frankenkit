@@ -213,6 +213,7 @@ describe('@cairn/server', () => {
           status: 500,
         });
       }),
+      { mode: 'development' },
     );
     const errRes = await errorHandler(new Request('https://example.com/'));
     expect(errRes.status).toBe(500);
