@@ -679,7 +679,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         resolvedModules: loaded,
         loaderData: snapshot.loaderData,
         search: snapshot.search,
-        actionData: undefined,
+        actionData: syncOptions?.skipDataFetch ? snapshot.actionData : undefined,
         loadError: undefined,
         isNavigating: false,
         navigation: { state: 'idle' },

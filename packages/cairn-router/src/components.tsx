@@ -12,11 +12,13 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type SubmitEvent,
 } from 'react';
 import { buildHref, prependBase } from './href.js';
 import { createRouter, formatLocationUrl, getApplicableErrors } from './router.js';
 import type {
   ErrorBoundaryProps,
+  FormProps,
   HasRequiredParams,
   LinkDestination,
   NavigateDestination,
@@ -31,6 +33,9 @@ import type {
   Router,
   RouterLocation,
   RouterSnapshot,
+  SubmitFunction,
+  SubmitOptions,
+  SubmitTarget,
 } from './types.js';
 
 interface RouterContextValue {
@@ -98,6 +103,28 @@ export function useRouteLoaderData<T = unknown>(routeId: string): T | undefined 
 export function useSearch<T = Record<string, unknown>>(): T {
   const { snapshot } = useRouterContext('useSearch');
   return snapshot.search as T;
+}
+
+/**
+ * Returns the action data from the latest submission on the current route, if any.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+export function useActionData<T = unknown>(): T | undefined {
+  const { snapshot } = useRouterContext('useActionData');
+  return snapshot.actionData as T | undefined;
+}
+
+/**
+ * Returns a programmatic form submission function bound to the current router.
+ */
+export function useSubmit(): SubmitFunction {
+  const { router } = useRouterContext('useSubmit');
+  return useCallback(
+    (target: SubmitTarget, options?: SubmitOptions) => {
+      return router.submit(target, options);
+    },
+    [router],
+  );
 }
 
 /**
@@ -471,6 +498,64 @@ export function Link<TTo extends LinkDestination>({
       {...(ref !== undefined ? { ref } : {})}
       href={resolvedHref}
       onClick={handleClick}
+      {...rest}
+    />
+  );
+}
+
+function getSubmitterElement(nativeEvent: Event): HTMLElement | null {
+  if ('submitter' in nativeEvent) {
+    const candidate = (nativeEvent as { readonly submitter?: unknown }).submitter;
+    if (candidate instanceof HTMLElement) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Progressive-enhancement `<form>` component that submits via `router.submit()` when hydrated
+ * and falls back to native `GET`/`POST` submission when JavaScript is unavailable.
+ */
+export function Form({
+  method = 'get',
+  action,
+  encType,
+  replace,
+  onSubmit,
+  ref,
+  ...rest
+}: FormProps): ReactElement {
+  const { router, snapshot } = useRouterContext('Form');
+  const normalizedMethod = method.toLowerCase();
+  const nativeMethod: 'get' | 'post' = normalizedMethod === 'get' ? 'get' : 'post';
+  const rawAction = action ?? snapshot.location.pathname;
+  const resolvedAction = prependBase(rawAction, router.base);
+
+  const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
+    onSubmit?.(event);
+    if (event.defaultPrevented) {
+      return;
+    }
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submitter = getSubmitterElement(event.nativeEvent);
+    const formData = submitter ? new FormData(form, submitter) : new FormData(form);
+    void router.submit(formData, {
+      method,
+      action: resolvedAction,
+      ...(encType !== undefined ? { encType } : {}),
+      ...(replace !== undefined ? { replace } : {}),
+    });
+  };
+
+  return (
+    <form
+      {...(ref !== undefined ? { ref } : {})}
+      method={nativeMethod}
+      action={resolvedAction}
+      {...(encType !== undefined ? { encType } : {})}
+      onSubmit={handleSubmit}
       {...rest}
     />
   );

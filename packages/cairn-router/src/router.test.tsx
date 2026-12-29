@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CairnRouter,
   createRouter,
+  Form,
   href,
   Link,
   Outlet,
   parseLocationString,
+  useActionData,
   useLoaderData,
   useLocation,
   useNavigate,
@@ -16,6 +18,7 @@ import {
   useParams,
   useRouteLoaderData,
   useSearch,
+  useSubmit,
   type CairnDataResponse,
   type ErrorBoundaryProps,
   type HistoryAdapter,
@@ -1496,5 +1499,194 @@ describe('@cairn/router runtime (Phase 3.2)', () => {
     expect(currentLoc.pathname).toBe('/app/done');
     expect(c.querySelector('[data-testid="done"]')?.textContent).toBe('RedirectedDone');
     expect(router.getSnapshot().actionData).toBeUndefined();
+  });
+
+  it('renders <Form>, handles GET/POST/PUT/PATCH/DELETE, submitter FormData, preventDefault, useSubmit, and useActionData', async () => {
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/index', []),
+        makeRoute('routes/search', [{ kind: 'static', value: 'search' }]),
+      ],
+      layouts: [],
+      errors: [],
+      notFounds: [],
+    };
+
+    const submitCalls: Array<{
+      readonly targetUrl: string;
+      readonly method: string;
+      readonly body: unknown;
+    }> = [];
+
+    const submitData = vi.fn(
+      (targetUrl: string, init: SubmitDataInit): Promise<CairnDataResponse> => {
+        submitCalls.push({ targetUrl, method: init.method, body: init.body });
+        return Promise.resolve({
+          actionData: { submitted: init.method, url: targetUrl },
+          loaderData: { 'routes/index': { count: submitCalls.length } },
+          search: {},
+        });
+      },
+    );
+
+    const callerOnSubmit = vi.fn();
+    let preventCallerSubmit = false;
+
+    function HomePage(): ReactElement {
+      const actionData = useActionData<{ readonly submitted?: string; readonly url?: string }>();
+      const submit = useSubmit();
+
+      return (
+        <div>
+          <span data-testid="action-data">{actionData?.submitted ?? 'none'}</span>
+          <Form
+            method="put"
+            action="/search"
+            className="custom-form"
+            data-testid="put-form"
+            noValidate
+            onSubmit={(e) => {
+              callerOnSubmit(e.type);
+              if (preventCallerSubmit) {
+                e.preventDefault();
+              }
+            }}
+          >
+            <input name="title" defaultValue="Ada" />
+            <button type="submit" name="intent" value="save" data-testid="save-btn">
+              Save
+            </button>
+          </Form>
+          <Form method="get" action="/search" data-testid="get-form">
+            <input name="q" defaultValue="cairn" />
+          </Form>
+          <Form method="delete" data-testid="default-action-form">
+            <input name="id" defaultValue="9" />
+          </Form>
+          <button
+            type="button"
+            data-testid="prog-submit"
+            onClick={() => {
+              void submit({ item: 'book' }, { method: 'patch', action: '/' });
+            }}
+          >
+            ProgSubmit
+          </button>
+        </div>
+      );
+    }
+
+    function SearchPage(): ReactElement {
+      const actionData = useActionData<{ readonly submitted?: string; readonly url?: string }>();
+      return (
+        <div>
+          <span data-testid="search-page">Search</span>
+          <span data-testid="search-action-data">{actionData?.submitted ?? 'none'}</span>
+        </div>
+      );
+    }
+
+    const router = createRouter({
+      manifest,
+      base: '/app',
+      initialUrl: '/app/',
+      dataLoading: true,
+      fetchData: () =>
+        Promise.resolve({ loaderData: { 'routes/search': { ok: true } }, search: {} }),
+      submitData,
+      modules: {
+        routes: {
+          'routes/index': { default: HomePage },
+          'routes/search': { default: SearchPage },
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+
+    // 1. Native HTML method/action/base/attributes
+    const putForm = c.querySelector('[data-testid="put-form"]') as HTMLFormElement;
+    const getForm = c.querySelector('[data-testid="get-form"]') as HTMLFormElement;
+    const defaultForm = c.querySelector('[data-testid="default-action-form"]') as HTMLFormElement;
+    expect(putForm.getAttribute('method')).toBe('post');
+    expect(putForm.getAttribute('action')).toBe('/app/search');
+    expect(putForm.className).toBe('custom-form');
+    expect(putForm.noValidate).toBe(true);
+    expect(getForm.getAttribute('method')).toBe('get');
+    expect(getForm.getAttribute('action')).toBe('/app/search');
+    expect(defaultForm.getAttribute('method')).toBe('post');
+    expect(defaultForm.getAttribute('action')).toBe('/app/');
+
+    // 2. Caller preventDefault() stops Cairn interception
+    preventCallerSubmit = true;
+    await act(async () => {
+      putForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(callerOnSubmit).toHaveBeenCalledWith('submit');
+    expect(submitData).not.toHaveBeenCalled();
+
+    // 3. Enhanced <Form> submission includes submitter name/value and updates useActionData()
+    preventCallerSubmit = false;
+    const saveBtn = c.querySelector('[data-testid="save-btn"]') as HTMLButtonElement;
+    const submitEvt = new Event('submit', { bubbles: true, cancelable: true });
+    Object.defineProperty(submitEvt, 'submitter', { value: saveBtn });
+    await act(async () => {
+      putForm.dispatchEvent(submitEvt);
+      await Promise.resolve();
+    });
+    expect(submitData).toHaveBeenCalledTimes(1);
+    expect(submitCalls[0]?.method).toBe('PUT');
+    expect(submitCalls[0]?.targetUrl).toBe('/app/search');
+    const bodyParams = submitCalls[0]?.body as URLSearchParams;
+    expect(bodyParams.get('title')).toBe('Ada');
+    expect(bodyParams.get('intent')).toBe('save');
+    expect(c.querySelector('[data-testid="search-action-data"]')?.textContent).toBe('PUT');
+
+    // 4. Form without submitter works
+    await act(async () => {
+      await router.navigate('/');
+    });
+    const defaultFormAfterNav = c.querySelector(
+      '[data-testid="default-action-form"]',
+    ) as HTMLFormElement;
+    await act(async () => {
+      defaultFormAfterNav.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(submitData).toHaveBeenCalledTimes(2);
+    expect(submitCalls[1]?.method).toBe('DELETE');
+    expect(submitCalls[1]?.targetUrl).toBe('/app/');
+    expect(c.querySelector('[data-testid="action-data"]')?.textContent).toBe('DELETE');
+
+    // 5. useSubmit() delegates to router.submit() and updates useActionData()
+    const progBtn = c.querySelector('[data-testid="prog-submit"]') as HTMLButtonElement;
+    await act(async () => {
+      progBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(submitCalls[2]?.method).toBe('PATCH');
+    expect(c.querySelector('[data-testid="action-data"]')?.textContent).toBe('PATCH');
+
+    // 6. <Form method="get"> navigates and clears actionData
+    const getFormAfterSub = c.querySelector('[data-testid="get-form"]') as HTMLFormElement;
+    await act(async () => {
+      getFormAfterSub.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(c.querySelector('[data-testid="search-page"]')?.textContent).toBe('Search');
+    expect(router.getSnapshot().actionData).toBeUndefined();
+
+    // 7. useSubmit() & useActionData() throw outside <CairnRouter>
+    function OutsideSubmit(): ReactElement {
+      useSubmit();
+      return <div />;
+    }
+    function OutsideActionData(): ReactElement {
+      useActionData();
+      return <div />;
+    }
+    expect(() => renderApp(<OutsideSubmit />)).toThrow(/useSubmit\(\) must be used inside/);
+    expect(() => renderApp(<OutsideActionData />)).toThrow(/useActionData\(\) must be used inside/);
   });
 });

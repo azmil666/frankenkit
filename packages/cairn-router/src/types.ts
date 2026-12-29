@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, FormHTMLAttributes, Ref } from 'react';
 
 /**
  * Classification of a URL route segment.
@@ -446,6 +446,25 @@ export interface SubmitOptions {
   readonly encType?: SubmitEncType | undefined;
   readonly replace?: boolean | undefined;
 }
+
+/**
+ * Programmatic form submission function returned by `useSubmit()`.
+ */
+export type SubmitFunction = (target: SubmitTarget, options?: SubmitOptions) => Promise<void>;
+
+/**
+ * Props for Cairn's progressive-enhancement `<Form />` component.
+ */
+export type FormProps = Omit<
+  FormHTMLAttributes<HTMLFormElement>,
+  'method' | 'action' | 'encType'
+> & {
+  readonly method?: SubmitMethod | undefined;
+  readonly action?: string | undefined;
+  readonly encType?: SubmitEncType | undefined;
+  readonly replace?: boolean | undefined;
+  readonly ref?: Ref<HTMLFormElement> | undefined;
+};
 
 /**
  * Current router navigation and mutation pending state returned by `useNavigation()`.

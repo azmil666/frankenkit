@@ -4,6 +4,7 @@ import type { Root } from 'react-dom/client';
 import {
   Link,
   Outlet,
+  useActionData,
   useLoaderData,
   useParams,
   useRouteLoaderData,
@@ -336,5 +337,65 @@ describe('@cairn/react/client hydrateCairn', () => {
 
     expect(fetchDataSpy).toHaveBeenCalledTimes(1);
     expect(container.querySelector('[data-testid="user-data"]')?.textContent).toBe('Ada:bio');
+  });
+
+  it('restores initial actionData from #__CAIRN_DATA__ during hydration', async () => {
+    function ActionHome(): ReactElement {
+      const actionData = useActionData<{ readonly savedName?: string }>();
+      return <div data-testid="hydrated-action">{actionData?.savedName ?? 'none'}</div>;
+    }
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules: {
+        layouts: { 'routes/_layout': { default: RootLayout } },
+        routes: {
+          'routes/index': {
+            default: ActionHome,
+            action: () => ({ savedName: 'HydratedAda' }),
+          },
+        },
+      },
+      clientManifest: { entryScript: '/app/assets/main.js', entryStyles: [], routes: {} },
+      base: '/app',
+      render: createCairnServerRenderer({ manifest: MANIFEST }),
+    });
+
+    const postRes = await handler(new Request('https://example.com/app/', { method: 'POST' }));
+    const html = await postRes.text();
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const serverRoot = parsed.getElementById('root');
+    const serverData = parsed.getElementById(CAIRN_HYDRATION_DATA_ID);
+
+    document.body.innerHTML = '';
+    const container = document.createElement('div');
+    container.id = 'root';
+    container.innerHTML = serverRoot?.innerHTML ?? '';
+    document.body.appendChild(container);
+
+    const dataScript = document.createElement('script');
+    dataScript.id = CAIRN_HYDRATION_DATA_ID;
+    dataScript.type = 'application/json';
+    dataScript.textContent = serverData?.textContent ?? '';
+    document.body.appendChild(dataScript);
+
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      activeRoot = await hydrateCairn({
+        manifest: MANIFEST,
+        modules: {
+          layouts: { 'routes/_layout': () => Promise.resolve({ default: RootLayout }) },
+          routes: { 'routes/index': () => Promise.resolve({ default: ActionHome }) },
+        },
+        container,
+        hydrationOptions: { onRecoverableError },
+        dataLoading: false,
+      });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="hydrated-action"]')?.textContent).toBe(
+      'HydratedAda',
+    );
   });
 });

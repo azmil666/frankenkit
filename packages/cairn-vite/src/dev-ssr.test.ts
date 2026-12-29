@@ -445,4 +445,69 @@ export default function BadSsr() {
     const afterAbortRes = await fetch(devServer.url);
     expect(afterAbortRes.status).toBe(200);
   });
+
+  it('forwards POST request bodies and headers through dev SSR middleware to route actions', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true, base: '/app/' });
+    await writeFile(
+      path.join(appDir, 'app/routes/submit.tsx'),
+      `import type { ActionArgs, RouteComponentProps } from '@cairn/router';
+
+export async function action({ request }: ActionArgs) {
+  const fd = await request.formData();
+  return {
+    name: fd.get('name'),
+    method: request.method,
+    cookie: request.headers.get('cookie'),
+  };
+}
+
+export default function SubmitRoute({
+  actionData,
+}: RouteComponentProps<Record<string, string>, undefined, Record<string, never>, { readonly name?: string; readonly method?: string; readonly cookie?: string }>) {
+  return (
+    <div>
+      {actionData ? \`\${actionData.method}:\${actionData.name}:\${actionData.cookie}\` : 'empty'}
+    </div>
+  );
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const baseOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+
+    const postRes = await fetch(`${baseOrigin}/app/submit`, {
+      method: 'POST',
+      headers: {
+        cookie: 'dev_sess=42',
+      },
+      body: new URLSearchParams({ name: 'Ada' }),
+    });
+    expect(postRes.status).toBe(200);
+    const html = await postRes.text();
+    expect(html).toContain('POST:Ada:dev_sess=42');
+
+    // Enhanced __cairn/data POST through dev SSR middleware
+    const dataPostRes = await fetch(
+      `${baseOrigin}/app/__cairn/data?url=${encodeURIComponent('/app/submit')}`,
+      {
+        method: 'POST',
+        headers: { cookie: 'dev_sess=99' },
+        body: new URLSearchParams({ name: 'Grace' }),
+      },
+    );
+    expect(dataPostRes.status).toBe(200);
+    expect(await dataPostRes.json()).toEqual({
+      actionData: { name: 'Grace', method: 'POST', cookie: 'dev_sess=99' },
+      loaderData: {},
+      search: {},
+    });
+  });
 });
