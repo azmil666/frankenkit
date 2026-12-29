@@ -20,6 +20,7 @@
   "dependencies": {
     "@cairn/core": "workspace:*",
     "@cairn/router": "workspace:*",
+    "@cairn/server": "workspace:*",
     "@vitejs/plugin-react": "^6.4.0"
   },
   "peerDependencies": {

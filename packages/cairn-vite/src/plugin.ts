@@ -1,17 +1,28 @@
+import { readFile } from 'node:fs/promises';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveConfig, validateConfig, type CairnConfig } from '@cairn/core';
 import type { RouteManifest } from '@cairn/router';
 import { generateRouteTypes } from '@cairn/router/typegen';
 import react, { type Options as ReactPluginOptions } from '@vitejs/plugin-react';
-import type { Plugin, ViteDevServer } from 'vite';
+import type { Manifest, Plugin, ViteDevServer } from 'vite';
+import { createBoundaryPlugin } from './boundary.js';
 import { assertSafeOutDir } from './config.js';
+import { buildClientAssetManifest } from './manifest.js';
 import {
   EMPTY_ROUTE_MANIFEST,
   generateVirtualRoutesModule,
   RESOLVED_VIRTUAL_ROUTES_ID,
   VIRTUAL_ROUTES_ID,
 } from './virtual-routes.js';
+import {
+  generateVirtualClientManifestModule,
+  generateVirtualServerEntryModule,
+  RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID,
+  RESOLVED_VIRTUAL_SERVER_ENTRY_ID,
+  VIRTUAL_CLIENT_MANIFEST_ID,
+  VIRTUAL_SERVER_ENTRY_ID,
+} from './virtual-ssr.js';
 
 const DEFAULT_ROUTE_DEBOUNCE_MS = 50;
 const SUPPORTED_ROUTE_EXTENSIONS = new Set(['.tsx', '.ts', '.jsx', '.js']);
@@ -107,6 +118,9 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
 
   let projectRoot = process.cwd();
   let routesDirAbsolute = path.resolve(projectRoot, resolved.routesDir);
+  let resolvedBase = resolved.base;
+  let clientOutDirAbsolute = path.resolve(projectRoot, resolved.outDir, 'client');
+  let clientManifestRelPath = '.vite/manifest.json';
   let currentManifest: RouteManifest = EMPTY_ROUTE_MANIFEST;
   let currentVirtualCode: string | undefined;
   let activeServer: ViteDevServer | undefined;
@@ -200,16 +214,52 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
 
   const foundationPlugin: Plugin = {
     name: 'cairn:foundation',
-    config(userConfig) {
+    config(userConfig, env) {
       const emptyOutDir =
         userConfig.build?.emptyOutDir !== undefined
           ? userConfig.build.emptyOutDir
           : resolved.build.emptyOutDir;
+      const baseOutDir = userConfig.build?.outDir ?? resolved.outDir;
+      const cleanBaseOutDir = baseOutDir.replace(/\/+$/, '');
+
+      const ssrEnvironments =
+        resolved.ssr && env.command === 'build'
+          ? {
+              environments: {
+                client: {
+                  build: {
+                    outDir:
+                      userConfig.environments?.['client']?.build?.outDir ??
+                      `${cleanBaseOutDir}/client`,
+                    manifest: true,
+                    ...(emptyOutDir !== undefined ? { emptyOutDir } : {}),
+                  },
+                },
+                ssr: {
+                  build: {
+                    outDir:
+                      userConfig.environments?.['ssr']?.build?.outDir ??
+                      `${cleanBaseOutDir}/server`,
+                    ssr: true,
+                    rolldownOptions: {
+                      input:
+                        userConfig.environments?.['ssr']?.build?.rolldownOptions?.input ??
+                        VIRTUAL_SERVER_ENTRY_ID,
+                      output: {
+                        entryFileNames: 'index.js',
+                      },
+                    },
+                    ...(emptyOutDir !== undefined ? { emptyOutDir } : {}),
+                  },
+                },
+              },
+            }
+          : {};
 
       return {
         base: userConfig.base ?? resolved.base,
         build: {
-          outDir: userConfig.build?.outDir ?? resolved.outDir,
+          outDir: baseOutDir,
           sourcemap: userConfig.build?.sourcemap ?? resolved.build.sourcemap,
           minify: userConfig.build?.minify ?? resolved.build.minify,
           manifest: userConfig.build?.manifest ?? resolved.build.manifest,
@@ -219,11 +269,20 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
           host: userConfig.server?.host ?? resolved.server.host,
           port: userConfig.server?.port ?? resolved.server.port,
         },
+        ...ssrEnvironments,
       };
     },
     configResolved(resolvedConfig) {
       projectRoot = resolvedConfig.root;
       routesDirAbsolute = path.resolve(projectRoot, resolved.routesDir);
+      resolvedBase = resolvedConfig.base;
+      const clientEnvConfig = resolvedConfig.environments['client'];
+      if (clientEnvConfig) {
+        clientOutDirAbsolute = path.resolve(projectRoot, clientEnvConfig.build.outDir);
+        const manifestOpt = clientEnvConfig.build.manifest;
+        clientManifestRelPath =
+          typeof manifestOpt === 'string' ? manifestOpt : '.vite/manifest.json';
+      }
       if (resolvedConfig.command === 'build') {
         assertSafeOutDir(projectRoot, resolvedConfig.build.outDir);
       }
@@ -242,9 +301,34 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
       if (id === VIRTUAL_ROUTES_ID) {
         return RESOLVED_VIRTUAL_ROUTES_ID;
       }
+      if (id === VIRTUAL_SERVER_ENTRY_ID) {
+        return RESOLVED_VIRTUAL_SERVER_ENTRY_ID;
+      }
+      if (id === VIRTUAL_CLIENT_MANIFEST_ID) {
+        return RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID;
+      }
       return undefined;
     },
     async load(id) {
+      if (id === RESOLVED_VIRTUAL_SERVER_ENTRY_ID) {
+        return generateVirtualServerEntryModule(resolvedBase);
+      }
+      if (id === RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID) {
+        if (currentVirtualCode === undefined) {
+          await enqueueSync(false);
+        }
+        const manifestFile = path.resolve(clientOutDirAbsolute, clientManifestRelPath);
+        const raw = await readFile(manifestFile, 'utf8');
+        const viteManifest = JSON.parse(raw) as Manifest;
+        const clientManifest = buildClientAssetManifest({
+          viteManifest,
+          routeManifest: currentManifest,
+          projectRoot,
+          routesDirAbsolute,
+          base: resolvedBase,
+        });
+        return generateVirtualClientManifestModule(clientManifest);
+      }
       if (id !== RESOLVED_VIRTUAL_ROUTES_ID) {
         return undefined;
       }
@@ -302,10 +386,12 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
     },
   };
 
+  const boundaryPlugin = createBoundaryPlugin();
+
   if (options?.react === false) {
-    return [foundationPlugin, routesPlugin];
+    return [foundationPlugin, routesPlugin, boundaryPlugin];
   }
 
   const reactOptions = typeof options?.react === 'object' ? options.react : undefined;
-  return [foundationPlugin, routesPlugin, ...react(reactOptions)];
+  return [foundationPlugin, routesPlugin, boundaryPlugin, ...react(reactOptions)];
 }

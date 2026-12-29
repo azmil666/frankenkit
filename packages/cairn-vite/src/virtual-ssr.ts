@@ -1,0 +1,45 @@
+import type { ClientAssetManifest } from '@cairn/server';
+
+export const VIRTUAL_SERVER_ENTRY_ID = 'virtual:cairn/server-entry';
+export const RESOLVED_VIRTUAL_SERVER_ENTRY_ID = '\0virtual:cairn/server-entry';
+
+export const VIRTUAL_CLIENT_MANIFEST_ID = 'virtual:cairn/client-manifest';
+export const RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID = '\0virtual:cairn/client-manifest';
+
+/**
+ * Generates the SSR server entry virtual module exporting `CairnServerBuild`.
+ */
+export function generateVirtualServerEntryModule(base: string): string {
+  return [
+    "import { createCairnServerRenderer } from '@cairn/react/server';",
+    "import { manifest, modules } from 'virtual:cairn/routes';",
+    "import clientManifest from 'virtual:cairn/client-manifest';",
+    '',
+    `export const base = ${JSON.stringify(base)};`,
+    'export const render = createCairnServerRenderer();',
+    'export { manifest, modules, clientManifest };',
+    '',
+    'export const build = {',
+    '  manifest,',
+    '  modules,',
+    '  clientManifest,',
+    '  base,',
+    '  render,',
+    '};',
+    '',
+    'export default build;',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Generates the SSR virtual module exporting the resolved `ClientAssetManifest`.
+ */
+export function generateVirtualClientManifestModule(clientManifest: ClientAssetManifest): string {
+  return [
+    `const clientManifest = ${JSON.stringify(clientManifest, null, 2)};`,
+    '',
+    'export default clientManifest;',
+    '',
+  ].join('\n');
+}

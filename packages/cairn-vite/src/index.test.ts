@@ -148,9 +148,10 @@ describe('@cairn/vite', () => {
     expect(withReact.some((p) => p.name.includes('react'))).toBe(true);
 
     const withoutReact = cairn({ react: false });
-    expect(withoutReact).toHaveLength(2);
+    expect(withoutReact).toHaveLength(3);
     expect(withoutReact[0]?.name).toBe('cairn:foundation');
     expect(withoutReact[1]?.name).toBe('cairn:routes');
+    expect(withoutReact[2]?.name).toBe('cairn:boundaries');
   });
 
   it('loads defaults when cairn.config.* is absent and resolves paths against root', async () => {

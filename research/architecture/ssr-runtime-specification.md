@@ -76,6 +76,7 @@ All packages follow Cairn's acyclic ESM-only rules (`"type": "module"`, `isolate
 ```
 
 - **`buildProject()` Return Contract**: Preserves `root`, `outDir`, `outDirAbsolute`, `base`, `mode`, `output`, and adds `ssr: boolean`, `clientOutDir?: string`, `serverEntry?: string` when `ssr: true`.
+- **SSR Configuration Wiring**: Consistent with M4 configuration rules, `buildProject()` determines SSR mode from `BuildProjectOptions.ssr` or `cairn.config.*` (`ssr: true`). When a `vite.config.*` file is also present, `cairn.config.ts` must still declare `ssr: true` and be wired into `vite.config.ts` via `cairn({ config: cairnConfig })` (defining `ssr: true` solely inline inside `vite.config.*` without `cairn.config.*` or `options.ssr` is not supported, avoiding a second Vite config evaluation).
 - **`CairnServerBuild` (`dist/server/index.js` export)**:
   - `manifest: RouteManifest`
   - `modules: RouteModuleRegistry` (lazy/server-bundled imports)

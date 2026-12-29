@@ -10,3 +10,26 @@ declare module 'virtual:cairn/routes' {
   };
   export default routes;
 }
+
+declare module 'virtual:cairn/client-manifest' {
+  import type { ClientAssetManifest } from '@cairn/server';
+
+  const clientManifest: ClientAssetManifest;
+  export default clientManifest;
+}
+
+declare module 'virtual:cairn/server-entry' {
+  import type { CairnServerBuild, ClientAssetManifest, ServerRenderer } from '@cairn/server';
+  import type { RouteManifest, RouteModuleRegistry } from '@cairn/router';
+
+  export const manifest: RouteManifest;
+  export const modules: RouteModuleRegistry;
+  export const clientManifest: ClientAssetManifest;
+  export const base: string;
+  export const render: ServerRenderer;
+  export const build: CairnServerBuild;
+  export default build;
+}
+
+declare module 'cairn/server-only' {}
+declare module 'cairn/client-only' {}

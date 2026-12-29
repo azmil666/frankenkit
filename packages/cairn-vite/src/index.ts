@@ -5,6 +5,15 @@ export {
   type CairnBuildOutput,
 } from './build.js';
 export {
+  CLIENT_ONLY_ID,
+  RESOLVED_CLIENT_ONLY_ID,
+  RESOLVED_SERVER_ONLY_ID,
+  SERVER_ONLY_ID,
+  createBoundaryPlugin,
+  isClientOnlyFile,
+  isServerOnlyFile,
+} from './boundary.js';
+export {
   CAIRN_CONFIG_FILES,
   VITE_CONFIG_FILES,
   assertSafeOutDir,
@@ -14,6 +23,11 @@ export {
   type LoadedCairnConfig,
 } from './config.js';
 export { startDevServer, type CairnDevServer, type StartDevServerOptions } from './dev-server.js';
+export {
+  buildClientAssetManifest,
+  resolveAssetUrl,
+  type BuildClientAssetManifestOptions,
+} from './manifest.js';
 export { cairn, type CairnVitePluginOptions } from './plugin.js';
 export {
   EMPTY_ROUTE_MANIFEST,
@@ -21,3 +35,11 @@ export {
   VIRTUAL_ROUTES_ID,
   generateVirtualRoutesModule,
 } from './virtual-routes.js';
+export {
+  RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID,
+  RESOLVED_VIRTUAL_SERVER_ENTRY_ID,
+  VIRTUAL_CLIENT_MANIFEST_ID,
+  VIRTUAL_SERVER_ENTRY_ID,
+  generateVirtualClientManifestModule,
+  generateVirtualServerEntryModule,
+} from './virtual-ssr.js';

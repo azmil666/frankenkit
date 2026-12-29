@@ -5,7 +5,11 @@
     "outDir": "dist",
     "types": ["node"]
   },
-  "references": [{ "path": "../cairn-core" }, { "path": "../cairn-router" }],
+  "references": [
+    { "path": "../cairn-core" },
+    { "path": "../cairn-router" },
+    { "path": "../cairn-server" }
+  ],
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"]
 }
