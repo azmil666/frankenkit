@@ -26,6 +26,8 @@ export default tseslint.config(
           allowDefaultProject: [
             'packages/*/src/*.test.ts',
             'packages/*/src/*.test.tsx',
+            'packages/cairn-react/src/*/*.test.ts',
+            'packages/cairn-react/src/*/*.test.tsx',
             'packages/cairn-vite/client.d.ts',
           ],
           defaultProject: 'tsconfig.test.json',

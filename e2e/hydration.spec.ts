@@ -1,0 +1,311 @@
+import { createServer, type Server } from 'node:http';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { expect, test } from '@playwright/test';
+import { build as viteBuild } from 'vite';
+import type { RouteManifest } from '../packages/cairn-router/dist/index.js';
+import { createCairnHandler } from '../packages/cairn-server/dist/index.js';
+import { createCairnServerRenderer } from '../packages/cairn-react/dist/server/index.js';
+
+const tempDirs: string[] = [];
+const httpServers: Server[] = [];
+
+test.afterEach(async () => {
+  await Promise.all(
+    httpServers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve, reject) => {
+          server.close((err) => {
+            if (err) reject(err);
+            else resolve();
+          });
+        }),
+    ),
+  );
+  await Promise.all(
+    tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 3 })),
+  );
+});
+
+test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and supports client navigation', async ({
+  page,
+}) => {
+  const workDir = await mkdtemp(path.join(tmpdir(), 'cairn-hydration-e2e-'));
+  tempDirs.push(workDir);
+
+  await symlink(
+    path.resolve(import.meta.dirname, '../examples/basic/node_modules'),
+    path.join(workDir, 'node_modules'),
+  );
+  await writeFile(path.join(workDir, 'package.json'), '{"type":"module"}\n', 'utf8');
+
+  // Shared route components compiled for both browser client bundle and SSR test handler
+  await writeFile(
+    path.join(workDir, 'shared-routes.ts'),
+    `import { createElement, useState, type ReactElement } from 'react';
+    import { Link, Outlet, useParams } from '@cairn/router';
+
+    export function RootLayout(): ReactElement {
+      return createElement(
+        'div',
+        null,
+        createElement(
+          'nav',
+          null,
+          createElement(Link, { to: '/' }, 'Home'),
+          createElement(Link, { to: '/users/[id]', params: { id: 'ada' } }, 'Ada'),
+        ),
+        createElement(Outlet, null),
+      );
+    }
+
+    export function HomePage(): ReactElement {
+      const [count, setCount] = useState(0);
+      return createElement(
+        'main',
+        null,
+        createElement('h1', { 'data-testid': 'heading' }, 'SSR Home'),
+        createElement(
+          'button',
+          {
+            'data-testid': 'counter',
+            type: 'button',
+            onClick: () => setCount((c) => c + 1),
+          },
+          'Count:' + String(count),
+        ),
+      );
+    }
+
+    export function UserPage(): ReactElement {
+      const params = useParams();
+      return createElement('h1', { 'data-testid': 'heading' }, 'User:' + (params['id'] ?? ''));
+    }\n`,
+    'utf8',
+  );
+
+  await writeFile(
+    path.join(workDir, 'client-entry.tsx'),
+    `import { hydrateCairn } from '@cairn/react/client';
+    import type { RouteManifest } from '@cairn/router';
+
+    const manifest: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/index',
+          path: '/',
+          file: 'index.tsx',
+          segments: [],
+          paramNames: [],
+          parentId: 'routes/_layout',
+          layoutIds: ['routes/_layout'],
+          isIndex: true,
+        },
+        {
+          id: 'routes/users/[id]',
+          path: '/users/[id]',
+          file: 'users/[id].tsx',
+          segments: [
+            { kind: 'static', value: 'users' },
+            { kind: 'dynamic', name: 'id' },
+          ],
+          paramNames: ['id'],
+          parentId: 'routes/_layout',
+          layoutIds: ['routes/_layout'],
+          isIndex: false,
+        },
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+        },
+      ],
+      errors: [],
+      notFounds: [],
+    };
+
+    void hydrateCairn({
+      manifest,
+      modules: {
+        routes: {
+          'routes/index': async () => ({ default: (await import('./shared-routes.js')).HomePage }),
+          'routes/users/[id]': async () => ({ default: (await import('./shared-routes.js')).UserPage }),
+        },
+        layouts: {
+          'routes/_layout': async () => ({ default: (await import('./shared-routes.js')).RootLayout }),
+        },
+      },
+    });\n`,
+    'utf8',
+  );
+
+  const prevNodeEnv = process.env['NODE_ENV'];
+  process.env['NODE_ENV'] = 'production';
+  try {
+    await viteBuild({
+      root: workDir,
+      logLevel: 'silent',
+      resolve: {
+        alias: {
+          '@cairn/react/client': path.resolve(
+            import.meta.dirname,
+            '../packages/cairn-react/dist/client/index.js',
+          ),
+          '@cairn/router': path.resolve(
+            import.meta.dirname,
+            '../packages/cairn-router/dist/index.js',
+          ),
+          '@cairn/core': path.resolve(import.meta.dirname, '../packages/cairn-core/dist/index.js'),
+        },
+      },
+      build: {
+        outDir: 'dist',
+        manifest: true,
+        rollupOptions: {
+          input: path.join(workDir, 'client-entry.tsx'),
+        },
+      },
+    });
+  } finally {
+    if (prevNodeEnv === undefined) {
+      delete process.env['NODE_ENV'];
+    } else {
+      process.env['NODE_ENV'] = prevNodeEnv;
+    }
+  }
+
+  const manifestRaw = await readFile(path.join(workDir, 'dist/.vite/manifest.json'), 'utf8');
+  const viteManifest = JSON.parse(manifestRaw) as Record<string, { readonly file: string }>;
+  const entryFile = viteManifest['client-entry.tsx']?.file;
+  if (!entryFile) {
+    throw new Error('Missing client-entry.tsx in Vite manifest.');
+  }
+
+  const shared = (await import(path.join(workDir, 'shared-routes.ts'))) as {
+    RootLayout: () => never;
+    HomePage: () => never;
+    UserPage: () => never;
+  };
+
+  const routeManifest: RouteManifest = {
+    routes: [
+      {
+        id: 'routes/index',
+        path: '/',
+        file: 'index.tsx',
+        segments: [],
+        paramNames: [],
+        parentId: 'routes/_layout',
+        layoutIds: ['routes/_layout'],
+        isIndex: true,
+      },
+      {
+        id: 'routes/users/[id]',
+        path: '/users/[id]',
+        file: 'users/[id].tsx',
+        segments: [
+          { kind: 'static', value: 'users' },
+          { kind: 'dynamic', name: 'id' },
+        ],
+        paramNames: ['id'],
+        parentId: 'routes/_layout',
+        layoutIds: ['routes/_layout'],
+        isIndex: false,
+      },
+    ],
+    layouts: [
+      {
+        id: 'routes/_layout',
+        kind: 'layout',
+        scopePath: '/',
+        dir: '',
+        file: '_layout.tsx',
+      },
+    ],
+    errors: [],
+    notFounds: [],
+  };
+
+  const handler = createCairnHandler({
+    manifest: routeManifest,
+    modules: {
+      routes: {
+        'routes/index': { default: shared.HomePage },
+        'routes/users/[id]': { default: shared.UserPage },
+      },
+      layouts: {
+        'routes/_layout': { default: shared.RootLayout },
+      },
+    },
+    clientManifest: {
+      entryScript: `/${entryFile}`,
+      entryStyles: [],
+      routes: {},
+    },
+    base: '/',
+    render: createCairnServerRenderer({ manifest: routeManifest }),
+  });
+
+  const server = createServer((req, res) => {
+    void (async () => {
+      const reqUrl = `http://127.0.0.1${req.url ?? '/'}`;
+      const pathname = new URL(reqUrl).pathname;
+      if (pathname.startsWith('/assets/')) {
+        const assetPath = path.join(workDir, 'dist', pathname);
+        const content = await readFile(assetPath, 'utf8');
+        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
+        res.end(content);
+        return;
+      }
+
+      const webRes = await handler(new Request(reqUrl));
+      res.writeHead(webRes.status, Object.fromEntries(webRes.headers.entries()));
+      if (webRes.body) {
+        Readable.fromWeb(webRes.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+      } else {
+        res.end();
+      }
+    })();
+  });
+  httpServers.push(server);
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') {
+    throw new Error('Failed to bind hydration E2E server.');
+  }
+  const baseUrl = `http://127.0.0.1:${String(addr.port)}`;
+
+  const pageErrors: Error[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      consoleErrors.push(msg.text());
+    }
+  });
+
+  await page.goto(`${baseUrl}/`);
+  await expect(page.getByTestId('heading')).toHaveText('SSR Home');
+  await expect(page.getByTestId('counter')).toHaveText('Count:0');
+
+  // Verify hydration attached interactive event handlers
+  await page.getByTestId('counter').click();
+  await expect(page.getByTestId('counter')).toHaveText('Count:1');
+
+  // Verify client navigation after hydration
+  await page.getByRole('link', { name: 'Ada' }).click();
+  await expect(page).toHaveURL(/\/users\/ada$/);
+  await expect(page.getByTestId('heading')).toHaveText('User:ada');
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});

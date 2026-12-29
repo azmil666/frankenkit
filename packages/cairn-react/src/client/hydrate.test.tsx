@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import { act, type ReactElement } from 'react';
+import type { Root } from 'react-dom/client';
+import {
+  Link,
+  Outlet,
+  useParams,
+  type RouteManifest,
+  type RouteModuleRegistry,
+} from '@cairn/router';
+import { createCairnHandler, type ClientAssetManifest } from '@cairn/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createCairnServerRenderer } from '../server/index.js';
+import { CAIRN_HYDRATION_DATA_ID, hydrateCairn } from './index.js';
+
+(globalThis as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
+
+const MANIFEST: RouteManifest = {
+  routes: [
+    {
+      id: 'routes/index',
+      path: '/',
+      file: 'index.tsx',
+      segments: [],
+      paramNames: [],
+      parentId: 'routes/_layout',
+      layoutIds: ['routes/_layout'],
+      isIndex: true,
+    },
+    {
+      id: 'routes/users/[id]',
+      path: '/users/[id]',
+      file: 'users/[id].tsx',
+      segments: [
+        { kind: 'static', value: 'users' },
+        { kind: 'dynamic', name: 'id' },
+      ],
+      paramNames: ['id'],
+      parentId: 'routes/_layout',
+      layoutIds: ['routes/_layout'],
+      isIndex: false,
+    },
+  ],
+  layouts: [
+    {
+      id: 'routes/_layout',
+      kind: 'layout',
+      scopePath: '/',
+      dir: '',
+      file: '_layout.tsx',
+    },
+  ],
+  errors: [],
+  notFounds: [],
+};
+
+const CLIENT_MANIFEST: ClientAssetManifest = {
+  entryScript: '/app/assets/entry.js',
+  entryStyles: [],
+  routes: {},
+};
+
+function RootLayout(): ReactElement {
+  return (
+    <div data-testid="layout">
+      <Link to="/">Home</Link>
+      <Outlet />
+    </div>
+  );
+}
+
+function HomePage(): ReactElement {
+  return <h1 data-testid="home">HomePage</h1>;
+}
+
+function UserPage(): ReactElement {
+  const params = useParams();
+  return <h1 data-testid="user">User:{params['id']}</h1>;
+}
+
+let activeRoot: Root | undefined;
+
+afterEach(() => {
+  if (activeRoot) {
+    act(() => {
+      activeRoot?.unmount();
+    });
+    activeRoot = undefined;
+  }
+  document.body.innerHTML = '';
+});
+
+describe('@cairn/react/client hydrateCairn', () => {
+  it('hydrates server-rendered HTML with lazy route preloading, zero warnings, non-root base, and navigation', async () => {
+    const serverModules: RouteModuleRegistry = {
+      routes: {
+        'routes/index': { default: HomePage },
+        'routes/users/[id]': { default: UserPage },
+      },
+      layouts: {
+        'routes/_layout': { default: RootLayout },
+      },
+    };
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules: serverModules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app/',
+      render: createCairnServerRenderer({ manifest: MANIFEST }),
+    });
+
+    const res = await handler(new Request('https://example.com/app/users/ada'));
+    const html = await res.text();
+
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const serverRoot = parsed.getElementById('root');
+    const serverData = parsed.getElementById(CAIRN_HYDRATION_DATA_ID);
+    expect(serverRoot).not.toBeNull();
+    expect(serverData).not.toBeNull();
+
+    document.body.innerHTML = '';
+    const container = document.createElement('div');
+    container.id = 'root';
+    container.innerHTML = serverRoot?.innerHTML ?? '';
+    document.body.appendChild(container);
+
+    const dataScript = document.createElement('script');
+    dataScript.id = CAIRN_HYDRATION_DATA_ID;
+    dataScript.type = 'application/json';
+    dataScript.textContent = serverData?.textContent ?? '';
+    document.body.appendChild(dataScript);
+
+    const lazyModules: RouteModuleRegistry = {
+      routes: {
+        'routes/index': () => Promise.resolve({ default: HomePage }),
+        'routes/users/[id]': () => Promise.resolve({ default: UserPage }),
+      },
+      layouts: {
+        'routes/_layout': () => Promise.resolve({ default: RootLayout }),
+      },
+    };
+
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      activeRoot = await hydrateCairn({
+        manifest: MANIFEST,
+        modules: lazyModules,
+        container,
+        hydrationOptions: { onRecoverableError },
+      });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="user"]')?.textContent).toBe('User:ada');
+
+    const homeLink = container.querySelector('a');
+    expect(homeLink?.getAttribute('href')).toBe('/app/');
+    await act(async () => {
+      homeLink?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+      );
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[data-testid="home"]')?.textContent).toBe('HomePage');
+  });
+
+  it('rejects explicitly when preload fails or hydration data/container is missing', async () => {
+    await expect(
+      hydrateCairn({
+        manifest: MANIFEST,
+        modules: { routes: {} },
+      }),
+    ).rejects.toThrow('Missing Cairn hydration data');
+
+    const dataScript = document.createElement('script');
+    dataScript.id = CAIRN_HYDRATION_DATA_ID;
+    dataScript.type = 'application/json';
+    dataScript.textContent = JSON.stringify({
+      initialUrl: '/users/ada',
+      routeId: 'routes/users/[id]',
+      params: { id: 'ada' },
+      statusCode: 200,
+      base: '/',
+    });
+    document.body.appendChild(dataScript);
+
+    await expect(
+      hydrateCairn({
+        manifest: MANIFEST,
+        modules: { routes: {} },
+      }),
+    ).rejects.toThrow('Hydration container element "#root" was not found');
+
+    const container = document.createElement('div');
+    container.id = 'root';
+    document.body.appendChild(container);
+
+    await expect(
+      hydrateCairn({
+        manifest: MANIFEST,
+        modules: {
+          routes: {
+            'routes/users/[id]': () => Promise.reject(new Error('ChunkLoadBoom')),
+          },
+          layouts: {
+            'routes/_layout': () => Promise.resolve({ default: RootLayout }),
+          },
+        },
+        container,
+      }),
+    ).rejects.toThrow('Failed to load route module');
+  });
+});

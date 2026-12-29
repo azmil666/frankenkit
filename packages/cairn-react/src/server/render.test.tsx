@@ -1,0 +1,399 @@
+import type { RouteManifest, RouteModuleRegistry } from '@cairn/router';
+import { createCairnHandler, type CairnServerBuild, type ClientAssetManifest } from '@cairn/server';
+import { Suspense, use, type ReactElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createCairnServerRenderer,
+  parseHydrationData,
+  renderCairnToStream,
+  serializeHydrationData,
+} from './index.js';
+
+const TEST_MANIFEST: RouteManifest = {
+  routes: [
+    {
+      id: 'routes/index',
+      path: '/',
+      file: 'index.tsx',
+      segments: [],
+      paramNames: [],
+      parentId: 'routes/_layout',
+      layoutIds: ['routes/_layout'],
+      isIndex: true,
+    },
+    {
+      id: 'routes/users/[id]',
+      path: '/users/[id]',
+      file: 'users/[id].tsx',
+      segments: [
+        { kind: 'static', value: 'users' },
+        { kind: 'dynamic', name: 'id' },
+      ],
+      paramNames: ['id'],
+      parentId: 'routes/_layout',
+      layoutIds: ['routes/_layout'],
+      isIndex: false,
+    },
+  ],
+  layouts: [
+    {
+      id: 'routes/_layout',
+      kind: 'layout',
+      scopePath: '/',
+      dir: '',
+      file: '_layout.tsx',
+    },
+  ],
+  errors: [
+    {
+      id: 'routes/_error',
+      kind: 'error',
+      scopePath: '/',
+      dir: '',
+      file: '_error.tsx',
+    },
+  ],
+  notFounds: [],
+};
+
+const TEST_CLIENT_MANIFEST: ClientAssetManifest = {
+  entryScript: '/app/assets/entry.js',
+  entryStyles: ['/app/assets/entry.css', '/app/assets/entry.css'],
+  routes: {
+    'routes/users/[id]': {
+      js: ['/app/assets/user.js'],
+      css: ['/app/assets/user.css', 'javascript:alert(1)'],
+      preloads: ['/app/assets/user.js', '/app/assets/layout.js'],
+    },
+  },
+};
+
+describe('@cairn/react/server', () => {
+  it('serializes hydration data safely, escapes adversarial inputs, and rejects unsupported values', () => {
+    const escaped = serializeHydrationData({
+      initialUrl: '/app/users/1',
+      routeId: 'routes/users/[id]',
+      params: { id: '</script><script>alert(1)</script>&\u2028\u2029' },
+      statusCode: 200,
+      base: '/app',
+    });
+
+    expect(escaped).not.toContain('</script>');
+    expect(escaped).not.toContain('<');
+    expect(escaped).not.toContain('>');
+    expect(escaped).not.toContain('&');
+    expect(escaped).not.toContain('\u2028');
+    expect(escaped).not.toContain('\u2029');
+
+    const roundTrip = parseHydrationData(escaped);
+    expect(roundTrip.params['id']).toBe('</script><script>alert(1)</script>&\u2028\u2029');
+
+    expect(() =>
+      serializeHydrationData({
+        initialUrl: '/',
+        routeId: null,
+        params: { bad: (() => {}) as unknown as string },
+        statusCode: 200,
+        base: '/',
+      }),
+    ).toThrow('param "bad" must be a string');
+
+    expect(() => parseHydrationData('{"broken":')).toThrow('Failed to parse');
+  });
+
+  it('renders document shell, deduplicated assets, and safe URLs through createCairnHandler', async () => {
+    const modules: RouteModuleRegistry = {
+      routes: {
+        'routes/index': { default: () => <h1>Home</h1> },
+        'routes/users/[id]': {
+          default: ({ params }) => <h1 data-user={params['id']}>User:{params['id']}</h1>,
+        },
+      },
+      layouts: {
+        'routes/_layout': {
+          default: () => <div data-layout="root">LayoutContent</div>,
+        },
+      },
+    };
+
+    const build: CairnServerBuild = {
+      manifest: TEST_MANIFEST,
+      modules,
+      clientManifest: TEST_CLIENT_MANIFEST,
+      base: '/app/',
+      render: createCairnServerRenderer({
+        manifest: TEST_MANIFEST,
+        title: 'Cairn SSR App',
+        meta: [
+          { name: 'description', content: 'First' },
+          { name: 'description', content: 'DuplicateIgnored' },
+        ],
+      }),
+    };
+
+    const handler = createCairnHandler(build);
+    const res = await handler(new Request('https://example.com/app/users/ada?tab=bio'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+
+    const html = await res.text();
+    expect(html).toContain('<!DOCTYPE html>');
+    expect(html).toContain('<title>Cairn SSR App</title>');
+    expect(html).toContain('content="First"');
+    expect(html).not.toContain('DuplicateIgnored');
+    expect(html).toContain('href="/app/assets/entry.css"');
+    expect(html).toContain('href="/app/assets/user.css"');
+    expect(html).not.toContain('javascript:alert(1)');
+    expect(html).toContain('rel="modulepreload" href="/app/assets/entry.js"');
+    expect(html).toContain('src="/app/assets/entry.js"');
+    expect(html).toContain('id="__CAIRN_DATA__"');
+    expect(html).toContain('LayoutContent');
+  });
+
+  it('streams progressively on onShellReady and waits for Suspense in awaitAllReady mode', async () => {
+    let resolveDeferred!: (val: string) => void;
+    const deferredPromise = new Promise<string>((r) => {
+      resolveDeferred = r;
+    });
+
+    function DeferredChild(): ReactElement {
+      const value = use(deferredPromise);
+      return <span data-deferred>{value}</span>;
+    }
+
+    function Page(): ReactElement {
+      return (
+        <div>
+          <span>ShellReady</span>
+          <Suspense fallback={<span>Loading...</span>}>
+            <DeferredChild />
+          </Suspense>
+        </div>
+      );
+    }
+
+    const baseInput = {
+      url: new URL('https://example.com/'),
+      pathname: '/',
+      match: {
+        pathname: '/',
+        route: TEST_MANIFEST.routes[0],
+        params: {},
+        layoutIds: [],
+        errorId: undefined,
+        notFoundRoute: undefined,
+        isNotFound: false,
+      },
+      modules: {
+        layouts: {},
+        leaf: Page,
+        errors: {},
+        notFound: undefined,
+      },
+      status: 200,
+      clientManifest: TEST_CLIENT_MANIFEST,
+      base: '/',
+    };
+
+    // Progressive mode resolves Response BEFORE deferredPromise resolves
+    const progRes = await renderCairnToStream({
+      ...baseInput,
+      request: new Request('https://example.com/'),
+    });
+    expect(progRes.status).toBe(200);
+    const reader = progRes.body?.getReader();
+    expect(reader).toBeDefined();
+    const decoder = new TextDecoder();
+    const firstChunk = await reader?.read();
+    const firstHtml = decoder.decode(firstChunk?.value);
+    expect(firstHtml).toContain('ShellReady');
+    expect(firstHtml).toContain('Loading...');
+
+    resolveDeferred('DeferredLoaded');
+    let restHtml = '';
+    while (reader) {
+      const next = await reader.read();
+      if (next.done) break;
+      restHtml += decoder.decode(next.value);
+    }
+    expect(restHtml).toContain('DeferredLoaded');
+
+    // Completed-render mode waits for allReady
+    let resolveCrawler!: (val: string) => void;
+    const crawlerPromise = new Promise<string>((r) => {
+      resolveCrawler = r;
+    });
+    function CrawlerChild(): ReactElement {
+      return <span>{use(crawlerPromise)}</span>;
+    }
+    function CrawlerPage(): ReactElement {
+      return (
+        <Suspense fallback={<span>Wait</span>}>
+          <CrawlerChild />
+        </Suspense>
+      );
+    }
+
+    let crawlerResolved = false;
+    const crawlerResPromise = renderCairnToStream(
+      {
+        ...baseInput,
+        request: new Request('https://example.com/'),
+        modules: { ...baseInput.modules, leaf: CrawlerPage },
+      },
+      { awaitAllReady: true },
+    ).then((res) => {
+      crawlerResolved = true;
+      return res;
+    });
+
+    await Promise.resolve();
+    expect(crawlerResolved).toBe(false);
+    resolveCrawler('CrawlerReady');
+    const crawlerRes = await crawlerResPromise;
+    expect(await crawlerRes.text()).toContain('CrawlerReady');
+  });
+
+  it('handles shell errors with 500, logs post-shell errors, and aborts cleanly on disconnect', async () => {
+    const onError = vi.fn();
+    const modules: RouteModuleRegistry = {
+      routes: {
+        'routes/index': {
+          default: () => <div>Ok</div>,
+        },
+      },
+      layouts: {
+        'routes/_layout': {
+          default: () => {
+            throw new Error('ShellBoom');
+          },
+        },
+      },
+      errors: {
+        'routes/_error': {
+          default: ({ error }) => (
+            <div data-err>{error instanceof Error ? error.message : 'err'}</div>
+          ),
+        },
+      },
+    };
+
+    const handler = createCairnHandler({
+      manifest: TEST_MANIFEST,
+      modules,
+      clientManifest: TEST_CLIENT_MANIFEST,
+      base: '/',
+      render: createCairnServerRenderer({ manifest: TEST_MANIFEST, onError }),
+    });
+
+    const errRes = await handler(new Request('https://example.com/'));
+    expect(errRes.status).toBe(500);
+    expect(await errRes.text()).toContain('ShellBoom');
+  });
+
+  it('logs post-shell errors via onError after shell has flushed', async () => {
+    const onError = vi.fn();
+    let rejectDeferred!: (err: Error) => void;
+    const failingDeferred = new Promise<string>((_res, rej) => {
+      rejectDeferred = rej;
+    });
+    function PostShellFail(): ReactElement {
+      return <span>{use(failingDeferred)}</span>;
+    }
+    function PostShellPage(): ReactElement {
+      return (
+        <div>
+          <span>ShellOk</span>
+          <Suspense fallback={<span>Loading</span>}>
+            <PostShellFail />
+          </Suspense>
+        </div>
+      );
+    }
+
+    const postShellRes = await renderCairnToStream(
+      {
+        request: new Request('https://example.com/'),
+        url: new URL('https://example.com/'),
+        pathname: '/',
+        match: {
+          pathname: '/',
+          route: TEST_MANIFEST.routes[0],
+          params: {},
+          layoutIds: [],
+          errorId: undefined,
+          notFoundRoute: undefined,
+          isNotFound: false,
+        },
+        modules: { layouts: {}, leaf: PostShellPage, errors: {}, notFound: undefined },
+        status: 200,
+        clientManifest: TEST_CLIENT_MANIFEST,
+        base: '/',
+      },
+      { onError },
+    );
+    expect(postShellRes.status).toBe(200);
+    rejectDeferred(new Error('PostShellBoom'));
+    await postShellRes.text();
+    expect(onError).toHaveBeenCalled();
+  });
+
+  it('aborts cleanly before start and mid-stream on disconnect', async () => {
+    // Pre-aborted request rejects before starting React render
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(
+      renderCairnToStream({
+        request: new Request('https://example.com/', { signal: preAborted.signal }),
+        url: new URL('https://example.com/'),
+        pathname: '/',
+        match: {
+          pathname: '/',
+          route: TEST_MANIFEST.routes[0],
+          params: {},
+          layoutIds: [],
+          errorId: undefined,
+          notFoundRoute: undefined,
+          isNotFound: false,
+        },
+        modules: { layouts: {}, leaf: () => <div>Hi</div>, errors: {}, notFound: undefined },
+        status: 200,
+        clientManifest: TEST_CLIENT_MANIFEST,
+        base: '/',
+      }),
+    ).rejects.toThrow('aborted');
+
+    // Mid-stream abort cancels remaining render work
+    const midController = new AbortController();
+    function PendingChild(): ReactElement {
+      return <span>{use(new Promise<string>(() => {}))}</span>;
+    }
+    function PendingPage(): ReactElement {
+      return (
+        <Suspense fallback={<span>PendingShell</span>}>
+          <PendingChild />
+        </Suspense>
+      );
+    }
+    const midRes = await renderCairnToStream({
+      request: new Request('https://example.com/', { signal: midController.signal }),
+      url: new URL('https://example.com/'),
+      pathname: '/',
+      match: {
+        pathname: '/',
+        route: TEST_MANIFEST.routes[0],
+        params: {},
+        layoutIds: [],
+        errorId: undefined,
+        notFoundRoute: undefined,
+        isNotFound: false,
+      },
+      modules: { layouts: {}, leaf: PendingPage, errors: {}, notFound: undefined },
+      status: 200,
+      clientManifest: TEST_CLIENT_MANIFEST,
+      base: '/',
+    });
+    midController.abort();
+    await expect(midRes.text()).rejects.toThrow('aborted');
+  });
+});
