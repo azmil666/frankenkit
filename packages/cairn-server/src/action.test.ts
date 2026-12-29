@@ -392,4 +392,194 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     expect(headRes.status).toBe(200);
     expect(actionSpy).not.toHaveBeenCalled();
   });
+
+  it('handles enhanced __cairn/data mutations, header forwarding (Set-Cookie), revalidation, and errors', async () => {
+    let layoutLoadCount = 0;
+    let routeLoadCount = 0;
+
+    const modules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': {
+          default: () => null,
+          loader: () => {
+            layoutLoadCount += 1;
+            return { layoutCount: layoutLoadCount };
+          },
+        },
+      },
+      routes: {
+        'routes/users/[id]': {
+          default: () => null,
+          validateSearch: (raw) => ({ tab: typeof raw['tab'] === 'string' ? raw['tab'] : 'main' }),
+          loader: () => {
+            routeLoadCount += 1;
+            return { routeCount: routeLoadCount };
+          },
+          action: async ({ request, params }: ActionArgs) => {
+            const fd = await request.formData();
+            const mode = fd.get('mode');
+            if (mode === 'validate') {
+              return Response.json(
+                { errors: { name: 'Too short' } },
+                {
+                  status: 422,
+                  headers: {
+                    'set-cookie': 'flash=err; Path=/',
+                    'x-custom-header': 'preserved',
+                  },
+                },
+              );
+            }
+            if (mode === 'redirect') {
+              return redirect('/app/done', 302);
+            }
+            if (mode === 'not-found') {
+              return new Response(null, { status: 404 });
+            }
+            if (mode === 'boom') {
+              throw new Error('DataActionBoom');
+            }
+            if (mode === 'unauthorized') {
+              return Response.json({ message: 'Denied' }, { status: 401 });
+            }
+            return { saved: fd.get('name'), id: params['id'], method: request.method };
+          },
+        },
+        'routes/read-only': {
+          default: () => null,
+        },
+      },
+    };
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app',
+      render: (input) =>
+        new Response(`HTML:${String(input.status)}`, {
+          status: input.status,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+    });
+
+    // 1. Native POST validation preserves Set-Cookie + custom headers
+    const nativeValRes = await handler(
+      new Request('https://example.com/app/users/7', {
+        method: 'POST',
+        body: new URLSearchParams({ mode: 'validate' }),
+      }),
+    );
+    expect(nativeValRes.status).toBe(422);
+    expect(nativeValRes.headers.get('set-cookie')).toContain('flash=err');
+    expect(nativeValRes.headers.get('x-custom-header')).toBe('preserved');
+
+    // 2. Enhanced __cairn/data POST, PUT, PATCH, DELETE succeed and revalidate active loaders
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const res = await handler(
+        new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7%3Ftab%3Dbio', {
+          method,
+          body: new URLSearchParams({ name: 'Ada' }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        actionData: { saved: 'Ada', id: '7', method },
+        loaderData: {
+          'routes/_layout': { layoutCount: layoutLoadCount },
+          'routes/users/[id]': { routeCount: routeLoadCount },
+        },
+        search: { tab: 'bio' },
+      });
+    }
+
+    // 3. Enhanced 422 validation revalidates loaders and preserves Set-Cookie
+    const prevLayoutCalls = layoutLoadCount;
+    const dataValRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
+        method: 'POST',
+        body: new URLSearchParams({ mode: 'validate' }),
+      }),
+    );
+    expect(dataValRes.status).toBe(422);
+    expect(dataValRes.headers.get('set-cookie')).toContain('flash=err');
+    expect(layoutLoadCount).toBe(prevLayoutCalls + 1);
+    expect(await dataValRes.json()).toEqual({
+      actionData: { errors: { name: 'Too short' } },
+      loaderData: {
+        'routes/_layout': { layoutCount: layoutLoadCount },
+        'routes/users/[id]': { routeCount: routeLoadCount },
+      },
+      search: { tab: 'main' },
+    });
+
+    // 4. Enhanced redirect descriptor
+    const redirRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
+        method: 'POST',
+        body: new URLSearchParams({ mode: 'redirect' }),
+      }),
+    );
+    expect(redirRes.status).toBe(200);
+    expect(await redirRes.json()).toEqual({
+      __cairnRedirect: true,
+      location: '/app/done',
+      status: 302,
+    });
+
+    // 5. Enhanced 404, 401 non-validation Response, and uncaught error do NOT revalidate loaders
+    const callsBeforeErrors = layoutLoadCount;
+    const nfRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
+        method: 'POST',
+        body: new URLSearchParams({ mode: 'not-found' }),
+      }),
+    );
+    expect(nfRes.status).toBe(404);
+    expect(await nfRes.json()).toEqual({ __cairnNotFound: true, status: 404 });
+
+    const unauthRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
+        method: 'POST',
+        body: new URLSearchParams({ mode: 'unauthorized' }),
+      }),
+    );
+    expect(unauthRes.status).toBe(401);
+    expect(await unauthRes.json()).toEqual({
+      __cairnError: true,
+      message: 'HTTP 401',
+      status: 401,
+    });
+
+    const boomRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
+        method: 'POST',
+        body: new URLSearchParams({ mode: 'boom' }),
+      }),
+    );
+    expect(boomRes.status).toBe(500);
+    expect(await boomRes.json()).toEqual({
+      __cairnError: true,
+      message: 'DataActionBoom',
+      status: 500,
+    });
+    expect(layoutLoadCount).toBe(callsBeforeErrors);
+
+    // 6. Missing action on __cairn/data -> 405 Allow: GET, HEAD; OPTIONS -> 405 full Allow
+    const noActionRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fread-only', {
+        method: 'POST',
+      }),
+    );
+    expect(noActionRes.status).toBe(405);
+    expect(noActionRes.headers.get('allow')).toBe('GET, HEAD');
+
+    const optRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
+        method: 'OPTIONS',
+      }),
+    );
+    expect(optRes.status).toBe(405);
+    expect(optRes.headers.get('allow')).toBe('GET, HEAD, POST, PUT, PATCH, DELETE');
+  });
 });

@@ -21,6 +21,7 @@ import type {
   LinkDestination,
   NavigateDestination,
   NavigateFunction,
+  NavigationState,
   RegisteredRoutePath,
   RouteComponentProps,
   RouteManifest,
@@ -97,6 +98,14 @@ export function useRouteLoaderData<T = unknown>(routeId: string): T | undefined 
 export function useSearch<T = Record<string, unknown>>(): T {
   const { snapshot } = useRouterContext('useSearch');
   return snapshot.search as T;
+}
+
+/**
+ * Returns the current navigation and form-submission pending state.
+ */
+export function useNavigation(): NavigationState {
+  const { snapshot } = useRouterContext('useNavigation');
+  return snapshot.navigation;
 }
 
 /**

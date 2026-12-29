@@ -18,6 +18,9 @@ import type {
   RouterLocation,
   RouterSnapshot,
   SpecialRouteDefinition,
+  SubmitDataInit,
+  SubmitOptions,
+  SubmitTarget,
 } from './types.js';
 
 export function parseLocationString(rawUrl: string): RouterLocation {
@@ -293,22 +296,10 @@ async function loadModulesForMatch(
   };
 }
 
-async function defaultFetchData(
-  base: string,
-  targetUrl: string,
-  signal: AbortSignal,
+async function parseDataEndpointResponse(
+  response: Response,
+  requestUrl: string,
 ): Promise<CairnDataResponse> {
-  const dataEndpoint = base === '/' ? '/__cairn/data' : `${base}/__cairn/data`;
-  const relativeUrl = `${dataEndpoint}?url=${encodeURIComponent(targetUrl)}`;
-  const requestUrl =
-    typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null'
-      ? new URL(relativeUrl, window.location.origin).toString()
-      : relativeUrl;
-  const response = await fetch(requestUrl, {
-    method: 'GET',
-    headers: { accept: 'application/json' },
-    signal,
-  });
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.includes('application/json')) {
     throw new CairnError(
@@ -321,7 +312,8 @@ async function defaultFetchData(
     !response.ok &&
     !('__cairnError' in payload) &&
     !('__cairnRedirect' in payload) &&
-    !('__cairnNotFound' in payload)
+    !('__cairnNotFound' in payload) &&
+    !('loaderData' in payload)
   ) {
     throw new CairnError(`Data request failed with status ${String(response.status)}.`, {
       code: 'CAIRN_DATA_FETCH_ERROR',
@@ -329,6 +321,88 @@ async function defaultFetchData(
     });
   }
   return payload;
+}
+
+function buildDataEndpointRequestUrl(base: string, targetUrl: string): string {
+  const dataEndpoint = base === '/' ? '/__cairn/data' : `${base}/__cairn/data`;
+  const relativeUrl = `${dataEndpoint}?url=${encodeURIComponent(targetUrl)}`;
+  return typeof window !== 'undefined' &&
+    window.location.origin &&
+    window.location.origin !== 'null'
+    ? new URL(relativeUrl, window.location.origin).toString()
+    : relativeUrl;
+}
+
+async function defaultFetchData(
+  base: string,
+  targetUrl: string,
+  signal: AbortSignal,
+): Promise<CairnDataResponse> {
+  const requestUrl = buildDataEndpointRequestUrl(base, targetUrl);
+  const response = await fetch(requestUrl, {
+    method: 'GET',
+    headers: { accept: 'application/json' },
+    credentials: 'same-origin',
+    signal,
+  });
+  return parseDataEndpointResponse(response, requestUrl);
+}
+
+async function defaultSubmitData(
+  base: string,
+  targetUrl: string,
+  init: SubmitDataInit,
+): Promise<CairnDataResponse> {
+  const requestUrl = buildDataEndpointRequestUrl(base, targetUrl);
+  const headers: Record<string, string> = {
+    accept: 'application/json',
+    ...init.headers,
+  };
+  const response = await fetch(requestUrl, {
+    method: init.method,
+    headers,
+    ...(init.body !== undefined ? { body: init.body } : {}),
+    credentials: 'same-origin',
+    signal: init.signal,
+  });
+  return parseDataEndpointResponse(response, requestUrl);
+}
+
+function buildSubmissionPayload(
+  target: SubmitTarget,
+  encType?: string,
+): { readonly body: BodyInit; readonly searchParams: URLSearchParams | undefined } {
+  if (target instanceof URLSearchParams) {
+    return { body: target, searchParams: target };
+  }
+
+  let formData: FormData;
+  if (target instanceof FormData) {
+    formData = target;
+  } else if (typeof HTMLFormElement !== 'undefined' && target instanceof HTMLFormElement) {
+    formData = new FormData(target);
+  } else {
+    formData = new FormData();
+    const record = target as Readonly<Record<string, string | Blob>>;
+    for (const [key, value] of Object.entries(record)) {
+      formData.append(key, value);
+    }
+  }
+
+  let hasFile = false;
+  const params = new URLSearchParams();
+  for (const [key, value] of formData.entries()) {
+    if (typeof value === 'string') {
+      params.append(key, value);
+    } else {
+      hasFile = true;
+    }
+  }
+
+  if (encType === 'multipart/form-data' || hasFile) {
+    return { body: formData, searchParams: hasFile ? undefined : params };
+  }
+  return { body: params, searchParams: params };
 }
 
 function isExternalRedirectTarget(target: string): boolean {
@@ -359,10 +433,16 @@ export function createRouter(options: CreateRouterOptions): Router {
       ? createBrowserHistoryAdapter()
       : createMemoryHistoryAdapter(options.initialUrl ?? defaultInitialUrl));
 
-  const isDataEnabled = options.dataLoading === true || options.fetchData !== undefined;
+  const isDataEnabled =
+    options.dataLoading === true ||
+    options.fetchData !== undefined ||
+    options.submitData !== undefined;
   const fetchDataFn =
     options.fetchData ??
     ((targetUrl: string, signal: AbortSignal) => defaultFetchData(base, targetUrl, signal));
+  const submitDataFn =
+    options.submitData ??
+    ((targetUrl: string, init: SubmitDataInit) => defaultSubmitData(base, targetUrl, init));
 
   const moduleCache = new Map<string, RouteModule | ErrorRouteModule>();
   const subscribers = new Set<() => void>();
@@ -412,6 +492,7 @@ export function createRouter(options: CreateRouterOptions): Router {
       actionData: options.initialActionData,
       loadError,
       isNavigating: hasPending,
+      navigation: hasPending ? { state: 'loading', location } : { state: 'idle' },
     };
   }
 
@@ -468,6 +549,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         actionData: undefined,
         loadError,
         isNavigating: false,
+        navigation: { state: 'idle' },
       };
       notify();
       return;
@@ -482,6 +564,7 @@ export function createRouter(options: CreateRouterOptions): Router {
       ...snapshot,
       loadError: undefined,
       isNavigating: true,
+      navigation: { state: 'loading', location },
     };
     notify();
 
@@ -533,6 +616,7 @@ export function createRouter(options: CreateRouterOptions): Router {
               statusCode: dataResult.status ?? 500,
             }),
             isNavigating: false,
+            navigation: { state: 'idle' },
           };
           notify();
           return;
@@ -566,6 +650,7 @@ export function createRouter(options: CreateRouterOptions): Router {
             actionData: undefined,
             loadError: undefined,
             isNavigating: false,
+            navigation: { state: 'idle' },
           };
           notify();
           return;
@@ -581,6 +666,7 @@ export function createRouter(options: CreateRouterOptions): Router {
             actionData: undefined,
             loadError: undefined,
             isNavigating: false,
+            navigation: { state: 'idle' },
           };
           notify();
           return;
@@ -596,6 +682,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         actionData: undefined,
         loadError: undefined,
         isNavigating: false,
+        navigation: { state: 'idle' },
       };
       notify();
     } catch (error: unknown) {
@@ -611,6 +698,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         actionData: undefined,
         loadError: error,
         isNavigating: false,
+        navigation: { state: 'idle' },
       };
       notify();
     }
@@ -669,6 +757,186 @@ export function createRouter(options: CreateRouterOptions): Router {
       }
 
       await syncToLocation(nextLocation);
+    },
+    async submit(target: SubmitTarget, submitOptions?: SubmitOptions): Promise<void> {
+      if (disposed) {
+        return;
+      }
+
+      const rawMethod =
+        submitOptions?.method ??
+        (typeof HTMLFormElement !== 'undefined' && target instanceof HTMLFormElement
+          ? (target.getAttribute('method') ?? 'get')
+          : 'get');
+      const method = rawMethod.toUpperCase();
+
+      const rawAction =
+        submitOptions?.action ??
+        (typeof HTMLFormElement !== 'undefined' && target instanceof HTMLFormElement
+          ? (target.getAttribute('action') ?? formatLocationUrl(snapshot.location))
+          : formatLocationUrl(snapshot.location));
+      const encType =
+        submitOptions?.encType ??
+        (typeof HTMLFormElement !== 'undefined' && target instanceof HTMLFormElement
+          ? (target.getAttribute('enctype') ?? undefined)
+          : undefined);
+
+      const resolvedAction = prependBase(rawAction, base);
+      const targetLocation = parseLocationString(resolvedAction);
+      const { body, searchParams } = buildSubmissionPayload(target, encType);
+
+      if (method === 'GET') {
+        const queryString = searchParams ? searchParams.toString() : '';
+        const baseTarget = `${targetLocation.pathname}${queryString.length > 0 ? `?${queryString}` : ''}${targetLocation.hash}`;
+        await this.navigate(
+          baseTarget,
+          submitOptions?.replace !== undefined ? { replace: submitOptions.replace } : undefined,
+        );
+        return;
+      }
+
+      if (method !== 'POST' && method !== 'PUT' && method !== 'PATCH' && method !== 'DELETE') {
+        throw new CairnError(`Unsupported submit method "${method}".`, {
+          code: 'CAIRN_UNSUPPORTED_SUBMIT_METHOD',
+          statusCode: 405,
+        });
+      }
+
+      activeAbortController?.abort();
+      const controller = new AbortController();
+      activeAbortController = controller;
+      const currentNavId = ++navigationId;
+
+      const targetUrl = `${targetLocation.pathname}${targetLocation.search}`;
+      const match = matchLocation(targetLocation);
+
+      snapshot = {
+        ...snapshot,
+        loadError: undefined,
+        isNavigating: true,
+        navigation: {
+          state: 'submitting',
+          location: targetLocation,
+          formMethod: method,
+          formAction: targetUrl,
+        },
+      };
+      notify();
+
+      try {
+        const [loaded, dataResult] = await Promise.all([
+          loadModulesForMatch(match, manifest, registry, moduleCache),
+          submitDataFn(targetUrl, {
+            method,
+            body,
+            signal: controller.signal,
+          }),
+        ]);
+
+        if (isDisposed() || currentNavId !== navigationId) {
+          return;
+        }
+
+        if ('__cairnRedirect' in dataResult) {
+          if (isExternalRedirectTarget(dataResult.location)) {
+            if (typeof window !== 'undefined') {
+              window.location.assign(dataResult.location);
+            }
+            return;
+          }
+          const resolvedRedirect = prependBase(dataResult.location, base);
+          const redirectLocation = parseLocationString(resolvedRedirect);
+          const redirectUrl = formatLocationUrl(redirectLocation);
+          if (submitOptions?.replace) {
+            history.replace(redirectUrl);
+          } else {
+            history.push(redirectUrl);
+          }
+          await syncToLocation(redirectLocation, { redirectDepth: 1 });
+          return;
+        }
+
+        if ('__cairnNotFound' in dataResult) {
+          const notFoundId = match.notFoundRoute?.id ?? match.route?.notFoundId;
+          const notFoundRoute = notFoundId
+            ? manifest.notFounds.find((nf) => nf.id === notFoundId)
+            : undefined;
+          const notFoundMatch: RouteMatchResult = {
+            ...match,
+            notFoundRoute,
+            isNotFound: true,
+          };
+          const notFoundModules = await loadModulesForMatch(
+            notFoundMatch,
+            manifest,
+            registry,
+            moduleCache,
+          );
+          if (isDisposed() || currentNavId !== navigationId) {
+            return;
+          }
+          snapshot = {
+            location: targetLocation,
+            match: notFoundMatch,
+            resolvedModules: notFoundModules,
+            loaderData: {},
+            search: {},
+            actionData: undefined,
+            loadError: undefined,
+            isNavigating: false,
+            navigation: { state: 'idle' },
+          };
+          notify();
+          return;
+        }
+
+        if ('__cairnError' in dataResult) {
+          snapshot = {
+            location: targetLocation,
+            match,
+            resolvedModules: loaded,
+            loaderData: snapshot.loaderData,
+            search: snapshot.search,
+            actionData: undefined,
+            loadError: new CairnError(dataResult.message, {
+              code: 'CAIRN_ACTION_ERROR',
+              statusCode: dataResult.status ?? 500,
+            }),
+            isNavigating: false,
+            navigation: { state: 'idle' },
+          };
+          notify();
+          return;
+        }
+
+        if ('loaderData' in dataResult) {
+          snapshot = {
+            location: targetLocation,
+            match,
+            resolvedModules: loaded,
+            loaderData: dataResult.loaderData,
+            search: dataResult.search ?? snapshot.search,
+            actionData: dataResult.actionData,
+            loadError: undefined,
+            isNavigating: false,
+            navigation: { state: 'idle' },
+          };
+          notify();
+          return;
+        }
+      } catch (error: unknown) {
+        if (isDisposed() || currentNavId !== navigationId) {
+          return;
+        }
+        snapshot = {
+          ...snapshot,
+          actionData: undefined,
+          loadError: error,
+          isNavigating: false,
+          navigation: { state: 'idle' },
+        };
+        notify();
+      }
     },
     subscribe(listener: () => void): () => void {
       if (disposed) {

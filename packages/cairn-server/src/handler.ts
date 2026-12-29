@@ -267,9 +267,50 @@ const READ_METHODS = new Set(['GET', 'HEAD']);
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 type ExecuteActionResult =
-  | { readonly kind: 'ok'; readonly actionData: unknown; readonly status: number }
+  | {
+      readonly kind: 'ok';
+      readonly actionData: unknown;
+      readonly status: number;
+      readonly headers?: Headers | undefined;
+    }
   | { readonly kind: 'response'; readonly response: Response }
   | { readonly kind: 'not-found' };
+
+function copyForwardedHeaders(source: Headers | undefined, target: Headers): void {
+  if (!source) {
+    return;
+  }
+  const setCookies = typeof source.getSetCookie === 'function' ? source.getSetCookie() : [];
+  for (const cookie of setCookies) {
+    target.append('set-cookie', cookie);
+  }
+  source.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (
+      lower === 'set-cookie' ||
+      lower === 'content-type' ||
+      lower === 'content-length' ||
+      lower === 'transfer-encoding' ||
+      lower === 'connection'
+    ) {
+      return;
+    }
+    target.set(key, value);
+  });
+}
+
+function withForwardedHeaders(response: Response, sourceHeaders?: Headers): Response {
+  if (!sourceHeaders) {
+    return response;
+  }
+  const merged = new Headers(response.headers);
+  copyForwardedHeaders(sourceHeaders, merged);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: merged,
+  });
+}
 
 async function interpretActionResponse(response: Response): Promise<ExecuteActionResult> {
   if (response.status >= 300 && response.status < 400) {
@@ -282,7 +323,12 @@ async function interpretActionResponse(response: Response): Promise<ExecuteActio
   const isJson = contentType.includes('application/json');
   if ((response.status === 400 || response.status === 422 || response.ok) && isJson) {
     const parsed: unknown = await response.json();
-    return { kind: 'ok', actionData: parsed, status: response.status };
+    return {
+      kind: 'ok',
+      actionData: parsed,
+      status: response.status,
+      headers: response.headers,
+    };
   }
   if (response.body !== null) {
     return { kind: 'response', response };
@@ -355,7 +401,7 @@ function unwrapResponseError(error: unknown): Response | undefined {
 
 function toDataEndpointResponseResult(responseError: Response): Response {
   if (responseError.status >= 300 && responseError.status < 400) {
-    return Response.json(
+    const res = Response.json(
       {
         __cairnRedirect: true,
         location: responseError.headers.get('location') ?? '/',
@@ -363,11 +409,12 @@ function toDataEndpointResponseResult(responseError: Response): Response {
       },
       { status: 200 },
     );
+    return withForwardedHeaders(res, responseError.headers);
   }
   if (responseError.status === 404) {
     return Response.json({ __cairnNotFound: true, status: 404 }, { status: 404 });
   }
-  return Response.json(
+  const errRes = Response.json(
     {
       __cairnError: true,
       message: responseError.statusText || `HTTP ${String(responseError.status)}`,
@@ -375,6 +422,7 @@ function toDataEndpointResponseResult(responseError: Response): Response {
     },
     { status: responseError.status },
   );
+  return withForwardedHeaders(errRes, responseError.headers);
 }
 
 async function handleDataEndpointRequest(
@@ -384,10 +432,11 @@ async function handleDataEndpointRequest(
   build: CairnServerBuild,
   platformContext: unknown,
 ): Promise<Response> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  const method = request.method.toUpperCase();
+  if (!READ_METHODS.has(method) && !MUTATION_METHODS.has(method)) {
     return Response.json(
       { __cairnError: true, message: 'Method Not Allowed', status: 405 },
-      { status: 405, headers: { allow: 'GET, HEAD' } },
+      { status: 405, headers: { allow: 'GET, HEAD, POST, PUT, PATCH, DELETE' } },
     );
   }
 
@@ -422,11 +471,16 @@ async function handleDataEndpointRequest(
   }
 
   const match = matchRoutes(build.manifest, targetStripped);
-  const targetRequest = new Request(targetUrl.toString(), {
-    method: request.method,
+  const targetInit: RequestInit & { duplex?: 'half' } = {
+    method,
     headers: request.headers,
     signal: request.signal,
-  });
+  };
+  if (MUTATION_METHODS.has(method) && request.body !== null) {
+    targetInit.body = request.body;
+    targetInit.duplex = 'half';
+  }
+  const targetRequest = new Request(targetUrl.toString(), targetInit);
   const context: RequestContext = {
     request: targetRequest,
     url: targetUrl,
@@ -439,6 +493,39 @@ async function handleDataEndpointRequest(
   return runWithRequestContext(context, async () => {
     try {
       const serverMatch = await resolveModulesForServerMatch(match, build.manifest, build.modules);
+
+      let actionData: unknown;
+      let actionStatus = 200;
+      let actionHeaders: Headers | undefined;
+
+      if (MUTATION_METHODS.has(method)) {
+        if (match.isNotFound) {
+          return Response.json({ __cairnNotFound: true, status: 404 }, { status: 404 });
+        }
+        if (typeof serverMatch.leafModule?.action !== 'function') {
+          return Response.json(
+            { __cairnError: true, message: 'Method Not Allowed', status: 405 },
+            { status: 405, headers: { allow: 'GET, HEAD' } },
+          );
+        }
+        const actionResult = await executeActionForMatch(
+          targetRequest,
+          targetUrl,
+          match,
+          serverMatch,
+          context,
+        );
+        if (actionResult.kind === 'response') {
+          return toDataEndpointResponseResult(actionResult.response);
+        }
+        if (actionResult.kind === 'not-found') {
+          return Response.json({ __cairnNotFound: true, status: 404 }, { status: 404 });
+        }
+        actionData = actionResult.actionData;
+        actionStatus = actionResult.status;
+        actionHeaders = actionResult.headers;
+      }
+
       const loaderResult = await executeLoadersForMatch(
         targetRequest,
         targetUrl,
@@ -449,14 +536,17 @@ async function handleDataEndpointRequest(
       if ('response' in loaderResult) {
         return toDataEndpointResponseResult(loaderResult.response);
       }
-      return Response.json(
+
+      const jsonRes = Response.json(
         {
           loaderData: loaderResult.loaderData,
           search: loaderResult.search,
+          ...(actionData !== undefined ? { actionData } : {}),
           ...(match.isNotFound ? { notFound: true } : {}),
         },
-        { status: match.isNotFound ? 404 : 200 },
+        { status: match.isNotFound ? 404 : actionStatus },
       );
+      return withForwardedHeaders(jsonRes, actionHeaders);
     } catch (error: unknown) {
       const responseError = unwrapResponseError(error);
       if (responseError) {
@@ -613,6 +703,7 @@ export function createCairnHandler(
 
         let actionData: unknown;
         let renderStatus = 200;
+        let actionHeaders: Headers | undefined;
 
         if (MUTATION_METHODS.has(method)) {
           if (!hasAction) {
@@ -639,6 +730,7 @@ export function createCairnHandler(
           }
           actionData = actionResult.actionData;
           renderStatus = actionResult.status;
+          actionHeaders = actionResult.headers;
         }
 
         const loaderResult = await executeLoadersForMatch(
@@ -652,9 +744,9 @@ export function createCairnHandler(
           if (loaderResult.response.status === 404 && loaderResult.response.body === null) {
             return await renderNotFoundFromLoader();
           }
-          return loaderResult.response;
+          return withForwardedHeaders(loaderResult.response, actionHeaders);
         }
-        return await build.render({
+        const rendered = await build.render({
           request,
           url,
           pathname: strippedPathname,
@@ -667,6 +759,7 @@ export function createCairnHandler(
           search: loaderResult.search,
           ...(actionData !== undefined ? { actionData } : {}),
         });
+        return withForwardedHeaders(rendered, actionHeaders);
       } catch (error: unknown) {
         const responseError = unwrapResponseError(error);
         if (responseError) {

@@ -12,6 +12,7 @@ import {
   useLoaderData,
   useLocation,
   useNavigate,
+  useNavigation,
   useParams,
   useRouteLoaderData,
   useSearch,
@@ -23,6 +24,7 @@ import {
   type RouteModule,
   type RouteModuleRegistry,
   type RouterLocation,
+  type SubmitDataInit,
 } from './index.js';
 
 // Enable React 19 act() environment in jsdom
@@ -1244,5 +1246,255 @@ describe('@cairn/router runtime (Phase 3.2)', () => {
       await Promise.resolve();
     });
     expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('App|BackHome');
+  });
+
+  it('handles router.submit(), useNavigation(), FormData/URLSearchParams/record inputs, and concurrency transitions', async () => {
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/index', []),
+        makeRoute('routes/done', [{ kind: 'static', value: 'done' }]),
+        makeRoute('routes/other', [{ kind: 'static', value: 'other' }]),
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      errors: [
+        {
+          id: 'routes/_error',
+          kind: 'error',
+          scopePath: '/',
+          dir: '',
+          file: '_error.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      notFounds: [],
+    };
+    for (const r of manifest.routes) {
+      Object.assign(r, { layoutIds: ['routes/_layout'], errorId: 'routes/_error' });
+    }
+
+    const navStates: string[] = [];
+    function Layout(): ReactElement {
+      const nav = useNavigation();
+      navStates.push(nav.state);
+      return (
+        <div>
+          <span data-testid="nav-state">{nav.state}</span>
+          <Outlet />
+        </div>
+      );
+    }
+
+    let currentLoc: RouterLocation = { pathname: '/app/', search: '', hash: '' };
+    const historyAdapter: HistoryAdapter = {
+      getLocation: () => currentLoc,
+      push: (u) => {
+        currentLoc = parseLocationString(u);
+      },
+      replace: (u) => {
+        currentLoc = parseLocationString(u);
+      },
+      subscribe: () => () => {},
+    };
+
+    const abortedOps: string[] = [];
+    let resolvePendingSubmit: ((res: CairnDataResponse) => void) | undefined;
+    let resolvePendingNav: ((res: CairnDataResponse) => void) | undefined;
+
+    const fetchData = vi.fn(
+      (targetUrl: string, signal: AbortSignal): Promise<CairnDataResponse> => {
+        signal.addEventListener('abort', () => {
+          abortedOps.push(`fetch:${targetUrl}`);
+        });
+        if (targetUrl === '/app/other?slow=1') {
+          return new Promise<CairnDataResponse>((resolve) => {
+            resolvePendingNav = resolve;
+          });
+        }
+        return Promise.resolve({
+          loaderData: {
+            'routes/_layout': { ok: true },
+            'routes/done': { doneMsg: 'RedirectedDone' },
+            'routes/other': { otherMsg: 'NavigatedOther' },
+          },
+          search: {},
+        });
+      },
+    );
+
+    const submitData = vi.fn(
+      (targetUrl: string, init: SubmitDataInit): Promise<CairnDataResponse> => {
+        init.signal.addEventListener('abort', () => {
+          abortedOps.push(`submit:${init.method}:${targetUrl}`);
+        });
+        if (init.method === 'PATCH') {
+          return new Promise<CairnDataResponse>((resolve) => {
+            resolvePendingSubmit = resolve;
+          });
+        }
+        if (init.method === 'DELETE') {
+          return Promise.resolve({
+            __cairnRedirect: true,
+            location: '/app/done',
+            status: 303,
+          });
+        }
+        return Promise.resolve({
+          actionData: { savedMethod: init.method, url: targetUrl },
+          loaderData: {
+            'routes/_layout': { ok: true },
+            'routes/index': { revalidated: init.method },
+          },
+          search: {},
+        });
+      },
+    );
+
+    const router = createRouter({
+      manifest,
+      base: '/app',
+      history: historyAdapter,
+      initialLoaderData: {
+        'routes/_layout': { ok: true },
+        'routes/index': { revalidated: 'initial' },
+      },
+      dataLoading: true,
+      fetchData,
+      submitData,
+      modules: {
+        layouts: { 'routes/_layout': { default: Layout } },
+        errors: {
+          'routes/_error': {
+            default: ({ error }) => (
+              <span data-testid="err">{error instanceof Error ? error.message : 'err'}</span>
+            ),
+          },
+        },
+        routes: {
+          'routes/index': {
+            default: ({ actionData, loaderData }) => {
+              const a = actionData as { savedMethod?: string } | undefined;
+              const l = loaderData as { revalidated?: string } | undefined;
+              return (
+                <span data-testid="home">
+                  {l?.revalidated}|{a?.savedMethod ?? 'none'}
+                </span>
+              );
+            },
+          },
+          'routes/done': {
+            default: ({ loaderData }) => {
+              const l = loaderData as { doneMsg?: string } | undefined;
+              return <span data-testid="done">{l?.doneMsg}</span>;
+            },
+          },
+          'routes/other': {
+            default: ({ loaderData }) => {
+              const l = loaderData as { otherMsg?: string } | undefined;
+              return <span data-testid="other">{l?.otherMsg}</span>;
+            },
+          },
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+    expect(c.querySelector('[data-testid="nav-state"]')?.textContent).toBe('idle');
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('initial|none');
+
+    // 1. FormData, URLSearchParams, and plain record across POST & PUT (no duplicate fetchData!)
+    const fd = new FormData();
+    fd.set('name', 'Ada');
+    await act(async () => {
+      await router.submit(fd, { method: 'post', action: '/' });
+    });
+    expect(fetchData).not.toHaveBeenCalled();
+    expect(navStates).toContain('submitting');
+    expect(c.querySelector('[data-testid="nav-state"]')?.textContent).toBe('idle');
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('POST|POST');
+
+    await act(async () => {
+      await router.submit(new URLSearchParams({ a: '1' }), { method: 'put', action: '/' });
+    });
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('PUT|PUT');
+
+    // 2. Overlapping submissions: newer POST supersedes older PATCH
+    let slowSub!: Promise<void>;
+    let fastSub!: Promise<void>;
+    act(() => {
+      slowSub = router.submit({ k: '1' }, { method: 'patch', action: '/' });
+      fastSub = router.submit({ k: '2' }, { method: 'post', action: '/' });
+    });
+    await act(async () => {
+      await fastSub;
+    });
+    expect(abortedOps).toContain('submit:PATCH:/app/');
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('POST|POST');
+    resolvePendingSubmit?.({
+      actionData: { savedMethod: 'STALE_PATCH' },
+      loaderData: { 'routes/_layout': { ok: true }, 'routes/index': { revalidated: 'STALE' } },
+    });
+    await act(async () => {
+      await slowSub;
+    });
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('POST|POST');
+
+    // 3. Submission followed by navigation: navigation aborts submission & clears actionData
+    let subBeforeNav!: Promise<void>;
+    let navAfterSub!: Promise<void>;
+    act(() => {
+      subBeforeNav = router.submit({ k: '3' }, { method: 'patch', action: '/' });
+      navAfterSub = router.navigate('/other');
+    });
+    await act(async () => {
+      await navAfterSub;
+    });
+    expect(abortedOps).toContain('submit:PATCH:/app/');
+    expect(c.querySelector('[data-testid="other"]')?.textContent).toBe('NavigatedOther');
+    expect(router.getSnapshot().actionData).toBeUndefined();
+    resolvePendingSubmit?.({
+      actionData: { savedMethod: 'STALE_PATCH_2' },
+      loaderData: { 'routes/_layout': { ok: true }, 'routes/index': { revalidated: 'STALE2' } },
+    });
+    await act(async () => {
+      await subBeforeNav;
+    });
+    expect(c.querySelector('[data-testid="other"]')?.textContent).toBe('NavigatedOther');
+
+    // 4. Navigation followed by submission: submission aborts navigation
+    let slowNav!: Promise<void>;
+    let subAfterNav!: Promise<void>;
+    act(() => {
+      slowNav = router.navigate('/other?slow=1');
+      subAfterNav = router.submit({ k: '4' }, { method: 'post', action: '/' });
+    });
+    await act(async () => {
+      await subAfterNav;
+    });
+    expect(abortedOps).toContain('fetch:/app/other?slow=1');
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('POST|POST');
+    resolvePendingNav?.({
+      loaderData: { 'routes/_layout': { ok: true }, 'routes/other': { otherMsg: 'STALE_NAV' } },
+    });
+    await act(async () => {
+      await slowNav;
+    });
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('POST|POST');
+
+    // 5. Redirect descriptor after DELETE submission navigates to /app/done
+    await act(async () => {
+      await router.submit({ id: '1' }, { method: 'delete', action: '/' });
+    });
+    expect(currentLoc.pathname).toBe('/app/done');
+    expect(c.querySelector('[data-testid="done"]')?.textContent).toBe('RedirectedDone');
+    expect(router.getSnapshot().actionData).toBeUndefined();
   });
 });

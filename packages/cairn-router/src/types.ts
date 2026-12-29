@@ -336,6 +336,7 @@ export interface ErrorBoundaryProps {
 export interface CairnDataPayload {
   readonly loaderData: Readonly<Record<string, unknown>>;
   readonly search?: unknown;
+  readonly actionData?: unknown;
   readonly notFound?: boolean | undefined;
 }
 
@@ -419,6 +420,54 @@ export interface HistoryAdapter {
 }
 
 /**
+ * HTTP methods supported by `router.submit()`.
+ */
+export type SubmitMethod =
+  'get' | 'post' | 'put' | 'patch' | 'delete' | 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/**
+ * Form encoding types supported by `router.submit()`.
+ */
+export type SubmitEncType =
+  'application/x-www-form-urlencoded' | 'multipart/form-data' | 'text/plain';
+
+/**
+ * Input types accepted by `router.submit()`.
+ */
+export type SubmitTarget =
+  HTMLFormElement | FormData | URLSearchParams | Readonly<Record<string, string | Blob>>;
+
+/**
+ * Options accepted by `router.submit()`.
+ */
+export interface SubmitOptions {
+  readonly method?: SubmitMethod | undefined;
+  readonly action?: string | undefined;
+  readonly encType?: SubmitEncType | undefined;
+  readonly replace?: boolean | undefined;
+}
+
+/**
+ * Current router navigation and mutation pending state returned by `useNavigation()`.
+ */
+export interface NavigationState {
+  readonly state: 'idle' | 'submitting' | 'loading';
+  readonly location?: RouterLocation | undefined;
+  readonly formMethod?: string | undefined;
+  readonly formAction?: string | undefined;
+}
+
+/**
+ * Request init passed to a custom `submitData` transport.
+ */
+export interface SubmitDataInit {
+  readonly method: string;
+  readonly body?: BodyInit | undefined;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
+  readonly signal: AbortSignal;
+}
+
+/**
  * Options accepted by `createRouter`.
  */
 export interface CreateRouterOptions {
@@ -433,6 +482,8 @@ export interface CreateRouterOptions {
   readonly dataLoading?: boolean | undefined;
   readonly fetchData?:
     ((targetUrl: string, signal: AbortSignal) => Promise<CairnDataResponse>) | undefined;
+  readonly submitData?:
+    ((targetUrl: string, init: SubmitDataInit) => Promise<CairnDataResponse>) | undefined;
 }
 
 /**
@@ -457,6 +508,7 @@ export interface RouterSnapshot {
   readonly actionData: unknown;
   readonly loadError: unknown;
   readonly isNavigating: boolean;
+  readonly navigation: NavigationState;
 }
 
 /**
@@ -475,6 +527,7 @@ export interface Router {
   readonly base: string;
   getSnapshot(): RouterSnapshot;
   navigate(to: string, options?: NavigateOptions): Promise<void>;
+  submit(target: SubmitTarget, options?: SubmitOptions): Promise<void>;
   subscribe(listener: () => void): () => void;
   dispose(): void;
 }
