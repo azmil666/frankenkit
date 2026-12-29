@@ -396,4 +396,44 @@ describe('@cairn/react/server', () => {
     midController.abort();
     await expect(midRes.text()).rejects.toThrow('aborted');
   });
+
+  it('serializes loaderData and search into hydration data and rejects non-JSON values', () => {
+    const serialized = serializeHydrationData({
+      initialUrl: '/users/1?tab=bio',
+      routeId: 'routes/users/[id]',
+      params: { id: '1' },
+      statusCode: 200,
+      base: '/',
+      loaderData: { 'routes/users/[id]': { name: 'Ada' } },
+      search: { tab: 'bio' },
+    });
+    const parsed = parseHydrationData(serialized);
+    expect(parsed.loaderData).toEqual({ 'routes/users/[id]': { name: 'Ada' } });
+    expect(parsed.search).toEqual({ tab: 'bio' });
+
+    expect(() =>
+      serializeHydrationData({
+        initialUrl: '/',
+        routeId: 'routes/index',
+        params: {},
+        statusCode: 200,
+        base: '/',
+        loaderData: { 'routes/index': { fn: () => 'bad' } },
+      }),
+    ).toThrow(/Non-JSON-serializable/);
+
+    class CustomClass {
+      readonly tag = 'custom';
+    }
+    expect(() =>
+      serializeHydrationData({
+        initialUrl: '/',
+        routeId: 'routes/index',
+        params: {},
+        statusCode: 200,
+        base: '/',
+        loaderData: { 'routes/index': new CustomClass() },
+      }),
+    ).toThrow(/class instance/i);
+  });
 });

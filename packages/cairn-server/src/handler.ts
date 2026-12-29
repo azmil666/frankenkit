@@ -5,6 +5,8 @@ import {
   stripBase,
   type ErrorModuleLoader,
   type ErrorRouteModule,
+  type LoaderArgs,
+  type RawSearchParams,
   type ResolvedRouteModules,
   type RouteManifest,
   type RouteMatchResult,
@@ -44,6 +46,8 @@ export interface ServerRenderInput {
   readonly status: number;
   readonly clientManifest: ClientAssetManifest;
   readonly base: string;
+  readonly loaderData?: Readonly<Record<string, unknown>> | undefined;
+  readonly search?: unknown;
   readonly error?: unknown;
 }
 
@@ -90,16 +94,25 @@ async function resolveModuleEntry<T extends RouteModule | ErrorRouteModule>(
   }
 }
 
+interface ServerResolvedMatch {
+  readonly resolvedModules: ResolvedRouteModules;
+  readonly layoutModules: ReadonlyArray<{
+    readonly id: string;
+    readonly mod: RouteModule | undefined;
+  }>;
+  readonly leafModule: RouteModule | undefined;
+}
+
 async function resolveModulesForServerMatch(
   match: RouteMatchResult,
   manifest: RouteManifest,
   registry: RouteModuleRegistry,
-): Promise<ResolvedRouteModules> {
+): Promise<ServerResolvedMatch> {
   const [layoutEntries, errorEntries, leafMod, notFoundMod] = await Promise.all([
     Promise.all(
       match.layoutIds.map(async (layoutId) => {
         const mod = await resolveModuleEntry<RouteModule>(layoutId, registry.layouts, 'layout');
-        return [layoutId, mod?.default] as const;
+        return { id: layoutId, mod } as const;
       }),
     ),
     Promise.all(
@@ -121,9 +134,9 @@ async function resolveModulesForServerMatch(
   ]);
 
   const layouts: Record<string, RouteModule['default']> = {};
-  for (const [layoutId, comp] of layoutEntries) {
-    if (comp) {
-      layouts[layoutId] = comp;
+  for (const entry of layoutEntries) {
+    if (entry.mod?.default) {
+      layouts[entry.id] = entry.mod.default;
     }
   }
 
@@ -142,11 +155,241 @@ async function resolveModulesForServerMatch(
   }
 
   return {
-    layouts,
-    leaf: leafMod?.default,
-    errors,
-    notFound: notFoundMod?.default,
+    resolvedModules: {
+      layouts,
+      leaf: leafMod?.default,
+      errors,
+      notFound: notFoundMod?.default,
+    },
+    layoutModules: layoutEntries,
+    leafModule: leafMod,
   };
+}
+
+function parseRawSearchParams(url: URL): RawSearchParams {
+  const raw: Record<string, string | readonly string[]> = {};
+  for (const key of new Set(url.searchParams.keys())) {
+    const values = url.searchParams.getAll(key);
+    raw[key] = values.length === 1 ? (values[0] ?? '') : values;
+  }
+  return raw;
+}
+
+type ExecuteLoadersResult =
+  | { readonly response: Response }
+  | { readonly loaderData: Readonly<Record<string, unknown>>; readonly search: unknown };
+
+async function executeLoadersForMatch(
+  request: Request,
+  url: URL,
+  match: RouteMatchResult,
+  serverMatch: ServerResolvedMatch,
+  context: RequestContext,
+): Promise<ExecuteLoadersResult> {
+  const rawSearch = parseRawSearchParams(url);
+  const validatedSearch: unknown =
+    typeof serverMatch.leafModule?.validateSearch === 'function'
+      ? serverMatch.leafModule.validateSearch(rawSearch)
+      : rawSearch;
+
+  const loaderEntries: Array<{
+    readonly id: string;
+    readonly loader: NonNullable<RouteModule['loader']>;
+  }> = [];
+
+  for (const layout of serverMatch.layoutModules) {
+    if (typeof layout.mod?.loader === 'function') {
+      loaderEntries.push({ id: layout.id, loader: layout.mod.loader });
+    }
+  }
+
+  if (match.route && typeof serverMatch.leafModule?.loader === 'function') {
+    loaderEntries.push({ id: match.route.id, loader: serverMatch.leafModule.loader });
+  }
+
+  if (loaderEntries.length === 0) {
+    return { loaderData: {}, search: validatedSearch };
+  }
+
+  const loaderArgs: LoaderArgs<Readonly<Record<string, string>>, unknown> = {
+    request,
+    params: match.params,
+    url,
+    search: validatedSearch,
+    context,
+  };
+
+  const settled = await Promise.allSettled(
+    loaderEntries.map(async (entry) => {
+      const invoke = entry.loader as (
+        args: LoaderArgs<Readonly<Record<string, string>>, unknown>,
+      ) => unknown;
+      return {
+        id: entry.id,
+        value: await invoke(loaderArgs),
+      };
+    }),
+  );
+
+  const loaderData: Record<string, unknown> = {};
+  for (const outcome of settled) {
+    if (outcome.status === 'rejected') {
+      const responseErr = unwrapResponseError(outcome.reason);
+      if (responseErr) {
+        return { response: responseErr };
+      }
+      throw outcome.reason;
+    }
+    const { id, value } = outcome.value;
+    if (value instanceof Response) {
+      if (value.status >= 300 && value.status < 400) {
+        return { response: value };
+      }
+      if (value.status === 404 || !value.ok) {
+        return { response: value };
+      }
+      const contentType = value.headers.get('content-type') ?? '';
+      if (contentType.includes('application/json')) {
+        loaderData[id] = await value.json();
+        continue;
+      }
+      return { response: value };
+    }
+    loaderData[id] = value;
+  }
+
+  return { loaderData, search: validatedSearch };
+}
+
+function unwrapResponseError(error: unknown): Response | undefined {
+  if (error instanceof Response) {
+    return error;
+  }
+  if (error instanceof Error && error.cause instanceof Response) {
+    return error.cause;
+  }
+  return undefined;
+}
+
+function toDataEndpointResponseResult(responseError: Response): Response {
+  if (responseError.status >= 300 && responseError.status < 400) {
+    return Response.json(
+      {
+        __cairnRedirect: true,
+        location: responseError.headers.get('location') ?? '/',
+        status: responseError.status,
+      },
+      { status: 200 },
+    );
+  }
+  if (responseError.status === 404) {
+    return Response.json({ __cairnNotFound: true, status: 404 }, { status: 404 });
+  }
+  return Response.json(
+    {
+      __cairnError: true,
+      message: responseError.statusText || `HTTP ${String(responseError.status)}`,
+      status: responseError.status,
+    },
+    { status: responseError.status },
+  );
+}
+
+async function handleDataEndpointRequest(
+  request: Request,
+  url: URL,
+  base: string,
+  build: CairnServerBuild,
+  platformContext: unknown,
+): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return Response.json(
+      { __cairnError: true, message: 'Method Not Allowed', status: 405 },
+      { status: 405, headers: { allow: 'GET, HEAD' } },
+    );
+  }
+
+  const targetParam = url.searchParams.get('url');
+  if (!targetParam) {
+    return Response.json(
+      { __cairnError: true, message: 'Missing "url" query parameter.', status: 400 },
+      { status: 400 },
+    );
+  }
+
+  let targetUrl: URL;
+  try {
+    targetUrl = new URL(targetParam, url.origin);
+  } catch {
+    return Response.json(
+      { __cairnError: true, message: 'Invalid "url" query parameter.', status: 400 },
+      { status: 400 },
+    );
+  }
+
+  if (targetUrl.origin !== url.origin) {
+    return Response.json(
+      { __cairnError: true, message: 'Cross-origin data requests are not allowed.', status: 400 },
+      { status: 400 },
+    );
+  }
+
+  const targetStripped = stripBase(targetUrl.pathname, base);
+  if (targetStripped === undefined) {
+    return Response.json({ __cairnNotFound: true, status: 404 }, { status: 404 });
+  }
+
+  const match = matchRoutes(build.manifest, targetStripped);
+  const targetRequest = new Request(targetUrl.toString(), {
+    method: request.method,
+    headers: request.headers,
+    signal: request.signal,
+  });
+  const context: RequestContext = {
+    request: targetRequest,
+    url: targetUrl,
+    headers: request.headers,
+    params: match.params,
+    locals: {},
+    ...(platformContext !== undefined ? { platformContext } : {}),
+  };
+
+  return runWithRequestContext(context, async () => {
+    try {
+      const serverMatch = await resolveModulesForServerMatch(match, build.manifest, build.modules);
+      const loaderResult = await executeLoadersForMatch(
+        targetRequest,
+        targetUrl,
+        match,
+        serverMatch,
+        context,
+      );
+      if ('response' in loaderResult) {
+        return toDataEndpointResponseResult(loaderResult.response);
+      }
+      return Response.json(
+        {
+          loaderData: loaderResult.loaderData,
+          search: loaderResult.search,
+          ...(match.isNotFound ? { notFound: true } : {}),
+        },
+        { status: match.isNotFound ? 404 : 200 },
+      );
+    } catch (error: unknown) {
+      const responseError = unwrapResponseError(error);
+      if (responseError) {
+        return toDataEndpointResponseResult(responseError);
+      }
+
+      if (request.signal.aborted) {
+        return new Response(null, { status: 499 });
+      }
+
+      const status = error instanceof CairnError ? error.statusCode : 500;
+      const message = error instanceof Error ? error.message : 'Internal Server Error';
+      return Response.json({ __cairnError: true, message, status }, { status });
+    }
+  });
 }
 
 /**
@@ -156,9 +399,14 @@ export function createCairnHandler(
   build: CairnServerBuild,
 ): (request: Request, platformContext?: unknown) => Promise<Response> {
   const base = normalizeBase(build.base);
+  const dataEndpointPath = base === '/' ? '/__cairn/data' : `${base}/__cairn/data`;
 
   return async (request: Request, platformContext?: unknown): Promise<Response> => {
     const url = new URL(request.url);
+    if (url.pathname === dataEndpointPath) {
+      return handleDataEndpointRequest(request, url, base, build, platformContext);
+    }
+
     const strippedPathname = stripBase(url.pathname, base);
 
     if (strippedPathname === undefined) {
@@ -193,8 +441,61 @@ export function createCairnHandler(
         notFound: undefined,
       };
 
+      const renderNotFoundFromLoader = async (): Promise<Response> => {
+        if (!build.render) {
+          return new Response('Not Found', { status: 404 });
+        }
+        const notFoundId = match.notFoundRoute?.id ?? match.route?.notFoundId;
+        const notFoundRoute = notFoundId
+          ? build.manifest.notFounds.find((nf) => nf.id === notFoundId)
+          : undefined;
+        const notFoundMod = notFoundRoute
+          ? await resolveModuleEntry<RouteModule>(
+              notFoundRoute.id,
+              build.modules.notFounds,
+              'not-found',
+            ).catch(() => undefined)
+          : undefined;
+        const notFoundMatch: RouteMatchResult = {
+          ...match,
+          notFoundRoute,
+          isNotFound: true,
+        };
+        return build.render({
+          request,
+          url,
+          pathname: strippedPathname,
+          match: notFoundMatch,
+          modules: {
+            ...resolvedModules,
+            notFound: notFoundMod?.default ?? resolvedModules.notFound,
+          },
+          status: 404,
+          clientManifest: build.clientManifest,
+          base,
+        });
+      };
+
       try {
-        resolvedModules = await resolveModulesForServerMatch(match, build.manifest, build.modules);
+        const serverMatch = await resolveModulesForServerMatch(
+          match,
+          build.manifest,
+          build.modules,
+        );
+        resolvedModules = serverMatch.resolvedModules;
+        const loaderResult = await executeLoadersForMatch(
+          request,
+          url,
+          match,
+          serverMatch,
+          context,
+        );
+        if ('response' in loaderResult) {
+          if (loaderResult.response.status === 404 && loaderResult.response.body === null) {
+            return await renderNotFoundFromLoader();
+          }
+          return loaderResult.response;
+        }
         const status = match.isNotFound ? 404 : 200;
         return await build.render({
           request,
@@ -205,13 +506,16 @@ export function createCairnHandler(
           status,
           clientManifest: build.clientManifest,
           base,
+          loaderData: loaderResult.loaderData,
+          search: loaderResult.search,
         });
       } catch (error: unknown) {
-        if (error instanceof Response) {
-          return error;
-        }
-        if (error instanceof Error && error.cause instanceof Response) {
-          return error.cause;
+        const responseError = unwrapResponseError(error);
+        if (responseError) {
+          if (responseError.status === 404 && responseError.body === null) {
+            return await renderNotFoundFromLoader();
+          }
+          return responseError;
         }
         if (request.signal.aborted) {
           return new Response(null, { status: 499 });

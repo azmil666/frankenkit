@@ -2,6 +2,7 @@ import { CairnError } from '@cairn/core';
 import {
   CairnRouter,
   createRouter,
+  type CairnDataResponse,
   type RouteManifest,
   type RouteModuleRegistry,
   type Router,
@@ -38,6 +39,9 @@ export interface HydrateCairnOptions {
   readonly dataScriptId?: string | undefined;
   readonly strictMode?: boolean | undefined;
   readonly hydrationOptions?: HydrationOptions | undefined;
+  readonly dataLoading?: boolean | undefined;
+  readonly fetchData?:
+    ((targetUrl: string, signal: AbortSignal) => Promise<CairnDataResponse>) | undefined;
 }
 
 function readDocumentHydrationData(scriptId: string): CairnHydrationData {
@@ -117,6 +121,10 @@ export async function hydrateCairn(options: HydrateCairnOptions): Promise<Root> 
     modules: options.modules,
     ...(browserUrl === data.initialUrl ? {} : { initialUrl: data.initialUrl }),
     base: data.base,
+    ...(data.loaderData !== undefined ? { initialLoaderData: data.loaderData } : {}),
+    ...(data.search !== undefined ? { initialSearch: data.search } : {}),
+    dataLoading: options.dataLoading ?? true,
+    ...(options.fetchData !== undefined ? { fetchData: options.fetchData } : {}),
   });
 
   try {

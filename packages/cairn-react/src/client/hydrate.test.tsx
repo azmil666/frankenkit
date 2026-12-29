@@ -4,7 +4,10 @@ import type { Root } from 'react-dom/client';
 import {
   Link,
   Outlet,
+  useLoaderData,
   useParams,
+  useRouteLoaderData,
+  useSearch,
   type RouteManifest,
   type RouteModuleRegistry,
 } from '@cairn/router';
@@ -148,6 +151,7 @@ describe('@cairn/react/client hydrateCairn', () => {
         modules: lazyModules,
         container,
         hydrationOptions: { onRecoverableError },
+        dataLoading: false,
       });
     });
 
@@ -210,5 +214,127 @@ describe('@cairn/react/client hydrateCairn', () => {
         container,
       }),
     ).rejects.toThrow('Failed to load route module');
+  });
+
+  it('restores initial loaderData without refetching and fetches data on subsequent navigation', async () => {
+    function LoaderLayout({ children }: { readonly children?: ReactElement }): ReactElement {
+      return (
+        <div>
+          <Outlet />
+          {children}
+        </div>
+      );
+    }
+
+    function LoaderHome(): ReactElement {
+      const data = useLoaderData<{ readonly title: string }>();
+      const layoutData = useRouteLoaderData<{ readonly app: string }>('routes/_layout');
+      return (
+        <div>
+          <span data-testid="home-data">
+            {layoutData?.app}:{data.title}
+          </span>
+          <Link to="/users/[id]" params={{ id: 'ada' }} search={{ tab: 'bio' }}>
+            UserLink
+          </Link>
+        </div>
+      );
+    }
+
+    function LoaderUser(): ReactElement {
+      const data = useLoaderData<{ readonly name: string }>();
+      const search = useSearch<{ readonly tab?: string }>();
+      return (
+        <span data-testid="user-data">
+          {data.name}:{search.tab}
+        </span>
+      );
+    }
+
+    const fetchDataSpy = vi.fn((targetUrl: string) => {
+      expect(targetUrl).toBe('/app/users/ada?tab=bio');
+      return Promise.resolve({
+        loaderData: {
+          'routes/_layout': { app: 'Cairn' },
+          'routes/users/[id]': { name: 'Ada' },
+        },
+        search: { tab: 'bio' },
+      });
+    });
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules: {
+        layouts: {
+          'routes/_layout': {
+            default: LoaderLayout,
+            loader: () => ({ app: 'Cairn' }),
+          },
+        },
+        routes: {
+          'routes/index': {
+            default: LoaderHome,
+            loader: () => ({ title: 'HomeSSR' }),
+          },
+          'routes/users/[id]': {
+            default: LoaderUser,
+          },
+        },
+      },
+      clientManifest: { entryScript: '/app/assets/main.js', entryStyles: [], routes: {} },
+      base: '/app',
+      render: createCairnServerRenderer({ manifest: MANIFEST }),
+    });
+
+    const res = await handler(new Request('https://example.com/app/'));
+    const html = await res.text();
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const serverRoot = parsed.getElementById('root');
+    const serverData = parsed.getElementById(CAIRN_HYDRATION_DATA_ID);
+
+    document.body.innerHTML = '';
+    const container = document.createElement('div');
+    container.id = 'root';
+    container.innerHTML = serverRoot?.innerHTML ?? '';
+    document.body.appendChild(container);
+
+    const dataScript = document.createElement('script');
+    dataScript.id = CAIRN_HYDRATION_DATA_ID;
+    dataScript.type = 'application/json';
+    dataScript.textContent = serverData?.textContent ?? '';
+    document.body.appendChild(dataScript);
+
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      activeRoot = await hydrateCairn({
+        manifest: MANIFEST,
+        modules: {
+          layouts: { 'routes/_layout': () => Promise.resolve({ default: LoaderLayout }) },
+          routes: {
+            'routes/index': () => Promise.resolve({ default: LoaderHome }),
+            'routes/users/[id]': () => Promise.resolve({ default: LoaderUser }),
+          },
+        },
+        container,
+        hydrationOptions: { onRecoverableError },
+        fetchData: fetchDataSpy,
+      });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(fetchDataSpy).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="home-data"]')?.textContent).toBe('Cairn:HomeSSR');
+
+    const userLink = container.querySelector('a');
+    expect(userLink?.getAttribute('href')).toBe('/app/users/ada?tab=bio');
+    await act(async () => {
+      userLink?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(fetchDataSpy).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="user-data"]')?.textContent).toBe('Ada:bio');
   });
 });

@@ -2,6 +2,7 @@ import { CairnError } from '@cairn/core';
 import { normalizeBase, prependBase, stripBase } from './href.js';
 import { matchRoutes } from './matcher.js';
 import type {
+  CairnDataResponse,
   CreateRouterOptions,
   ErrorModuleLoader,
   ErrorRouteModule,
@@ -292,6 +293,58 @@ async function loadModulesForMatch(
   };
 }
 
+async function defaultFetchData(
+  base: string,
+  targetUrl: string,
+  signal: AbortSignal,
+): Promise<CairnDataResponse> {
+  const dataEndpoint = base === '/' ? '/__cairn/data' : `${base}/__cairn/data`;
+  const relativeUrl = `${dataEndpoint}?url=${encodeURIComponent(targetUrl)}`;
+  const requestUrl =
+    typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null'
+      ? new URL(relativeUrl, window.location.origin).toString()
+      : relativeUrl;
+  const response = await fetch(requestUrl, {
+    method: 'GET',
+    headers: { accept: 'application/json' },
+    signal,
+  });
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    throw new CairnError(
+      `Expected JSON from "${requestUrl}", received ${String(response.status)}.`,
+      { code: 'CAIRN_DATA_FETCH_ERROR', statusCode: response.status || 500 },
+    );
+  }
+  const payload = (await response.json()) as CairnDataResponse;
+  if (
+    !response.ok &&
+    !('__cairnError' in payload) &&
+    !('__cairnRedirect' in payload) &&
+    !('__cairnNotFound' in payload)
+  ) {
+    throw new CairnError(`Data request failed with status ${String(response.status)}.`, {
+      code: 'CAIRN_DATA_FETCH_ERROR',
+      statusCode: response.status,
+    });
+  }
+  return payload;
+}
+
+function isExternalRedirectTarget(target: string): boolean {
+  if (!/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) {
+    return false;
+  }
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  try {
+    return new URL(target, window.location.origin).origin !== window.location.origin;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Creates a client-side Cairn router instance backed by `RouteManifest` and `RouteModuleRegistry`.
  */
@@ -306,10 +359,16 @@ export function createRouter(options: CreateRouterOptions): Router {
       ? createBrowserHistoryAdapter()
       : createMemoryHistoryAdapter(options.initialUrl ?? defaultInitialUrl));
 
+  const isDataEnabled = options.dataLoading === true || options.fetchData !== undefined;
+  const fetchDataFn =
+    options.fetchData ??
+    ((targetUrl: string, signal: AbortSignal) => defaultFetchData(base, targetUrl, signal));
+
   const moduleCache = new Map<string, RouteModule | ErrorRouteModule>();
   const subscribers = new Set<() => void>();
   let unsubscribeHistory: (() => void) | undefined;
   let navigationId = 0;
+  let activeAbortController: AbortController | undefined;
   let disposed = false;
   const isDisposed = (): boolean => disposed;
 
@@ -348,6 +407,8 @@ export function createRouter(options: CreateRouterOptions): Router {
       location,
       match,
       resolvedModules: resolved,
+      loaderData: options.initialLoaderData ?? {},
+      search: options.initialSearch ?? {},
       loadError,
       isNavigating: hasPending,
     };
@@ -364,10 +425,16 @@ export function createRouter(options: CreateRouterOptions): Router {
     }
   }
 
-  async function syncToLocation(location: RouterLocation): Promise<void> {
+  async function syncToLocation(
+    location: RouterLocation,
+    syncOptions?: { readonly skipDataFetch?: boolean; readonly redirectDepth?: number },
+  ): Promise<void> {
     if (isDisposed()) {
       return;
     }
+    activeAbortController?.abort();
+    activeAbortController = undefined;
+
     const currentNavId = ++navigationId;
     const match = matchLocation(location);
     const { resolved, hasPending } = collectSynchronouslyCachedModules(
@@ -377,7 +444,10 @@ export function createRouter(options: CreateRouterOptions): Router {
       moduleCache,
     );
 
-    if (!hasPending) {
+    const inBase = stripBase(location.pathname, base) !== undefined;
+    const shouldFetchData = isDataEnabled && syncOptions?.skipDataFetch !== true && inBase;
+
+    if (!hasPending && !shouldFetchData) {
       let loadError: unknown;
       if (match.route && !resolved.leaf) {
         loadError = new CairnError(`Missing route module for "${match.route.id}".`, {
@@ -392,6 +462,8 @@ export function createRouter(options: CreateRouterOptions): Router {
         location,
         match,
         resolvedModules: resolved,
+        loaderData: options.initialLoaderData ?? {},
+        search: options.initialSearch ?? {},
         loadError,
         isNavigating: false,
       };
@@ -399,24 +471,123 @@ export function createRouter(options: CreateRouterOptions): Router {
       return;
     }
 
+    const controller = shouldFetchData ? new AbortController() : undefined;
+    if (controller) {
+      activeAbortController = controller;
+    }
+
     snapshot = {
-      location,
-      match,
-      resolvedModules: resolved,
+      ...snapshot,
       loadError: undefined,
       isNavigating: true,
     };
     notify();
 
     try {
-      const loaded = await loadModulesForMatch(match, manifest, registry, moduleCache);
+      const targetUrl = `${location.pathname}${location.search}`;
+      const [loaded, dataResult] = await Promise.all([
+        hasPending
+          ? loadModulesForMatch(match, manifest, registry, moduleCache)
+          : Promise.resolve(resolved),
+        controller ? fetchDataFn(targetUrl, controller.signal) : Promise.resolve(undefined),
+      ]);
+
       if (isDisposed() || currentNavId !== navigationId) {
         return;
       }
+
+      if (dataResult !== undefined) {
+        if ('__cairnRedirect' in dataResult) {
+          if (isExternalRedirectTarget(dataResult.location)) {
+            if (typeof window !== 'undefined') {
+              window.location.assign(dataResult.location);
+            }
+            return;
+          }
+          const depth = syncOptions?.redirectDepth ?? 0;
+          if (depth >= 10) {
+            throw new CairnError('Exceeded maximum client redirect depth (10).', {
+              code: 'CAIRN_REDIRECT_LOOP',
+              statusCode: 500,
+            });
+          }
+          const resolvedRedirect = prependBase(dataResult.location, base);
+          const redirectLocation = parseLocationString(resolvedRedirect);
+          history.replace(formatLocationUrl(redirectLocation));
+          await syncToLocation(redirectLocation, { redirectDepth: depth + 1 });
+          return;
+        }
+
+        if ('__cairnError' in dataResult) {
+          snapshot = {
+            location,
+            match,
+            resolvedModules: loaded,
+            loaderData: snapshot.loaderData,
+            search: snapshot.search,
+            loadError: new CairnError(dataResult.message, {
+              code: 'CAIRN_LOADER_ERROR',
+              statusCode: dataResult.status ?? 500,
+            }),
+            isNavigating: false,
+          };
+          notify();
+          return;
+        }
+
+        if ('__cairnNotFound' in dataResult) {
+          const notFoundId = match.notFoundRoute?.id ?? match.route?.notFoundId;
+          const notFoundRoute = notFoundId
+            ? manifest.notFounds.find((nf) => nf.id === notFoundId)
+            : undefined;
+          const notFoundMatch: RouteMatchResult = {
+            ...match,
+            notFoundRoute,
+            isNotFound: true,
+          };
+          const notFoundModules = await loadModulesForMatch(
+            notFoundMatch,
+            manifest,
+            registry,
+            moduleCache,
+          );
+          if (isDisposed() || currentNavId !== navigationId) {
+            return;
+          }
+          snapshot = {
+            location,
+            match: notFoundMatch,
+            resolvedModules: notFoundModules,
+            loaderData: {},
+            search: {},
+            loadError: undefined,
+            isNavigating: false,
+          };
+          notify();
+          return;
+        }
+
+        if ('loaderData' in dataResult) {
+          snapshot = {
+            location,
+            match,
+            resolvedModules: loaded,
+            loaderData: dataResult.loaderData,
+            search: dataResult.search ?? {},
+            loadError: undefined,
+            isNavigating: false,
+          };
+          notify();
+          return;
+        }
+      }
+
       snapshot = {
         location,
         match,
         resolvedModules: loaded,
+        loaderData: snapshot.loaderData,
+        search: snapshot.search,
         loadError: undefined,
         isNavigating: false,
       };
@@ -429,6 +600,8 @@ export function createRouter(options: CreateRouterOptions): Router {
         location,
         match,
         resolvedModules: resolved,
+        loaderData: snapshot.loaderData,
+        search: snapshot.search,
         loadError: error,
         isNavigating: false,
       };
@@ -437,7 +610,7 @@ export function createRouter(options: CreateRouterOptions): Router {
   }
 
   if (snapshot.isNavigating) {
-    void syncToLocation(snapshot.location);
+    void syncToLocation(snapshot.location, { skipDataFetch: true });
   }
 
   function handlePopState(): void {
@@ -507,6 +680,8 @@ export function createRouter(options: CreateRouterOptions): Router {
       }
       disposed = true;
       navigationId++;
+      activeAbortController?.abort();
+      activeAbortController = undefined;
       subscribers.clear();
       maybeDetachHistory();
     },

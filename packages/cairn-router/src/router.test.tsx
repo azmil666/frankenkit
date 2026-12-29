@@ -8,14 +8,21 @@ import {
   href,
   Link,
   Outlet,
+  parseLocationString,
+  useLoaderData,
   useLocation,
   useNavigate,
   useParams,
+  useRouteLoaderData,
+  useSearch,
+  type CairnDataResponse,
   type ErrorBoundaryProps,
+  type HistoryAdapter,
   type RouteDefinition,
   type RouteManifest,
   type RouteModule,
   type RouteModuleRegistry,
+  type RouterLocation,
 } from './index.js';
 
 // Enable React 19 act() environment in jsdom
@@ -995,5 +1002,247 @@ describe('@cairn/router runtime (Phase 3.2)', () => {
     expect(pushSpy.mock.calls.length).toBe(pushesAtDispose);
     expect(replaceSpy.mock.calls.length).toBe(replacesAtDispose);
     expect(aboutLoader).not.toHaveBeenCalled();
+  });
+
+  it('supports loader data hooks, stale cancellation, redirects, errors, and popstate during data navigation', async () => {
+    const manifest: RouteManifest = {
+      routes: [
+        makeRoute('routes/index', []),
+        makeRoute('routes/users/[id]', [
+          { kind: 'static', value: 'users' },
+          { kind: 'dynamic', name: 'id' },
+        ]),
+        makeRoute('routes/protected', [{ kind: 'static', value: 'protected' }]),
+        makeRoute('routes/login', [{ kind: 'static', value: 'login' }]),
+        makeRoute('routes/boom', [{ kind: 'static', value: 'boom' }]),
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      errors: [
+        {
+          id: 'routes/_error',
+          kind: 'error',
+          scopePath: '/',
+          dir: '',
+          file: '_error.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      notFounds: [],
+    };
+    for (const r of manifest.routes) {
+      Object.assign(r, { layoutIds: ['routes/_layout'], errorId: 'routes/_error' });
+    }
+
+    function Layout(): ReactElement {
+      const layoutData = useLoaderData<{ readonly shell: string }>();
+      return (
+        <div>
+          <span data-testid="layout-data">{layoutData.shell}</span>
+          <Outlet />
+        </div>
+      );
+    }
+
+    function Home(): ReactElement {
+      const homeData = useLoaderData<{ readonly greeting: string }>();
+      const fromParent = useRouteLoaderData<{ readonly shell: string }>('routes/_layout');
+      return (
+        <div>
+          <span data-testid="home">
+            {fromParent?.shell}|{homeData.greeting}
+          </span>
+          <Link to="https://external.example.com" data-testid="external">
+            External
+          </Link>
+        </div>
+      );
+    }
+
+    function User(): ReactElement {
+      const userData = useLoaderData<{ readonly name: string }>();
+      const search = useSearch<{ readonly tab?: string }>();
+      return (
+        <span data-testid="user">
+          {userData.name}:{search.tab}
+        </span>
+      );
+    }
+
+    let resolveSlowUser: ((val: CairnDataResponse) => void) | undefined;
+    const abortedUrls: string[] = [];
+
+    const fetchData = vi.fn(
+      (targetUrl: string, signal: AbortSignal): Promise<CairnDataResponse> => {
+        signal.addEventListener('abort', () => {
+          abortedUrls.push(targetUrl);
+        });
+        if (targetUrl === '/app/users/slow?tab=1') {
+          return new Promise<CairnDataResponse>((resolve) => {
+            resolveSlowUser = resolve;
+          });
+        }
+        if (targetUrl === '/app/users/fast?tab=2') {
+          return Promise.resolve({
+            loaderData: {
+              'routes/_layout': { shell: 'App' },
+              'routes/users/[id]': { name: 'FastUser' },
+            },
+            search: { tab: '2' },
+          });
+        }
+        if (targetUrl === '/app/protected') {
+          return Promise.resolve({
+            __cairnRedirect: true,
+            location: '/app/login',
+            status: 302,
+          });
+        }
+        if (targetUrl === '/app/login') {
+          return Promise.resolve({
+            loaderData: {
+              'routes/_layout': { shell: 'App' },
+              'routes/login': { msg: 'PleaseSignIn' },
+            },
+            search: {},
+          });
+        }
+        if (targetUrl === '/app/boom') {
+          return Promise.resolve({
+            __cairnError: true,
+            message: 'LoaderFailed',
+            status: 500,
+          });
+        }
+        return Promise.resolve({
+          loaderData: {
+            'routes/_layout': { shell: 'App' },
+            'routes/index': { greeting: 'BackHome' },
+          },
+          search: {},
+        });
+      },
+    );
+
+    let popListener: (() => void) | undefined;
+    let currentLoc: RouterLocation = { pathname: '/app/', search: '', hash: '' };
+    const historyAdapter: HistoryAdapter = {
+      getLocation: () => currentLoc,
+      push: (u) => {
+        currentLoc = parseLocationString(u);
+      },
+      replace: (u) => {
+        currentLoc = parseLocationString(u);
+      },
+      subscribe: (fn) => {
+        popListener = fn;
+        return () => {
+          popListener = undefined;
+        };
+      },
+    };
+
+    const router = createRouter({
+      manifest,
+      base: '/app',
+      history: historyAdapter,
+      initialLoaderData: {
+        'routes/_layout': { shell: 'App' },
+        'routes/index': { greeting: 'InitialSSR' },
+      },
+      initialSearch: {},
+      dataLoading: true,
+      fetchData,
+      modules: {
+        layouts: { 'routes/_layout': { default: Layout } },
+        errors: {
+          'routes/_error': {
+            default: ({ error }) => (
+              <span data-testid="err">{error instanceof Error ? error.message : 'err'}</span>
+            ),
+          },
+        },
+        routes: {
+          'routes/index': { default: Home },
+          'routes/users/[id]': { default: User },
+          'routes/protected': { default: () => <span>Protected</span> },
+          'routes/login': {
+            default: () => {
+              const d = useLoaderData<{ readonly msg: string }>();
+              return <span data-testid="login">{d.msg}</span>;
+            },
+          },
+          'routes/boom': { default: () => <span>Boom</span> },
+        },
+      },
+    });
+
+    const c = renderApp(<CairnRouter router={router} />);
+    expect(fetchData).not.toHaveBeenCalled();
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('App|InitialSSR');
+
+    // External link does NOT trigger fetchData
+    act(() => {
+      c.querySelector('[data-testid="external"]')?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+      );
+    });
+    expect(fetchData).not.toHaveBeenCalled();
+
+    // Rapid navigation: slow request is aborted and its late resolution is ignored
+    let slowNav!: Promise<void>;
+    let fastNav!: Promise<void>;
+    act(() => {
+      slowNav = router.navigate('/users/slow?tab=1');
+      fastNav = router.navigate('/users/fast?tab=2');
+    });
+    await act(async () => {
+      await fastNav;
+    });
+    expect(abortedUrls).toContain('/app/users/slow?tab=1');
+    expect(c.querySelector('[data-testid="user"]')?.textContent).toBe('FastUser:2');
+
+    // Resolve stale slow response -> must NOT overwrite FastUser
+    resolveSlowUser?.({
+      loaderData: {
+        'routes/_layout': { shell: 'App' },
+        'routes/users/[id]': { name: 'StaleUser' },
+      },
+      search: { tab: '1' },
+    });
+    await act(async () => {
+      await slowNav;
+    });
+    expect(c.querySelector('[data-testid="user"]')?.textContent).toBe('FastUser:2');
+
+    // Redirect during data navigation
+    await act(async () => {
+      await router.navigate('/protected');
+    });
+    expect(currentLoc.pathname).toBe('/app/login');
+    expect(c.querySelector('[data-testid="login"]')?.textContent).toBe('PleaseSignIn');
+
+    // Error during data navigation renders _error boundary and clears isNavigating
+    await act(async () => {
+      await router.navigate('/boom');
+    });
+    expect(router.getSnapshot().isNavigating).toBe(false);
+    expect(c.querySelector('[data-testid="err"]')?.textContent).toBe('LoaderFailed');
+
+    // Browser back (popstate) fetches data for restored location
+    currentLoc = { pathname: '/app/', search: '', hash: '' };
+    await act(async () => {
+      popListener?.();
+      await Promise.resolve();
+    });
+    expect(c.querySelector('[data-testid="home"]')?.textContent).toBe('App|BackHome');
   });
 });

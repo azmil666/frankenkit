@@ -1,0 +1,344 @@
+import { CairnError } from '@cairn/core';
+import type { LoaderArgs, RouteManifest, RouteModuleRegistry } from '@cairn/router';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createCairnHandler,
+  redirect,
+  type ClientAssetManifest,
+  type ServerRenderInput,
+} from './index.js';
+
+const MANIFEST: RouteManifest = {
+  routes: [
+    {
+      id: 'routes/index',
+      path: '/',
+      file: 'index.tsx',
+      segments: [],
+      paramNames: [],
+      parentId: undefined,
+      layoutIds: ['routes/_layout'],
+      errorId: 'routes/_error',
+      notFoundId: 'routes/_not-found',
+      isIndex: true,
+    },
+    {
+      id: 'routes/users/[id]',
+      path: '/users/[id]',
+      file: 'users/[id].tsx',
+      segments: [
+        { kind: 'static', value: 'users' },
+        { kind: 'dynamic', name: 'id' },
+      ],
+      paramNames: ['id'],
+      parentId: undefined,
+      layoutIds: ['routes/_layout'],
+      errorId: 'routes/_error',
+      notFoundId: 'routes/_not-found',
+      isIndex: false,
+    },
+    {
+      id: 'routes/plain',
+      path: '/plain',
+      file: 'plain.tsx',
+      segments: [{ kind: 'static', value: 'plain' }],
+      paramNames: [],
+      parentId: undefined,
+      layoutIds: ['routes/_layout'],
+      errorId: 'routes/_error',
+      notFoundId: 'routes/_not-found',
+      isIndex: false,
+    },
+  ],
+  layouts: [
+    {
+      id: 'routes/_layout',
+      kind: 'layout',
+      scopePath: '/',
+      dir: '',
+      file: '_layout.tsx',
+      parentLayoutId: undefined,
+    },
+  ],
+  errors: [
+    {
+      id: 'routes/_error',
+      kind: 'error',
+      scopePath: '/',
+      dir: '',
+      file: '_error.tsx',
+      parentLayoutId: undefined,
+    },
+  ],
+  notFounds: [
+    {
+      id: 'routes/_not-found',
+      kind: 'not-found',
+      scopePath: '/',
+      dir: '',
+      file: '_not-found.tsx',
+      parentLayoutId: undefined,
+    },
+  ],
+};
+
+const CLIENT_MANIFEST: ClientAssetManifest = {
+  entryScript: '/assets/main.js',
+  entryStyles: [],
+  routes: {},
+};
+
+describe('@cairn/server M6.3 loader execution & __cairn/data', () => {
+  it('executes parent and child loaders in parallel with LoaderArgs and passes data to SSR render', async () => {
+    const order: string[] = [];
+    let releaseParent!: () => void;
+    const parentGate = new Promise<void>((r) => {
+      releaseParent = r;
+    });
+
+    const modules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': {
+          default: () => null,
+          loader: async ({
+            context,
+            url,
+          }: LoaderArgs<Readonly<Record<string, string>>, unknown>) => {
+            order.push('parent:start');
+            context.locals['user'] = 'ada';
+            await parentGate;
+            order.push('parent:end');
+            return { appName: 'Cairn', path: url.pathname };
+          },
+        },
+      },
+      routes: {
+        'routes/users/[id]': {
+          default: () => null,
+          validateSearch: (raw) => ({
+            page: typeof raw['page'] === 'string' ? Number(raw['page']) : 1,
+          }),
+          loader: ({
+            params,
+            search,
+            context,
+            request,
+          }: LoaderArgs<Readonly<Record<string, string>>, unknown>) => {
+            order.push('child:start');
+            releaseParent();
+            return {
+              id: params['id'],
+              search,
+              method: request.method,
+              hasContextUrl: context.url.pathname,
+            };
+          },
+        },
+      },
+    };
+
+    const renderSpy = vi.fn((input: ServerRenderInput) =>
+      Response.json({
+        status: input.status,
+        loaderData: input.loaderData,
+        search: input.search,
+      }),
+    );
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app',
+      render: renderSpy,
+    });
+
+    const res = await handler(new Request('https://example.com/app/users/42?page=3'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      loaderData: Record<string, unknown>;
+      search: unknown;
+    };
+    expect(body.loaderData).toEqual({
+      'routes/_layout': { appName: 'Cairn', path: '/app/users/42' },
+      'routes/users/[id]': {
+        id: '42',
+        search: { page: 3 },
+        method: 'GET',
+        hasContextUrl: '/app/users/42',
+      },
+    });
+    expect(body.search).toEqual({ page: 3 });
+    // Child started before parent finished, proving parallel execution
+    expect(order.slice(0, 2)).toEqual(['parent:start', 'child:start']);
+  });
+
+  it('enforces outermost-to-innermost deterministic precedence for redirects and errors', async () => {
+    // 1. Parent redirect beats child error
+    const parentRedirectModules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': {
+          default: () => null,
+          loader: () => redirect('/app/login', 302),
+        },
+      },
+      routes: {
+        'routes/index': {
+          default: () => null,
+          loader: () => {
+            throw new Error('ChildBoom');
+          },
+        },
+      },
+    };
+
+    const h1 = createCairnHandler({
+      manifest: MANIFEST,
+      modules: parentRedirectModules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app',
+      render: () => new Response('ok'),
+    });
+
+    const ssrRes1 = await h1(new Request('https://example.com/app/'));
+    expect(ssrRes1.status).toBe(302);
+    expect(ssrRes1.headers.get('location')).toBe('/app/login');
+
+    const dataRes1 = await h1(new Request('https://example.com/app/__cairn/data?url=%2Fapp%2F'));
+    expect(dataRes1.status).toBe(200);
+    expect(await dataRes1.json()).toEqual({
+      __cairnRedirect: true,
+      location: '/app/login',
+      status: 302,
+    });
+
+    // 2. Parent error beats child redirect
+    const parentErrorModules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': {
+          default: () => null,
+          loader: () => {
+            throw new CairnError('ParentBoom', { code: 'PARENT_ERR', statusCode: 500 });
+          },
+        },
+      },
+      routes: {
+        'routes/index': {
+          default: () => null,
+          loader: () => redirect('/app/other', 302),
+        },
+      },
+    };
+
+    const renderErr = vi.fn((input: ServerRenderInput) =>
+      Response.json(
+        { status: input.status, err: input.error instanceof Error ? input.error.message : '' },
+        { status: input.status },
+      ),
+    );
+    const h2 = createCairnHandler({
+      manifest: MANIFEST,
+      modules: parentErrorModules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app',
+      render: renderErr,
+    });
+
+    const ssrRes2 = await h2(new Request('https://example.com/app/'));
+    expect(ssrRes2.status).toBe(500);
+    expect(await ssrRes2.json()).toEqual({ status: 500, err: 'ParentBoom' });
+
+    const dataRes2 = await h2(new Request('https://example.com/app/__cairn/data?url=%2Fapp%2F'));
+    expect(dataRes2.status).toBe(500);
+    expect(await dataRes2.json()).toEqual({
+      __cairnError: true,
+      message: 'ParentBoom',
+      status: 500,
+    });
+  });
+
+  it('routes loader 404 Response to _not-found on SSR and __cairnNotFound on data endpoint', async () => {
+    const modules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': { default: () => null },
+      },
+      routes: {
+        'routes/users/[id]': {
+          default: () => null,
+          loader: () => new Response(null, { status: 404 }),
+        },
+      },
+      notFounds: {
+        'routes/_not-found': { default: () => null },
+      },
+    };
+
+    const renderSpy = vi.fn(
+      (input: ServerRenderInput) =>
+        new Response(`NF:${String(input.status)}:${String(input.match.isNotFound)}`, {
+          status: input.status,
+        }),
+    );
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/',
+      render: renderSpy,
+    });
+
+    const ssrRes = await handler(new Request('https://example.com/users/missing'));
+    expect(ssrRes.status).toBe(404);
+    expect(await ssrRes.text()).toBe('NF:404:true');
+
+    const dataRes = await handler(
+      new Request('https://example.com/__cairn/data?url=%2Fusers%2Fmissing'),
+    );
+    expect(dataRes.status).toBe(404);
+    expect(await dataRes.json()).toEqual({ __cairnNotFound: true, status: 404 });
+  });
+
+  it('handles routes without loaders and validates __cairn/data request edge cases', async () => {
+    const modules: RouteModuleRegistry = {
+      layouts: { 'routes/_layout': { default: () => null } },
+      routes: { 'routes/plain': { default: () => null } },
+    };
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app',
+      render: () => new Response('ok'),
+    });
+
+    // Route without loader succeeds
+    const plainRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fplain%3Fq%3Dhello'),
+    );
+    expect(plainRes.status).toBe(200);
+    expect(await plainRes.json()).toEqual({
+      loaderData: {},
+      search: { q: 'hello' },
+    });
+
+    // Out-of-base target URL returns 404
+    const outOfBaseRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fother'),
+    );
+    expect(outOfBaseRes.status).toBe(404);
+
+    // Cross-origin target URL returns 400
+    const crossOriginRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=https%3A%2F%2Fevil.example%2F'),
+    );
+    expect(crossOriginRes.status).toBe(400);
+
+    // POST to __cairn/data returns 405
+    const postRes = await handler(
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fplain', { method: 'POST' }),
+    );
+    expect(postRes.status).toBe(405);
+  });
+});

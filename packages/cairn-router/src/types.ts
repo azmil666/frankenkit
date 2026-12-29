@@ -331,10 +331,53 @@ export interface ErrorBoundaryProps {
 }
 
 /**
+ * Successful JSON payload returned by `${base}__cairn/data`.
+ */
+export interface CairnDataPayload {
+  readonly loaderData: Readonly<Record<string, unknown>>;
+  readonly search?: unknown;
+  readonly notFound?: boolean | undefined;
+}
+
+/**
+ * Redirect descriptor returned by `${base}__cairn/data` so `fetch()` can handle redirects explicitly.
+ */
+export interface CairnDataRedirectPayload {
+  readonly __cairnRedirect: true;
+  readonly location: string;
+  readonly status: number;
+}
+
+/**
+ * Error descriptor returned by `${base}__cairn/data`.
+ */
+export interface CairnDataErrorPayload {
+  readonly __cairnError: true;
+  readonly message: string;
+  readonly status?: number | undefined;
+}
+
+/**
+ * Not-found descriptor returned by `${base}__cairn/data` when a loader throws 404.
+ */
+export interface CairnDataNotFoundPayload {
+  readonly __cairnNotFound: true;
+  readonly status: number;
+}
+
+/**
+ * Union of JSON payloads returned by `${base}__cairn/data`.
+ */
+export type CairnDataResponse =
+  CairnDataPayload | CairnDataRedirectPayload | CairnDataNotFoundPayload | CairnDataErrorPayload;
+
+/**
  * Shape of a route or layout module.
  */
 export interface RouteModule {
   readonly default: ComponentType<RouteComponentProps>;
+  readonly loader?: ((args: LoaderArgs<never, never, never>) => unknown) | undefined;
+  readonly validateSearch?: SearchValidator<unknown> | undefined;
 }
 
 /**
@@ -383,6 +426,11 @@ export interface CreateRouterOptions {
   readonly initialUrl?: string | undefined;
   readonly base?: string | undefined;
   readonly history?: HistoryAdapter | undefined;
+  readonly initialLoaderData?: Readonly<Record<string, unknown>> | undefined;
+  readonly initialSearch?: unknown;
+  readonly dataLoading?: boolean | undefined;
+  readonly fetchData?:
+    ((targetUrl: string, signal: AbortSignal) => Promise<CairnDataResponse>) | undefined;
 }
 
 /**
@@ -402,6 +450,8 @@ export interface RouterSnapshot {
   readonly location: RouterLocation;
   readonly match: RouteMatchResult;
   readonly resolvedModules: ResolvedRouteModules;
+  readonly loaderData: Readonly<Record<string, unknown>>;
+  readonly search: unknown;
   readonly loadError: unknown;
   readonly isNavigating: boolean;
 }

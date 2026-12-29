@@ -22,6 +22,7 @@ import type {
   NavigateDestination,
   NavigateFunction,
   RegisteredRoutePath,
+  RouteComponentProps,
   RouteManifest,
   RouteModuleRegistry,
   RouteParamsFor,
@@ -38,6 +39,7 @@ interface RouterContextValue {
 
 const RouterContext = createContext<RouterContextValue | undefined>(undefined);
 const OutletDepthContext = createContext<number>(0);
+const RouteIdContext = createContext<string | undefined>(undefined);
 
 function useRouterContext(hookName: string): RouterContextValue {
   const ctx = useContext(RouterContext);
@@ -64,6 +66,37 @@ export function useParams(): Readonly<Record<string, string>> {
 export function useLocation(): RouterLocation {
   const { snapshot } = useRouterContext('useLocation');
   return snapshot.location;
+}
+
+/**
+ * Returns the loader data for the current route or layout.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+export function useLoaderData<T = unknown>(): T {
+  const { snapshot } = useRouterContext('useLoaderData');
+  const routeId = useContext(RouteIdContext);
+  if (routeId === undefined) {
+    return undefined as T;
+  }
+  return snapshot.loaderData[routeId] as T;
+}
+
+/**
+ * Returns the loader data for a specific matched route or layout ID.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+export function useRouteLoaderData<T = unknown>(routeId: string): T | undefined {
+  const { snapshot } = useRouterContext('useRouteLoaderData');
+  return snapshot.loaderData[routeId] as T | undefined;
+}
+
+/**
+ * Returns the validated search parameters for the current route.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+export function useSearch<T = Record<string, unknown>>(): T {
+  const { snapshot } = useRouterContext('useSearch');
+  return snapshot.search as T;
 }
 
 /**
@@ -179,9 +212,20 @@ function renderAtDepth(
       );
     }
 
+    const LayoutComp = LayoutComponent as unknown as ComponentType<
+      RouteComponentProps<Readonly<Record<string, string>>, unknown, unknown, unknown>
+    >;
+
     return (
       <OutletDepthContext.Provider value={depth + 1}>
-        <LayoutComponent key={layoutId} params={match.params} />
+        <RouteIdContext.Provider value={layoutId}>
+          <LayoutComp
+            key={layoutId}
+            params={match.params}
+            loaderData={snapshot.loaderData[layoutId]}
+            search={snapshot.search}
+          />
+        </RouteIdContext.Provider>
       </OutletDepthContext.Provider>
     );
   }
@@ -208,8 +252,19 @@ function renderAtDepth(
     return null;
   }
 
-  const LeafComponent = resolvedModules.leaf;
-  return <LeafComponent key={match.route.id} params={match.params} />;
+  const LeafComp = resolvedModules.leaf as unknown as ComponentType<
+    RouteComponentProps<Readonly<Record<string, string>>, unknown, unknown, unknown>
+  >;
+  return (
+    <RouteIdContext.Provider value={match.route.id}>
+      <LeafComp
+        key={match.route.id}
+        params={match.params}
+        loaderData={snapshot.loaderData[match.route.id]}
+        search={snapshot.search}
+      />
+    </RouteIdContext.Provider>
+  );
 }
 
 /**
@@ -372,15 +427,14 @@ function isExternalHref(targetHref: string): boolean {
 export function Link<TTo extends LinkDestination>({
   to,
   params,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  search: _search,
+  search,
   replace,
   onClick,
   ref,
   ...rest
 }: LinkProps<TTo>): ReactElement {
   const { router } = useRouterContext('Link');
-  const resolvedHref = prependBase(buildHref(to, params), router.base);
+  const resolvedHref = prependBase(buildHref(to, params, search), router.base);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>): void => {
     onClick?.(event);

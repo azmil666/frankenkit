@@ -26,11 +26,52 @@ function splitUrlParts(raw: string): {
   };
 }
 
+function appendSearchParams(
+  suffix: string,
+  search?: Readonly<Record<string, string | readonly string[] | number | boolean | undefined>>,
+): string {
+  if (!search) {
+    return suffix;
+  }
+  const params = new URLSearchParams();
+  let hasEntries = false;
+  for (const [key, value] of Object.entries(search)) {
+    if (value === undefined) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        params.append(key, String(item));
+        hasEntries = true;
+      }
+    } else {
+      params.set(key, String(value));
+      hasEntries = true;
+    }
+  }
+  if (!hasEntries) {
+    return suffix;
+  }
+  const queryStr = params.toString();
+  const hashIdx = suffix.indexOf('#');
+  const hashPart = hashIdx !== -1 ? suffix.slice(hashIdx) : '';
+  const queryPart = hashIdx !== -1 ? suffix.slice(0, hashIdx) : suffix;
+  if (queryPart.startsWith('?')) {
+    return `${queryPart}&${queryStr}${hashPart}`;
+  }
+  return `?${queryStr}${hashPart}`;
+}
+
 /**
  * Internal untyped URL builder shared by `href()` and `<Link />`.
  */
-export function buildHref(to: string, params?: Readonly<Record<string, string>>): string {
-  const { pathname, suffix } = splitUrlParts(to);
+export function buildHref(
+  to: string,
+  params?: Readonly<Record<string, string>>,
+  search?: Readonly<Record<string, string | readonly string[] | number | boolean | undefined>>,
+): string {
+  const { pathname, suffix: rawSuffix } = splitUrlParts(to);
+  const suffix = appendSearchParams(rawSuffix, search);
 
   if (pathname.length === 0) {
     return suffix.length > 0 ? `/${suffix}` : '/';
