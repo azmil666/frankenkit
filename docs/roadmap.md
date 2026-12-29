@@ -86,7 +86,57 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## Post-MVP (Phase 5+)
+## Future Milestones (Derived from the Post-Implementation Audit)
 
-- Non-Node deployment adapters (Cloudflare Workers, Bun, Deno, Vercel).
-- Middleware ecosystem and optional React Server Components (RSC) exploration once `react-server-dom-*` stabilizes.
+> [!NOTE]
+> The roadmap below replaces speculative post-M5 phases with an evidence-based sequence grounded in `docs/audits/post-implementation-audit.md` and `docs/audits/checklist-evaluation.md`.
+
+---
+
+## M6 — Route Data Loading, Mutations & AST Server-Export Stripping (Immediate Next Milestone)
+
+- **Objective**: Enable routes to load server data, handle form/POST mutations with progressive enhancement, and safely co-locate `loader`/`action` exports inside route files without leaking server code into client bundles.
+- **User Problem**: Currently, route components in `app/routes/` are bundled for both SSR and client hydration, preventing server-only data fetching inside routes.
+- **Scope**:
+  - Route `loader` and `action` conventions with typed `loaderData` / `actionData` in `.cairn/types/`.
+  - AST stripping transform in `@cairn/vite` to strip server-only route exports from client builds.
+  - `<Form>` progressive enhancement, revalidation after mutations, and CSRF origin checks.
+  - Type-safe search parameters (`useSearch` / schema validation) and `dev-ssr.ts` request body forwarding.
+- **Dependencies**: M5 (`@cairn/server`, `@cairn/react`, `@cairn/vite`, `@cairn/router`).
+- **Acceptance Criteria**: Client bundles contain zero `loader`/`action` code or server-only imports; `POST` `<Form>` works with and without JS; typed `loaderData` and search params pass `tsc --noEmit`; E2E tests cover loader errors, redirects, and revalidation.
+- **Explicit Non-Goals**: `defineServerFn` RPC, API `route.ts` endpoints, SSG, or RSC.
+
+---
+
+## M7 — API Routes, Request Middleware & Security Hardening
+
+- **Objective**: Support standalone HTTP endpoints and composable request middleware while hardening static serving and environment-variable separation.
+- **User Problem**: Applications need JSON/webhook endpoints, auth/session middleware, and production-grade security defaults.
+- **Scope**:
+  - `route.ts` API endpoints (`GET`, `POST`, etc.) and request middleware in `@cairn/server`.
+  - `@cairn/node` static file `open()`/`realCandidate` hardening, active-stream shutdown-timeout test, and documented `VITE_*` vs. server env separation.
+  - `create-cairn --ssr` scaffolding template.
+- **Dependencies**: M6 (`@cairn/server`, `@cairn/router`, `@cairn/vite`, `@cairn/node`).
+- **Acceptance Criteria**: API routes and middleware execute in dev SSR and `@cairn/node`; security tests cover untrusted input, env separation, and shutdown under load.
+- **Explicit Non-Goals**: Hosting-provider-specific plugins or built-in ORM/database adapters.
+
+---
+
+## M8 — Performance Benchmarking, Bundle Diagnostics & Compatibility
+
+- **Objective**: Measure Cairn against reference frameworks with reproducible benchmarks and verify React ecosystem compatibility.
+- **User Problem**: Performance claims and bundle efficiency are currently unmeasured.
+- **Scope**:
+  - Automated benchmark suite (dev startup, HMR latency, build time, initial JS payload, SSR throughput, memory).
+  - Route-level bundle size reporting and dependency diagnostics in `cairn build`.
+  - Third-party React library compatibility smoke tests (state, UI primitives, query clients) and Docker deployment verification.
+- **Dependencies**: M6–M7.
+- **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks and third-party library smoke tests.
+- **Explicit Non-Goals**: Speculative AI optimization rewrites or silent rendering-mode mutations.
+
+---
+
+## M9 — Optional / Deferred Exploration (SSG, Selective Hydration, Non-Node Adapters)
+
+- **Objective**: Evaluate per-route static prerendering (`prerender`), selective/island hydration, `defineServerFn` RPC, and non-Node Fetch adapters (Cloudflare Workers, Bun, Deno) only after M6–M8 stabilize.
+- **Explicit Non-Goals**: RSC (`react-server-dom-*`) until upstream tooling and ecosystem stability justify the complexity.

@@ -15,10 +15,12 @@ An independent, ESM-only React 19 + Vite 8 framework with deterministic file-bas
 
 ## Documentation
 
+- [Vision & Engineering Principles](docs/vision.md) — Product direction, framework inspirations, and explicit non-goals.
+- [Project Status](docs/project-status.md) — Current capabilities, test/CI status, and known limitations.
 - [SSR Guide](docs/ssr.md) — Complete walkthrough, configuration reference, rendering/document APIs, boundaries, deployment, and troubleshooting.
-- [Architecture Principles](docs/architecture-principles.md)
-- [Development Workflow](docs/development-workflow.md)
-- [Implementation Roadmap](docs/roadmap.md)
+- [Implementation Roadmap](docs/roadmap.md) — Completed M0–M5 milestones and evidence-based M6–M9 roadmap.
+- [Architecture Principles](docs/architecture-principles.md) & [Development Workflow](docs/development-workflow.md)
+- [Framework Comparison](docs/architecture/framework-comparison.md), [Post-Implementation Audit](docs/audits/post-implementation-audit.md), & [Checklist Evaluation](docs/audits/checklist-evaluation.md)
 
 ## Examples
 
