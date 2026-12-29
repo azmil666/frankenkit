@@ -10,6 +10,7 @@ import { createBoundaryPlugin } from './boundary.js';
 import { assertSafeOutDir } from './config.js';
 import { createDevSsrMiddleware } from './dev-ssr.js';
 import { buildClientAssetManifest, resolveAssetUrl } from './manifest.js';
+import { stripClientRouteModule, type AstNode } from './route-strip.js';
 import {
   EMPTY_ROUTE_MANIFEST,
   generateVirtualRoutesModule,
@@ -421,11 +422,25 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
   };
 
   const boundaryPlugin = createBoundaryPlugin();
+  const routeStripPlugin: Plugin = {
+    name: 'cairn:route-strip',
+    enforce: 'post',
+    transform(code, id) {
+      if (this.environment.name !== 'client') {
+        return undefined;
+      }
+      const cleanId = id.split(/[?#]/, 1)[0] ?? id;
+      if (!isRelevantRouteFile(cleanId, routesDirAbsolute)) {
+        return undefined;
+      }
+      return stripClientRouteModule(code, (src) => this.parse(src) as unknown as AstNode, cleanId);
+    },
+  };
 
   if (options?.react === false) {
-    return [foundationPlugin, routesPlugin, boundaryPlugin];
+    return [foundationPlugin, routesPlugin, boundaryPlugin, routeStripPlugin];
   }
 
   const reactOptions = typeof options?.react === 'object' ? options.react : undefined;
-  return [foundationPlugin, routesPlugin, boundaryPlugin, ...react(reactOptions)];
+  return [foundationPlugin, routesPlugin, boundaryPlugin, routeStripPlugin, ...react(reactOptions)];
 }

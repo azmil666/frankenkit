@@ -35,6 +35,12 @@ export {
 } from './manifest.js';
 export { cairn, type CairnVitePluginOptions } from './plugin.js';
 export {
+  stripClientRouteModule,
+  type AstNode,
+  type RemovalRange,
+  type StripRouteModuleResult,
+} from './route-strip.js';
+export {
   EMPTY_ROUTE_MANIFEST,
   RESOLVED_VIRTUAL_ROUTES_ID,
   VIRTUAL_ROUTES_ID,

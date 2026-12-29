@@ -55,6 +55,7 @@ In M5, `virtual:cairn/routes` imports route files into **both** the `client` and
 The transform must fail loudly with an actionable `CairnError` (`CAIRN_UNSUPPORTED_ROUTE_EXPORT`) rather than silently mis-transforming:
 
 - **Wildcard re-exports** (`export * from '...'`) in a route module (cannot statically guarantee whether `loader`/`action` is re-exported).
+- **Destructured `loader`/`action` exports** (`export const { loader, action } = ...`) in a route module (use direct named exports `export function loader` / `export const loader = ...`).
 - **Dynamic `export { ... }` or `Object.assign` on module namespace**.
 - **Shared server/client side effects**: If a helper is used by *both* `loader` and the React component, it is retained in the client bundle; if it imports `*.server.*`, `cairn:boundaries` (`resolveId`) catches and rejects it with `CAIRN_BOUNDARY_VIOLATION`.
 
