@@ -37,7 +37,10 @@ async function listenRawServer(
   return { server, url: `http://127.0.0.1:${String(port)}` };
 }
 
-async function createAndBuildSsrApp(base = '/'): Promise<{
+async function createAndBuildSsrApp(
+  base = '/',
+  options?: { readonly withAction?: boolean },
+): Promise<{
   readonly appDir: string;
   readonly outDir: string;
   readonly entryScript: string;
@@ -94,7 +97,14 @@ hydrateCairn({ manifest: routes.manifest, modules: routes.modules, base: ${JSON.
   await mkdir(path.join(appDir, 'app/routes/docs'), { recursive: true });
   await writeFile(
     path.join(appDir, 'app/routes/index.tsx'),
-    `export default function Home() { return <h1>Node Prod Home</h1>; }\n`,
+    options?.withAction
+      ? `import type { ActionArgs } from '@cairn/router';
+export async function action({ request }: ActionArgs) {
+  const text = await request.text();
+  return { size: text.length };
+}
+export default function Home() { return <h1>Node Prod Home</h1>; }\n`
+      : `export default function Home() { return <h1>Node Prod Home</h1>; }\n`,
   );
   await writeFile(
     path.join(appDir, 'app/routes/users/[id].tsx'),
@@ -506,5 +516,116 @@ describe('@cairn/node production server & static assets', () => {
       },
     });
     expect(explicitOkRes.status).toBe(404);
+  });
+
+  it('enforces maxBodyBytes for Content-Length and chunked streams with 413 and Connection: close', async () => {
+    const { appDir, outDir } = await createAndBuildSsrApp('/', { withAction: true });
+
+    const server = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      security: { maxBodyBytes: 64 },
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(server);
+
+    const parsedUrl = new URL(server.url);
+    const origin = server.url.replace(/\/$/, '');
+
+    // 1. Declared Content-Length > 64 -> 413 + Connection: close
+    const declaredOverRes = await fetch(`${origin}/__cairn/data?url=%2F`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'text/plain',
+      },
+      body: 'x'.repeat(65),
+    });
+    expect(declaredOverRes.status).toBe(413);
+    expect(declaredOverRes.headers.get('connection')?.toLowerCase()).toBe('close');
+    expect(await declaredOverRes.json()).toEqual({
+      __cairnError: true,
+      message: 'Payload Too Large',
+      status: 413,
+    });
+
+    // 2. Chunked stream (no Content-Length) > 64 -> 413 + Connection: close without ECONNRESET
+    const chunkedOver = await new Promise<{
+      readonly status: number;
+      readonly connection: string | undefined;
+      readonly body: string;
+    }>((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: parsedUrl.hostname,
+          port: Number(parsedUrl.port),
+          path: '/',
+          method: 'POST',
+          headers: {
+            origin,
+            'transfer-encoding': 'chunked',
+            'content-type': 'text/plain',
+          },
+        },
+        (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (d: string) => {
+            body += d;
+          });
+          res.on('end', () => {
+            resolve({
+              status: res.statusCode ?? 0,
+              connection: res.headers.connection,
+              body,
+            });
+          });
+        },
+      );
+      req.on('error', reject);
+      req.write('a'.repeat(40));
+      req.write('b'.repeat(25));
+      req.end();
+    });
+    expect(chunkedOver.status).toBe(413);
+    expect(chunkedOver.connection?.toLowerCase()).toBe('close');
+    expect(chunkedOver.body).toContain('Payload Too Large');
+
+    // 3. Chunked stream === 64 bytes -> 200
+    const chunkedExact = await new Promise<{ readonly status: number; readonly body: string }>(
+      (resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: parsedUrl.hostname,
+            port: Number(parsedUrl.port),
+            path: '/__cairn/data?url=%2F',
+            method: 'POST',
+            headers: {
+              origin,
+              'transfer-encoding': 'chunked',
+              'content-type': 'text/plain',
+            },
+          },
+          (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (d: string) => {
+              body += d;
+            });
+            res.on('end', () => {
+              resolve({ status: res.statusCode ?? 0, body });
+            });
+          },
+        );
+        req.on('error', reject);
+        req.write('a'.repeat(32));
+        req.write('b'.repeat(32));
+        req.end();
+      },
+    );
+    expect(chunkedExact.status).toBe(200);
+    expect(JSON.parse(chunkedExact.body)).toMatchObject({ actionData: { size: 64 } });
   });
 });

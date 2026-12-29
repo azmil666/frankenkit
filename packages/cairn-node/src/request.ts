@@ -1,7 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Readable } from 'node:stream';
-import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
-import { CairnError, resolveRequestOrigin, type CairnSecurityConfig } from '@cairn/core';
+import {
+  CairnError,
+  resolveRequestOrigin,
+  resolveSecurityConfig,
+  type CairnSecurityConfig,
+} from '@cairn/core';
+import { createLimitedNodeBodyStream, markBodyBounded } from '@cairn/server';
 
 export interface NodeRequestConversion {
   readonly request: Request;
@@ -101,14 +105,23 @@ export function nodeRequestToFetchRequest(
     signal: controller.signal,
   };
 
+  const resolvedSecurity = resolveSecurityConfig(options?.security);
+  let limitExceeded = false;
+
   if (!isBodylessMethod(method)) {
-    const webStream: NodeWebReadableStream = Readable.toWeb(req);
-    init.body = webStream;
+    init.body = createLimitedNodeBodyStream(req, resolvedSecurity.maxBodyBytes, () => {
+      limitExceeded = true;
+    });
     init.duplex = 'half';
   }
 
+  const request = new Request(url.toString(), init);
+  if (!isBodylessMethod(method)) {
+    markBodyBounded(request, () => limitExceeded);
+  }
+
   return {
-    request: new Request(url.toString(), init),
+    request,
     cleanup: () => {
       res.off('close', onClose);
     },

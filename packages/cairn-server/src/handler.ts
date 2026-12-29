@@ -15,6 +15,15 @@ import {
   type RouteModuleLoader,
   type RouteModuleRegistry,
 } from '@cairn/router';
+import {
+  createLimitedBodyStream,
+  createPayloadTooLargeResponse,
+  isBodyBounded,
+  isPayloadTooLargeError,
+  markBodyBounded,
+  parseContentLengthHeader,
+  wasBodyLimitExceeded,
+} from './body-limit.js';
 import { runWithRequestContext, type RequestContext } from './context.js';
 import { validateCsrfRequest } from './csrf.js';
 
@@ -524,6 +533,9 @@ async function handleDataEndpointRequest(
           serverMatch,
           context,
         );
+        if (wasBodyLimitExceeded(request)) {
+          return createPayloadTooLargeResponse(true);
+        }
         if (actionResult.kind === 'response') {
           return toDataEndpointResponseResult(actionResult.response);
         }
@@ -557,6 +569,10 @@ async function handleDataEndpointRequest(
       );
       return withForwardedHeaders(jsonRes, actionHeaders);
     } catch (error: unknown) {
+      if (wasBodyLimitExceeded(request) || isPayloadTooLargeError(error)) {
+        return createPayloadTooLargeResponse(true);
+      }
+
       const responseError = unwrapResponseError(error);
       if (responseError) {
         return toDataEndpointResponseResult(responseError);
@@ -601,8 +617,48 @@ export function createCairnHandler(
       });
     }
 
+    let effectiveRequest = request;
+    if (MUTATION_METHODS.has(request.method.toUpperCase())) {
+      const contentLength = parseContentLengthHeader(request.headers);
+      if (contentLength.kind === 'invalid') {
+        if (isDataEndpoint) {
+          return Response.json(
+            { __cairnError: true, message: contentLength.message, status: 400 },
+            { status: 400 },
+          );
+        }
+        return new Response(contentLength.message, {
+          status: 400,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
+      }
+      if (contentLength.kind === 'valid' && contentLength.length > effectiveSecurity.maxBodyBytes) {
+        return createPayloadTooLargeResponse(isDataEndpoint);
+      }
+
+      if (request.body !== null && !isBodyBounded(request)) {
+        let limitExceeded = false;
+        const boundedStream = createLimitedBodyStream(
+          request.body,
+          effectiveSecurity.maxBodyBytes,
+          () => {
+            limitExceeded = true;
+          },
+        );
+        const boundedInit: RequestInit & { duplex: 'half' } = {
+          method: request.method,
+          headers: request.headers,
+          signal: request.signal,
+          body: boundedStream,
+          duplex: 'half',
+        };
+        effectiveRequest = new Request(request.url, boundedInit);
+        markBodyBounded(effectiveRequest, () => limitExceeded);
+      }
+    }
+
     if (isDataEndpoint) {
-      return handleDataEndpointRequest(request, url, base, build, platformContext);
+      return handleDataEndpointRequest(effectiveRequest, url, base, build, platformContext);
     }
 
     const strippedPathname = stripBase(url.pathname, base);
@@ -616,9 +672,9 @@ export function createCairnHandler(
 
     const match = matchRoutes(build.manifest, strippedPathname);
     const context: RequestContext = {
-      request,
+      request: effectiveRequest,
       url,
-      headers: request.headers,
+      headers: effectiveRequest.headers,
       params: match.params,
       locals: {},
       ...(platformContext !== undefined ? { platformContext } : {}),
@@ -742,12 +798,15 @@ export function createCairnHandler(
             });
           }
           const actionResult = await executeActionForMatch(
-            request,
+            effectiveRequest,
             url,
             match,
             serverMatch,
             context,
           );
+          if (wasBodyLimitExceeded(effectiveRequest)) {
+            return createPayloadTooLargeResponse(false);
+          }
           if (actionResult.kind === 'response') {
             return actionResult.response;
           }
@@ -787,6 +846,9 @@ export function createCairnHandler(
         });
         return withForwardedHeaders(rendered, actionHeaders);
       } catch (error: unknown) {
+        if (wasBodyLimitExceeded(effectiveRequest) || isPayloadTooLargeError(error)) {
+          return createPayloadTooLargeResponse(false);
+        }
         const responseError = unwrapResponseError(error);
         if (responseError) {
           if (responseError.status === 404 && responseError.body === null) {

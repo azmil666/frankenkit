@@ -584,4 +584,74 @@ export default function SubmitRoute() {
     });
     expect(badProxyRes.status).toBe(400);
   });
+
+  it('enforces maxBodyBytes from cairn.config.ts in dev SSR for declared and chunked requests', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true, base: '/app/' });
+    await writeFile(
+      path.join(appDir, 'cairn.config.ts'),
+      `import { defineConfig } from '@cairn/core';
+
+export default defineConfig({
+  ssr: true,
+  base: '/app/',
+  security: {
+    maxBodyBytes: 64,
+  },
+});
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/submit.tsx'),
+      `import type { ActionArgs } from '@cairn/router';
+
+export async function action({ request }: ActionArgs) {
+  const text = await request.text();
+  return { size: text.length };
+}
+
+export default function SubmitRoute() {
+  return <div>submit</div>;
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const baseOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+
+    // 1. Declared Content-Length > 64 -> 413 + Connection: close
+    const declaredOverRes = await fetch(
+      `${baseOrigin}/app/__cairn/data?url=${encodeURIComponent('/app/submit')}`,
+      {
+        method: 'POST',
+        headers: { origin: baseOrigin, 'content-type': 'text/plain' },
+        body: 'x'.repeat(65),
+      },
+    );
+    expect(declaredOverRes.status).toBe(413);
+    expect(declaredOverRes.headers.get('connection')?.toLowerCase()).toBe('close');
+    expect(await declaredOverRes.json()).toEqual({
+      __cairnError: true,
+      message: 'Payload Too Large',
+      status: 413,
+    });
+
+    // 2. Normal body <= 64 -> 200
+    const okRes = await fetch(
+      `${baseOrigin}/app/__cairn/data?url=${encodeURIComponent('/app/submit')}`,
+      {
+        method: 'POST',
+        headers: { origin: baseOrigin, 'content-type': 'text/plain' },
+        body: 'x'.repeat(64),
+      },
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toMatchObject({ actionData: { size: 64 } });
+  });
 });

@@ -1,3 +1,10 @@
+export {
+  createLimitedNodeBodyStream,
+  createPayloadTooLargeError,
+  isPayloadTooLargeError,
+  markBodyBounded,
+  type NodeReadableLike,
+} from './body-limit.js';
 export { getRequestContext, runWithRequestContext, type RequestContext } from './context.js';
 export {
   createCairnHandler,

@@ -1,11 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
-import { CairnError, resolveRequestOrigin, type CairnSecurityConfig } from '@cairn/core';
+import {
+  CairnError,
+  resolveRequestOrigin,
+  resolveSecurityConfig,
+  type CairnSecurityConfig,
+} from '@cairn/core';
 import { matchRoutes, normalizeBase, stripBase, type RouteMatchResult } from '@cairn/router';
 import {
   createCairnHandler,
+  createLimitedNodeBodyStream,
+  markBodyBounded,
   type CairnServerBuild,
   type ClientAssetManifest,
   type ClientRouteAssetEntry,
@@ -186,6 +191,8 @@ function toWebRequest(
     }
   }
 
+  const resolvedSecurity = resolveSecurityConfig(security);
+  let limitExceeded = false;
   const method = (req.method ?? 'GET').toUpperCase();
   const init: RequestInit & { duplex?: 'half' } = {
     method,
@@ -193,11 +200,16 @@ function toWebRequest(
     signal,
   };
   if (method !== 'GET' && method !== 'HEAD') {
-    const webStream: NodeWebReadableStream = Readable.toWeb(req);
-    init.body = webStream;
+    init.body = createLimitedNodeBodyStream(req, resolvedSecurity.maxBodyBytes, () => {
+      limitExceeded = true;
+    });
     init.duplex = 'half';
   }
-  return new Request(url.toString(), init);
+  const request = new Request(url.toString(), init);
+  if (method !== 'GET' && method !== 'HEAD') {
+    markBodyBounded(request, () => limitExceeded);
+  }
+  return request;
 }
 
 async function getViteHeadInjection(server: ViteDevServer, requestUrl: string): Promise<string> {
