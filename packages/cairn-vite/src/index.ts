@@ -22,6 +22,11 @@ export {
   type LoadCairnConfigOptions,
   type LoadedCairnConfig,
 } from './config.js';
+export {
+  collectDevCssForFiles,
+  createDevSsrMiddleware,
+  type DevSsrMiddlewareOptions,
+} from './dev-ssr.js';
 export { startDevServer, type CairnDevServer, type StartDevServerOptions } from './dev-server.js';
 export {
   buildClientAssetManifest,

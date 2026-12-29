@@ -1,0 +1,321 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { matchRoutes, normalizeBase, stripBase, type RouteMatchResult } from '@cairn/router';
+import {
+  createCairnHandler,
+  type CairnServerBuild,
+  type ClientAssetManifest,
+  type ClientRouteAssetEntry,
+} from '@cairn/server';
+import {
+  isRunnableDevEnvironment,
+  type Connect,
+  type DevEnvironment,
+  type EnvironmentModuleNode,
+  type ViteDevServer,
+} from 'vite';
+import { resolveAssetUrl } from './manifest.js';
+import { VIRTUAL_SERVER_ENTRY_ID } from './virtual-ssr.js';
+
+const CSS_EXT_RE = /\.(?:css|scss|sass|less|styl|stylus|pcss|postcss)(?:$|\?)/;
+
+function isCssModule(mod: EnvironmentModuleNode): boolean {
+  const target = mod.file ?? mod.url;
+  return CSS_EXT_RE.test(target);
+}
+
+/**
+ * Walks Vite's `EnvironmentModuleGraph` from the given absolute file paths to collect
+ * deduplicated development CSS URLs without including unrelated routes' styles.
+ */
+export function collectDevCssForFiles(
+  env: DevEnvironment,
+  files: readonly string[],
+  base: string,
+): string[] {
+  const cssUrls: string[] = [];
+  const seenUrls = new Set<string>();
+  const visitedNodes = new Set<EnvironmentModuleNode>();
+
+  function visit(node: EnvironmentModuleNode): void {
+    if (visitedNodes.has(node)) {
+      return;
+    }
+    visitedNodes.add(node);
+
+    if (isCssModule(node) && node.url) {
+      const resolvedUrl = resolveAssetUrl(base, node.url);
+      if (!seenUrls.has(resolvedUrl)) {
+        seenUrls.add(resolvedUrl);
+        cssUrls.push(resolvedUrl);
+      }
+    }
+
+    for (const imported of node.importedModules) {
+      visit(imported);
+    }
+  }
+
+  for (const file of files) {
+    const mods = env.moduleGraph.getModulesByFile(path.resolve(file));
+    if (!mods) {
+      continue;
+    }
+    for (const mod of mods) {
+      visit(mod);
+    }
+  }
+
+  return cssUrls;
+}
+
+async function detectClientEntry(
+  projectRoot: string,
+): Promise<{ readonly src: string; readonly absFile: string }> {
+  const indexHtmlPath = path.join(projectRoot, 'index.html');
+  try {
+    const html = await readFile(indexHtmlPath, 'utf8');
+    const match = html.match(/<script\b[^>]*type=["']module["'][^>]*src=["']([^"']+)["']/i);
+    if (match?.[1]) {
+      const src = match[1];
+      const cleanSrc = src.replace(/^\/+/, '');
+      return { src, absFile: path.resolve(projectRoot, cleanSrc) };
+    }
+  } catch {
+    // Fall back to default Cairn client entry.
+  }
+  return {
+    src: '/src/main.tsx',
+    absFile: path.resolve(projectRoot, 'src/main.tsx'),
+  };
+}
+
+function getMatchedRouteFiles(
+  match: RouteMatchResult,
+  build: CairnServerBuild,
+  routesDirAbsolute: string,
+): string[] {
+  const files: string[] = [];
+  const layoutMap = new Map(build.manifest.layouts.map((l) => [l.id, l.file]));
+  for (const layoutId of match.layoutIds) {
+    const layoutFile = layoutMap.get(layoutId);
+    if (layoutFile) {
+      files.push(path.resolve(routesDirAbsolute, layoutFile));
+    }
+  }
+  if (match.route) {
+    files.push(path.resolve(routesDirAbsolute, match.route.file));
+  }
+  if (match.isNotFound && match.notFoundRoute) {
+    files.push(path.resolve(routesDirAbsolute, match.notFoundRoute.file));
+  }
+  return files;
+}
+
+async function warmupSsrModules(match: RouteMatchResult, build: CairnServerBuild): Promise<void> {
+  const loaders: Array<Promise<unknown>> = [];
+  for (const layoutId of match.layoutIds) {
+    const loader = build.modules.layouts?.[layoutId];
+    if (typeof loader === 'function') {
+      loaders.push(loader().catch(() => undefined));
+    }
+  }
+  if (match.route) {
+    const loader = build.modules.routes[match.route.id];
+    if (typeof loader === 'function') {
+      loaders.push(loader().catch(() => undefined));
+    }
+  }
+  if (match.isNotFound && match.notFoundRoute) {
+    const loader = build.modules.notFounds?.[match.notFoundRoute.id];
+    if (typeof loader === 'function') {
+      loaders.push(loader().catch(() => undefined));
+    }
+  }
+  await Promise.all(loaders);
+}
+
+function toWebRequest(req: Connect.IncomingMessage, signal: AbortSignal): Request {
+  const host = req.headers.host ?? 'localhost';
+  const protocol = 'encrypted' in req.socket && req.socket.encrypted ? 'https' : 'http';
+  const rawPath = req.originalUrl ?? req.url ?? '/';
+  const url = new URL(rawPath, `${protocol}://${host}`);
+
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value === undefined) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        headers.append(key, item);
+      }
+    } else {
+      headers.set(key, value);
+    }
+  }
+
+  const method = req.method ?? 'GET';
+  return new Request(url.toString(), {
+    method,
+    headers,
+    signal,
+  });
+}
+
+async function getViteHeadInjection(server: ViteDevServer, requestUrl: string): Promise<string> {
+  const transformed = await server.transformIndexHtml(
+    requestUrl,
+    '<!doctype html><html><head></head><body></body></html>',
+  );
+  const headMatch = transformed.match(/<head>([\s\S]*?)<\/head>/i);
+  return headMatch?.[1] ?? '';
+}
+
+export interface DevSsrMiddlewareOptions {
+  readonly projectRoot: string;
+  readonly routesDirAbsolute: string;
+}
+
+/**
+ * Creates a Connect middleware that executes Cairn SSR requests through Vite 8's
+ * `RunnableDevEnvironment`, collecting route/layout CSS from `EnvironmentModuleGraph`
+ * to prevent FOUC and injecting Vite's dev HMR scripts.
+ */
+export function createDevSsrMiddleware(
+  server: ViteDevServer,
+  options: DevSsrMiddlewareOptions,
+): Connect.NextHandleFunction {
+  return (req, res, next) => {
+    void (async () => {
+      const controller = new AbortController();
+      const onClose = (): void => {
+        if (!res.writableFinished) {
+          controller.abort();
+        }
+      };
+      res.once('close', onClose);
+
+      try {
+        const ssrEnv = server.environments.ssr;
+        if (!isRunnableDevEnvironment(ssrEnv)) {
+          throw new Error('[cairn] Vite "ssr" environment is not a RunnableDevEnvironment.');
+        }
+
+        const serverEntryMod = await ssrEnv.runner.import<{
+          default?: CairnServerBuild;
+        }>(VIRTUAL_SERVER_ENTRY_ID);
+        const baseBuild = serverEntryMod.default;
+        if (!baseBuild) {
+          throw new Error('[cairn] virtual:cairn/server-entry did not export a default build.');
+        }
+
+        const request = toWebRequest(req, controller.signal);
+        const url = new URL(request.url);
+        const normalizedBase = normalizeBase(baseBuild.base);
+        const strippedPathname = stripBase(url.pathname, normalizedBase);
+
+        const clientEntry = await detectClientEntry(options.projectRoot);
+        const entryScript = resolveAssetUrl(normalizedBase, clientEntry.src);
+        const clientEnv = server.environments['client'];
+        const entryStyles = collectDevCssForFiles(clientEnv, [clientEntry.absFile], normalizedBase);
+
+        let routesAssets: Record<string, ClientRouteAssetEntry> = {};
+        let mergedEntryStyles = entryStyles;
+
+        if (strippedPathname !== undefined) {
+          const match = matchRoutes(baseBuild.manifest, strippedPathname);
+          await warmupSsrModules(match, baseBuild);
+          const matchedFiles = getMatchedRouteFiles(match, baseBuild, options.routesDirAbsolute);
+          const routeCss = collectDevCssForFiles(ssrEnv, matchedFiles, normalizedBase);
+
+          if (match.route) {
+            routesAssets = {
+              [match.route.id]: {
+                js: [],
+                css: routeCss,
+                preloads: [],
+              },
+            };
+          } else if (routeCss.length > 0) {
+            mergedEntryStyles = [...new Set([...entryStyles, ...routeCss])];
+          }
+        }
+
+        const clientManifest: ClientAssetManifest = {
+          entryScript,
+          entryStyles: mergedEntryStyles,
+          routes: routesAssets,
+        };
+
+        const devBuild: CairnServerBuild = {
+          ...baseBuild,
+          clientManifest,
+        };
+
+        const handler = createCairnHandler(devBuild);
+        const response = await handler(request);
+
+        res.statusCode = response.status;
+        response.headers.forEach((value, key) => {
+          res.setHeader(key, value);
+        });
+
+        if (!response.body) {
+          res.end();
+          return;
+        }
+
+        const isHtml = response.headers.get('content-type')?.includes('text/html') ?? false;
+        const headInjection = isHtml
+          ? await getViteHeadInjection(server, `${url.pathname}${url.search}`)
+          : '';
+
+        const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
+        const decoder = new TextDecoder();
+        let injectedHead = !isHtml || headInjection.length === 0;
+
+        try {
+          while (!controller.signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done) {
+              break;
+            }
+            if (res.writableEnded) {
+              await reader.cancel();
+              break;
+            }
+            if (!injectedHead) {
+              const text = decoder.decode(value, { stream: true });
+              if (text.includes('</head>')) {
+                const updated = text.replace('</head>', `${headInjection}</head>`);
+                injectedHead = true;
+                res.write(updated);
+                continue;
+              }
+            }
+            res.write(value);
+          }
+          res.end();
+        } finally {
+          reader.releaseLock();
+        }
+      } catch (error: unknown) {
+        if (error instanceof Error) {
+          ssrEnvFixStacktrace(server, error);
+        }
+        next(error);
+      } finally {
+        res.off('close', onClose);
+      }
+    })();
+  };
+}
+
+function ssrEnvFixStacktrace(server: ViteDevServer, error: Error): void {
+  try {
+    server.ssrFixStacktrace(error);
+  } catch {
+    // Ignore stacktrace fix errors.
+  }
+}

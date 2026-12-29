@@ -210,6 +210,9 @@ export function createCairnHandler(
         if (error instanceof Response) {
           return error;
         }
+        if (error instanceof Error && error.cause instanceof Response) {
+          return error.cause;
+        }
         if (request.signal.aborted) {
           return new Response(null, { status: 499 });
         }

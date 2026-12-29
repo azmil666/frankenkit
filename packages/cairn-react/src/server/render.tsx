@@ -272,7 +272,14 @@ export function renderCairnToStream(
         cleanup();
         if (!settled) {
           settled = true;
-          reject(err instanceof Error ? err : new Error(String(err)));
+          reject(
+            err instanceof Error
+              ? err
+              : new CairnError('Unhandled non-Error thrown during SSR shell rendering.', {
+                  code: 'CAIRN_SSR_SHELL_ERROR',
+                  cause: err,
+                }),
+          );
         }
       },
       onError(err: unknown) {

@@ -1,0 +1,448 @@
+import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { startDevServer, type CairnDevServer } from './index.js';
+
+const tempDirs: string[] = [];
+const activeServers: CairnDevServer[] = [];
+
+async function makeTempDir(prefix = 'cairn-dev-ssr-test-'): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+async function createDevSsrFixtureApp(
+  options: { readonly ssr?: boolean; readonly base?: string } = {},
+): Promise<string> {
+  const appDir = await makeTempDir('cairn-dev-ssr-app-');
+  const repoRoot = path.resolve(import.meta.dirname, '../../..');
+  const exampleDir = path.join(repoRoot, 'examples/basic');
+
+  await cp(exampleDir, appDir, {
+    recursive: true,
+    filter: (src) =>
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+  });
+
+  const nmDir = path.join(appDir, 'node_modules');
+  await mkdir(nmDir, { recursive: true });
+  const exampleNm = path.join(exampleDir, 'node_modules');
+  const entries = await readdir(exampleNm);
+  for (const entry of entries) {
+    if (entry === '@cairn') {
+      continue;
+    }
+    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
+  }
+
+  const cairnScopeDir = path.join(nmDir, '@cairn');
+  await mkdir(cairnScopeDir, { recursive: true });
+  await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScopeDir, 'core'));
+  await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScopeDir, 'router'));
+  await symlink(path.join(repoRoot, 'packages/cairn-vite'), path.join(cairnScopeDir, 'vite'));
+  await symlink(path.join(repoRoot, 'packages/cairn-server'), path.join(cairnScopeDir, 'server'));
+  await symlink(path.join(repoRoot, 'packages/cairn-react'), path.join(cairnScopeDir, 'react'));
+
+  const ssr = options.ssr ?? true;
+  const base = options.base ?? '/';
+
+  await writeFile(
+    path.join(appDir, 'cairn.config.ts'),
+    `import { defineConfig } from '@cairn/core';
+
+export default defineConfig({
+  ssr: ${String(ssr)},
+  base: ${JSON.stringify(base)},
+  server: {
+    host: '127.0.0.1',
+  },
+});
+`,
+  );
+
+  await writeFile(
+    path.join(appDir, 'src/main.tsx'),
+    `import { hydrateCairn } from '@cairn/react/client';
+import routes from 'virtual:cairn/routes';
+import './index.css';
+
+hydrateCairn({
+  manifest: routes.manifest,
+  modules: routes.modules,
+  base: ${JSON.stringify(base)},
+});
+`,
+  );
+
+  return appDir;
+}
+
+async function waitForCondition(check: () => Promise<boolean>, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+  throw new Error(`Timed out after ${String(timeoutMs)}ms waiting for condition.`);
+}
+
+afterEach(async () => {
+  await Promise.all(activeServers.splice(0).map((s) => s.close()));
+  await Promise.all(
+    tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 3 })),
+  );
+});
+
+describe('@cairn/vite M5 Phase 5.4 Development SSR Runtime', () => {
+  it('preserves non-SSR SPA dev behavior when ssr is false', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: false });
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const res = await fetch(devServer.url);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<div id="root"></div>');
+    expect(html).not.toContain('__CAIRN_DATA__');
+  });
+
+  it('renders SSR HTML with nested layouts, dynamic params, CSS FOUC prevention, 404, error boundary, redirects, and base path', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true, base: '/app/' });
+
+    await mkdir(path.join(appDir, 'app/routes/dashboard'), { recursive: true });
+    await mkdir(path.join(appDir, 'app/routes/users'), { recursive: true });
+
+    await writeFile(path.join(appDir, 'app/routes/layout.css'), `.root-layout { padding: 4px; }\n`);
+    await writeFile(path.join(appDir, 'app/routes/dash.css'), `.dash-page { color: blue; }\n`);
+    await writeFile(path.join(appDir, 'app/routes/other.css'), `.other-only { color: green; }\n`);
+
+    await writeFile(
+      path.join(appDir, 'app/routes/_layout.tsx'),
+      `import { Outlet } from '@cairn/router';
+import './layout.css';
+export default function RootLayout() {
+  return <div className="root-layout"><Outlet /></div>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/_error.tsx'),
+      `export default function RootError() {
+  return <main><h1>Custom Error Boundary</h1></main>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/_not-found.tsx'),
+      `export default function NotFound() {
+  return <main><h1>Custom 404 Page</h1></main>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/dashboard/_layout.tsx'),
+      `import { Outlet } from '@cairn/router';
+export default function DashboardLayout() {
+  return <section data-dash="1"><Outlet /></section>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/dashboard/index.tsx'),
+      `import '../dash.css';
+export default function DashboardIndex() {
+  return <h1 className="dash-page">Dashboard Home</h1>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/other.tsx'),
+      `import './other.css';
+export default function OtherPage() {
+  return <h1 className="other-only">Other Route</h1>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/users/[id].tsx'),
+      `import { useParams } from '@cairn/router';
+export default function UserPage() {
+  const { id } = useParams();
+  return <h1>User Profile: {id}</h1>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/go-other.tsx'),
+      `import { redirect } from '@cairn/server';
+export default function GoOther(): never {
+  throw redirect('/app/other', 302);
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/boom.tsx'),
+      `export default function Boom(): never {
+  throw new Error('Route exploded');
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const baseOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+
+    // 1. Nested layout + CSS FOUC prevention + Vite HMR scripts + hydration data
+    const dashRes = await fetch(`${baseOrigin}/app/dashboard`);
+    expect(dashRes.status).toBe(200);
+    const dashHtml = await dashRes.text();
+    expect(dashHtml).toContain('Dashboard Home');
+    expect(dashHtml).toContain('data-dash="1"');
+    expect(dashHtml).toContain('__CAIRN_DATA__');
+    expect(dashHtml).toContain('/@vite/client');
+    expect(dashHtml).toContain('/app/src/main.tsx');
+    expect(dashHtml).toContain('/app/app/routes/layout.css');
+    expect(dashHtml).toContain('/app/app/routes/dash.css');
+    expect(dashHtml).not.toContain('other.css');
+
+    // Deduplicated stylesheet links
+    const layoutCssMatches = dashHtml.match(/app\/routes\/layout\.css/g) ?? [];
+    expect(layoutCssMatches).toHaveLength(1);
+
+    // 2. Dynamic params
+    const userRes = await fetch(`${baseOrigin}/app/users/42`);
+    expect(userRes.status).toBe(200);
+    expect(await userRes.text()).toContain('User Profile: <!-- -->42');
+
+    // 3. Not found within base
+    const notFoundRes = await fetch(`${baseOrigin}/app/non-existent`);
+    expect(notFoundRes.status).toBe(404);
+    expect(await notFoundRes.text()).toContain('Custom 404 Page');
+
+    // 4. Outside base returns 404
+    const outsideRes = await fetch(`${baseOrigin}/outside-base`);
+    expect(outsideRes.status).toBe(404);
+
+    // 5. Redirect before streaming (use a separate group/app or verify boom separately)
+    // Note: _error.tsx is present at root, so we test redirect in a dedicated server below.
+
+    // 6. Error boundary
+    const boomRes = await fetch(`${baseOrigin}/app/boom`);
+    expect(boomRes.status).toBe(500);
+    expect(await boomRes.text()).toContain('Custom Error Boundary');
+  });
+
+  it('handles redirect responses thrown before streaming begins', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true, base: '/app/' });
+    await writeFile(
+      path.join(appDir, 'app/routes/go-other.tsx'),
+      `import { redirect } from '@cairn/server';
+export default function GoOther(): never {
+  throw redirect('/app/target', 302);
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const baseOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+    const redirectRes = await fetch(`${baseOrigin}/app/go-other`, { redirect: 'manual' });
+    expect(redirectRes.status).toBe(302);
+    expect(redirectRes.headers.get('location')).toBe('/app/target');
+  });
+
+  it('isolates RequestContext across concurrent SSR requests', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      `import { getRequestContext } from '@cairn/server';
+export default function Home() {
+  const ctx = getRequestContext();
+  const tag = ctx.headers.get('x-req-tag') ?? 'none';
+  return <main data-tag={tag}>Tag:{tag}</main>;
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const [resA, resB] = await Promise.all([
+      fetch(devServer.url, { headers: { 'x-req-tag': 'alpha' } }),
+      fetch(devServer.url, { headers: { 'x-req-tag': 'beta' } }),
+    ]);
+
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    const [htmlA, htmlB] = await Promise.all([resA.text(), resB.text()]);
+    expect(htmlA).toContain('data-tag="alpha"');
+    expect(htmlA).not.toContain('beta');
+    expect(htmlB).toContain('data-tag="beta"');
+    expect(htmlB).not.toContain('alpha');
+  });
+
+  it('invalidates SSR and client modules on route, layout, CSS, and not-found updates', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true });
+    await writeFile(path.join(appDir, 'app/routes/style.css'), `.home-title { color: red; }\n`);
+    await writeFile(
+      path.join(appDir, 'app/routes/_layout.tsx'),
+      `import { Outlet } from '@cairn/router';
+export default function Layout() {
+  return <div data-layout="v1"><Outlet /></div>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      `import './style.css';
+export default function Home() {
+  return <h1 className="home-title">Home v1</h1>;
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const initialRes = await fetch(devServer.url);
+    const initialHtml = await initialRes.text();
+    expect(initialHtml).toContain('data-layout="v1"');
+    expect(initialHtml).toContain('Home v1');
+
+    // Update CSS and verify served CSS reflects update
+    await writeFile(path.join(appDir, 'app/routes/style.css'), `.home-title { color: purple; }\n`);
+    await waitForCondition(async () => {
+      const cssRes = await fetch(`${devServer.url}app/routes/style.css`);
+      const cssText = await cssRes.text();
+      return cssText.includes('purple');
+    });
+
+    // Update layout and route modules
+    await writeFile(
+      path.join(appDir, 'app/routes/_layout.tsx'),
+      `import { Outlet } from '@cairn/router';
+export default function Layout() {
+  return <div data-layout="v2"><Outlet /></div>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      `import './style.css';
+export default function Home() {
+  return <h1 className="home-title">Home v2</h1>;
+}
+`,
+    );
+
+    await waitForCondition(async () => {
+      const res = await fetch(devServer.url);
+      const html = await res.text();
+      return html.includes('data-layout="v2"') && html.includes('Home v2');
+    });
+
+    // Add a new route and verify dual-environment virtual:cairn/routes invalidation
+    await writeFile(
+      path.join(appDir, 'app/routes/added.tsx'),
+      `export default function AddedPage() {
+  return <h1>Added Route</h1>;
+}
+`,
+    );
+
+    await waitForCondition(async () => {
+      const res = await fetch(`${devServer.url}added`);
+      return res.status === 200 && (await res.text()).includes('Added Route');
+    });
+  });
+
+  it('enforces server/client module boundaries in development and handles request cancellation', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true });
+    await writeFile(path.join(appDir, 'src/secret.server.ts'), `export const secret = 'srv-ok';\n`);
+    await writeFile(path.join(appDir, 'src/widget.client.ts'), `export const clientOnly = true;\n`);
+
+    // 1. Server-only module works in SSR
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      `import 'cairn/server-only';
+import { secret } from '../../src/secret.server.js';
+export default function Home() {
+  return <h1>Secret:{secret}</h1>;
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const ssrRes = await fetch(devServer.url);
+    expect(ssrRes.status).toBe(200);
+    expect(await ssrRes.text()).toContain('Secret:<!-- -->srv-ok');
+
+    // 2. Client transform of a *.server.ts module is blocked
+    await expect(
+      devServer.viteServer.environments.client.transformRequest('/app/routes/index.tsx'),
+    ).rejects.toThrow(/Server-only module/i);
+
+    // 3. Client-only module in SSR route is blocked during SSR request
+    await writeFile(
+      path.join(appDir, 'app/routes/bad-ssr.tsx'),
+      `import '../../src/widget.client.js';
+export default function BadSsr() {
+  return <h1>Should Fail</h1>;
+}
+`,
+    );
+    await waitForCondition(async () => {
+      const res = await fetch(`${devServer.url}bad-ssr`);
+      return res.status === 500;
+    });
+
+    // 4. Premature client abort cancels request cleanly without crashing server
+    const abortController = new AbortController();
+    const fetchPromise = fetch(devServer.url, { signal: abortController.signal }).catch(
+      (err: unknown) => err,
+    );
+    abortController.abort();
+    await fetchPromise;
+
+    const afterAbortRes = await fetch(devServer.url);
+    expect(afterAbortRes.status).toBe(200);
+  });
+});

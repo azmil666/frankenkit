@@ -13,7 +13,14 @@ export interface RequestContext {
   readonly platformContext?: unknown;
 }
 
-const requestStorage = new AsyncLocalStorage<RequestContext>();
+const STORAGE_KEY = Symbol.for('cairn.requestContextStorage');
+const globalStore = globalThis as Record<symbol, AsyncLocalStorage<RequestContext> | undefined>;
+const existingStorage = globalStore[STORAGE_KEY];
+const requestStorage: AsyncLocalStorage<RequestContext> =
+  existingStorage ?? new AsyncLocalStorage<RequestContext>();
+if (!existingStorage) {
+  globalStore[STORAGE_KEY] = requestStorage;
+}
 
 /**
  * Executes `fn` within an isolated `AsyncLocalStorage` request context.

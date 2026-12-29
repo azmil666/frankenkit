@@ -8,7 +8,8 @@ import react, { type Options as ReactPluginOptions } from '@vitejs/plugin-react'
 import type { Manifest, Plugin, ViteDevServer } from 'vite';
 import { createBoundaryPlugin } from './boundary.js';
 import { assertSafeOutDir } from './config.js';
-import { buildClientAssetManifest } from './manifest.js';
+import { createDevSsrMiddleware } from './dev-ssr.js';
+import { buildClientAssetManifest, resolveAssetUrl } from './manifest.js';
 import {
   EMPTY_ROUTE_MANIFEST,
   generateVirtualRoutesModule,
@@ -178,6 +179,18 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
   }
 
   async function invalidateVirtualRoutes(server: ViteDevServer): Promise<void> {
+    const ssrEnv = server.environments.ssr;
+    for (const virtId of [
+      RESOLVED_VIRTUAL_ROUTES_ID,
+      RESOLVED_VIRTUAL_SERVER_ENTRY_ID,
+      RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID,
+    ]) {
+      const ssrMod = ssrEnv.moduleGraph.getModuleById(virtId);
+      if (ssrMod) {
+        ssrEnv.moduleGraph.invalidateModule(ssrMod);
+      }
+    }
+
     const clientEnv = server.environments.client;
     const envMod = clientEnv.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ROUTES_ID);
     if (envMod) {
@@ -258,6 +271,9 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
 
       return {
         base: userConfig.base ?? resolved.base,
+        ...(resolved.ssr && env.command === 'serve'
+          ? { appType: userConfig.appType ?? 'custom' }
+          : {}),
         build: {
           outDir: baseOutDir,
           sourcemap: userConfig.build?.sourcemap ?? resolved.build.sourcemap,
@@ -314,6 +330,13 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
         return generateVirtualServerEntryModule(resolvedBase);
       }
       if (id === RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID) {
+        if (activeServer) {
+          return generateVirtualClientManifestModule({
+            entryScript: resolveAssetUrl(resolvedBase, '/src/main.tsx'),
+            entryStyles: [],
+            routes: {},
+          });
+        }
         if (currentVirtualCode === undefined) {
           await enqueueSync(false);
         }
@@ -383,6 +406,17 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
         routesDirWatched = false;
         activeServer = undefined;
       });
+
+      if (resolved.ssr) {
+        const ssrMiddleware = createDevSsrMiddleware(server, {
+          projectRoot,
+          routesDirAbsolute,
+        });
+        return () => {
+          server.middlewares.use(ssrMiddleware);
+        };
+      }
+      return undefined;
     },
   };
 
