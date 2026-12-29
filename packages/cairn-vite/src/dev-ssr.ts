@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import { matchRoutes, normalizeBase, stripBase, type RouteMatchResult } from '@cairn/router';
 import {
   createCairnHandler,
@@ -155,12 +157,18 @@ function toWebRequest(req: Connect.IncomingMessage, signal: AbortSignal): Reques
     }
   }
 
-  const method = req.method ?? 'GET';
-  return new Request(url.toString(), {
+  const method = (req.method ?? 'GET').toUpperCase();
+  const init: RequestInit & { duplex?: 'half' } = {
     method,
     headers,
     signal,
-  });
+  };
+  if (method !== 'GET' && method !== 'HEAD') {
+    const webStream: NodeWebReadableStream = Readable.toWeb(req);
+    init.body = webStream;
+    init.duplex = 'half';
+  }
+  return new Request(url.toString(), init);
 }
 
 async function getViteHeadInjection(server: ViteDevServer, requestUrl: string): Promise<string> {

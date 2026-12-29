@@ -377,6 +377,7 @@ export type CairnDataResponse =
 export interface RouteModule {
   readonly default: ComponentType<RouteComponentProps>;
   readonly loader?: ((args: LoaderArgs<never, never, never>) => unknown) | undefined;
+  readonly action?: ((args: ActionArgs<never, never, never>) => unknown) | undefined;
   readonly validateSearch?: SearchValidator<unknown> | undefined;
 }
 
@@ -428,6 +429,7 @@ export interface CreateRouterOptions {
   readonly history?: HistoryAdapter | undefined;
   readonly initialLoaderData?: Readonly<Record<string, unknown>> | undefined;
   readonly initialSearch?: unknown;
+  readonly initialActionData?: unknown;
   readonly dataLoading?: boolean | undefined;
   readonly fetchData?:
     ((targetUrl: string, signal: AbortSignal) => Promise<CairnDataResponse>) | undefined;
@@ -452,6 +454,7 @@ export interface RouterSnapshot {
   readonly resolvedModules: ResolvedRouteModules;
   readonly loaderData: Readonly<Record<string, unknown>>;
   readonly search: unknown;
+  readonly actionData: unknown;
   readonly loadError: unknown;
   readonly isNavigating: boolean;
 }

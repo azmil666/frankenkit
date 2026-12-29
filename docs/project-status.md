@@ -1,8 +1,8 @@
 # Cairn Project Status
 
-- **Audit Date**: 2026-12-29
-- **Audited Commit**: `b09ed2e` (`main`)
-- **Completed Milestones**: M0 (Research & ADRs), M1.0 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`).
+- **Updated Date**: 2026-12-29
+- **Current Commit**: `181e35c` (`main`)
+- **Completed Milestones**: M0 (Research & ADRs), M1.0 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`), M6.1 (Route Data Contracts & Typegen), M6.2 (AST Route Server-Code Stripping), M6.3 (Server Loaders, SSR Hydration & `__cairn/data` Client Navigation).
 
 ---
 
@@ -29,7 +29,8 @@
 - Vite 8 dev server (`cairn dev`) with port fallback, React Fast Refresh, CSS HMR, and debounced `cairn.config.ts` reload.
 - File-based routing (`app/routes/`), `(group)/`, `[param]`, `[...slug]`, `_layout.tsx`, `_error.tsx`, `_not-found.tsx`, deterministic specificity matching, `base` parity, and `.cairn/types/` generation (`cairn typegen`).
 - Production client build (`cairn build`) via Vite 8 `build()` and multi-environment SSR build (`dist/client/` + `dist/server/index.js`) via `createBuilder()` when `ssr: true`.
-- Compile-time boundary guards (`cairn/server-only`, `cairn/client-only`, `*.server.*`, `*.client.*` including multi-dot extensions).
+- Compile-time boundary guards (`cairn/server-only`, `cairn/client-only`, `*.server.*`, `*.client.*` including multi-dot extensions) and M6.2 AST route-module stripping (`cairn:route-strip`) removing `loader`/`action` and server-only dependencies from client bundles.
+- M6.3 parallel server `loader` execution, `validateSearch`, `#__CAIRN_DATA__` serialization/hydration, `useLoaderData()`/`useRouteLoaderData()`/`useSearch()`, and `${base}__cairn/data` client-side data navigation.
 - React 19 streaming SSR (`renderToPipeableStream`), XSS-safe `#__CAIRN_DATA__` serialization, and preloaded `hydrateRoot()` hydration (`hydrateCairn()`).
 - Dev SSR runtime (`RunnableDevEnvironment`), CSS FOUC prevention (`EnvironmentModuleGraph`), and dual-env invalidation.
 - Node.js production adapter (`@cairn/node`) and `cairn start` with static asset serving, path/symlink traversal checks, and `SIGINT`/`SIGTERM` shutdown.
@@ -42,8 +43,8 @@
 
 ### Missing (Not Implemented)
 
-- Route `loader` and `action` functions + `<Form>` progressive enhancement.
-- Type-safe search parameters (`useSearch`, schema validation).
+- Route `action` functions, `<Form>` progressive enhancement, `useSubmit()`, `useActionData()`, `useNavigation()`, and automatic loader revalidation (M6.4 — architecture specified in `ADR-014` and `ADR-015`).
+- CSRF/Origin protection and `maxBodyBytes` body-size limits (M6.5).
 - API routes (`route.ts`) and server-function RPC (`defineServerFn`).
 - Static Site Generation (SSG / `prerender`), caching/revalidation, and selective/island hydration.
 - Built-in performance analyzer / bundle budget diagnostics and non-Node deployment adapters.
@@ -54,12 +55,12 @@
 ## 3. Test & CI Evidence (Current Working Tree)
 
 - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: **Passed**.
-- `pnpm test`: **19 Vitest files / 106 tests passed** (run unsandboxed for localhost port binding).
-- `pnpm test:e2e`: **6 Playwright browser tests passed** (`hydration.spec.ts`, `production.spec.ts`, `routing.spec.ts`, `ssr-example.spec.ts`).
+- `pnpm test`: **21 Vitest files / 132 tests passed** (run unsandboxed for localhost port binding).
+- `pnpm test:e2e`: **7 Playwright browser tests passed** (`hydration.spec.ts`, `loaders.spec.ts`, `production.spec.ts`, `routing.spec.ts`, `ssr-example.spec.ts`).
 - `pnpm --filter cairn-example-basic build` & `pnpm --filter cairn-example-ssr build`: **Passed**.
 
 ---
 
 ## 4. Next Recommended Milestone
 
-**M6: Route Data Loading, Mutations, Type-Safe Search & AST Server-Export Stripping** — Architecture & ADRs designed (`research/architecture/m6-route-data-and-mutations-specification.md`, `research/architecture/m6-server-client-module-transformation.md`, `ADR-012`, `ADR-013`); **not yet implemented**.
+**M6.4: Actions, Mutations, `<Form>` Progressive Enhancement & Automatic Revalidation** — Architecture & ADRs designed (`research/architecture/m6-route-data-and-mutations-specification.md`, `ADR-014`, `ADR-015`); ready for implementation.

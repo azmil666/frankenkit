@@ -69,62 +69,150 @@ export type SearchValidator<TSearch> = (
 
 ---
 
-## 3. Mutations, Actions & `<Form>`
+## 3. Mutations, Actions & `<Form>` (M6.4 Detailed Specification)
 
-### 3.1 Action Contract
+### 3.1 Server-Side Action Contract & Resolution
 
-Routes may export an `action` for `POST`, `PUT`, `PATCH`, and `DELETE` requests:
+- **Supported HTTP methods**: Route `action` functions handle `POST`, `PUT`, `PATCH`, and `DELETE` requests (`MUTATION_METHODS`). Supporting all four standard REST/HTML mutation methods allows `<Form method="post">` for native HTML progressive enhancement as well as programmatic `useSubmit()` / enhanced `<Form method="put" | "patch" | "delete">` without requiring API routes. `GET` and `HEAD` requests never invoke `action` (they execute `loader`s).
+- **Route ownership**: Only the matched **leaf route** (`match.route`) owns and executes `action`. Ancestor `_layout.tsx` modules do not execute `action` exports (layouts are shared shells whose `loader`s provide layout data and revalidate after leaf mutations).
+- **Unmatched routes (`404`) vs. unsupported methods (`405`) & `Allow` header**:
+  - **Unmatched route (`match.isNotFound` or out-of-base)**: Returns **`404 Not Found`** for all HTTP methods (rendering `_not-found.tsx` on `GET`/`HEAD` document requests, or returning `{ __cairnNotFound: true, status: 404 }` on `__cairn/data`). An unmatched route does *not* return `405`.
+  - **Matched route without `action` receiving `POST`/`PUT`/`PATCH`/`DELETE`**: Returns **`405 Method Not Allowed`** with **`Allow: GET, HEAD`**.
+  - **Matched route receiving any other unsupported method (e.g. `OPTIONS`, `TRACE`)**: Returns **`405 Method Not Allowed`** with **`Allow: GET, HEAD, POST, PUT, PATCH, DELETE`** if `action` is exported, or **`Allow: GET, HEAD`** if no `action` is exported.
+  - **Data endpoint (`${base}__cairn/data`) receiving unsupported methods**: Returns **`405 Method Not Allowed`** with **`Allow: GET, HEAD, POST, PUT, PATCH, DELETE`** (or `Allow: GET, HEAD` when the matched target route exports no `action` and a mutation method is attempted).
+- **`ActionArgs` construction**:
+  - `request`: The Web `Request` (with `targetUrl` for `__cairn/data` submissions or the incoming document `Request` for native form submissions), carrying the unconsumed body stream (`request.formData()`, `request.json()`, `request.text()`) and `request.signal`.
+  - `params`: Decoded dynamic route parameters (`match.params`).
+  - `url`: Clean target `URL` (without `__cairn/data` wrapper).
+  - `search`: Validated search parameters from `leafModule.validateSearch(rawSearch)` (or `rawSearch`).
+  - `context`: Request-scoped `RequestContext` inside `runWithRequestContext(context, ...)`, isolated per concurrent request via `AsyncLocalStorage`.
+- **Action return values, thrown `Response`s, and error semantics**:
+  - **Ordinary serializable return value** (`!(val instanceof Response)`): Status `200`, validated via `assertJsonSerializable()` (failing fast with `CAIRN_SERIALIZATION_ERROR` on functions, symbols, bigints, non-finite numbers, cycles, or class instances), stored as `actionData`, and triggers active loader revalidation. On native `POST`, Cairn renders the HTML document with HTTP `200` (it does **not** auto-redirect; applications wanting refresh-safe PRG should explicitly return/throw `redirect()`).
+  - **Validation failure (`Response.json(data, { status: 400 | 422 })`)**: Specifically HTTP `400` or `422` with `content-type: application/json`.
+    - *Native `POST`*: Cairn extracts the JSON payload into `actionData`, re-runs active layout + leaf `loader`s, and renders the full HTML SSR document (`build.render({ ..., status, loaderData, actionData, search })`) preserving the `400`/`422` HTTP status and embedding `actionData` in `#__CAIRN_DATA__` (the browser receives HTML, not raw JSON).
+    - *Enhanced (`__cairn/data`)*: Cairn returns `Response.json({ actionData, loaderData, search }, { status })` preserving `400`/`422`, and the client router updates `snapshot.actionData` and `snapshot.loaderData` in place.
+  - **Other non-OK `Response` (e.g. `401`, `403`, `409`, non-JSON `400`/`422`, `5xx`)**: Treated as an action error (NOT `actionData`) and does **not** revalidate loaders. On `__cairn/data`, returns `{ __cairnError: true, message, status }`. On native document requests, returns the `Response` directly if it has a body, or renders `_error.tsx` with `response.status` if bodyless.
+  - **Redirect `Response` (`301`, `302`, `303`, `307`, `308`)** (returned or thrown): Performs Post/Redirect/Get (PRG): HTTP `3xx` (`Location` header) on native document submissions, or `200` `{ __cairnRedirect: true, location, status }` on `__cairn/data` submissions. `actionData` is cleared.
+  - **Not-found `Response` (`404`)** (returned or thrown): Does **not** revalidate loaders and clears `actionData`. Routes to `_not-found.tsx` with `404` on native submissions, or `{ __cairnNotFound: true, status: 404 }` on `__cairn/data`.
+  - **Uncaught `Error` / `CairnError`**: Does **not** set `actionData` and does **not** revalidate loaders; activates `_error.tsx` with `500` (or `CairnError.statusCode`) on native submissions, or returns `{ __cairnError: true, message, status }` on `__cairn/data` (sanitizing `Error.stack` in production).
+  - **TypeScript inference & `Response.json()` limitation**: `Route.ActionData` (`InferActionData<TAction>`) uses `Exclude<Awaited<TResult>, Response>`. Ordinary serializable return values are inferred automatically into `Route.ActionData` and `Route.ComponentProps['actionData']`. However, standard Web `Response` erases the payload type of `Response.json(...)`, so `Route.ActionData` **cannot** infer validation payloads returned via `Response.json()`. Components using `Response.json(errors, { status: 400 | 422 })` should pass an explicit type argument to `useActionData<MyActionData>()` (or type the error shape explicitly).
 
-```ts
-export type ActionFunction<TData = unknown, TParams = Record<string, string>, TSearch = unknown> = (
-  args: LoaderArgs<TParams, TSearch>,
-) => Promise<TData> | TData;
-```
+### 3.2 Native No-JavaScript Progressive Enhancement Lifecycle
 
-- **Action selection & 405 handling**: `POST`/`PUT`/`PATCH`/`DELETE` requests execute the matched leaf route's `action`. If the matched route exports no `action`, `@cairn/server` returns `405 Method Not Allowed` (`Allow: GET, HEAD`).
-- **Request parsing**: `action` receives the Web `Request` directly (`await request.formData()`, `await request.json()`, `await request.text()`).
-- **Validation errors**: Returning `{ errors, values }` (or `Response.json(..., { status: 400 })`) exposes the result via `useActionData<T>()` without triggering a full error boundary.
-- **Redirects**: `throw redirect(...)` or `return redirect(...)` performs Post/Redirect/Get (PRG).
+When JavaScript is disabled or has not yet hydrated, `<Form method="post" action="/users/42">` submits a standard browser HTTP `POST` directly to the route URL (not `__cairn/data`):
 
-### 3.2 `<Form>` & Progressive Enhancement
+1. **Browser submits native `POST /users/42`** (`application/x-www-form-urlencoded` or `multipart/form-data`).
+2. **`@cairn/server` matches the route & runs `action`**: `createCairnHandler()` strips `base`, matches `matchRoutes(manifest, strippedPathname)` (returning `404` if unmatched, or `405` with `Allow: GET, HEAD` if no `action` is exported), validates search, and executes `leafModule.action(actionArgs)` inside `runWithRequestContext()`.
+3. **`@cairn/server` handles the action outcome**:
+   - On `3xx` redirect -> returns HTTP `3xx` (`Location`) directly; browser performs a standard `GET` to the redirect target (PRG).
+   - On `404` or uncaught `Error` -> renders `_not-found.tsx` (`404`) or `_error.tsx` (`500` / `statusCode`) without running loaders.
+   - On an ordinary `200` return value -> executes active layout + leaf `loader`s in parallel and renders the HTML document with HTTP `200` and `actionData` (Cairn does not auto-redirect on `200`; apps wanting refresh-safe PRG return `redirect()`).
+   - On `Response.json(data, { status: 400 | 422 })` -> extracts the JSON payload into `actionData`, executes active layout + leaf `loader`s in parallel, and renders the HTML document with HTTP `400`/`422` (never raw JSON) and `actionData` in `#__CAIRN_DATA__`.
+4. **`@cairn/react/server` renders HTML with `actionData`**: `renderCairnToStream()` passes `initialActionData: input.actionData` to `<CairnServerApp />` and serializes `actionData` into `#__CAIRN_DATA__`, so `useActionData()` and `Route.ComponentProps.actionData` are populated in the SSR HTML.
+5. **Browser displays the response**: Zero-JS users see the redirected page or the re-rendered page with `actionData` and fresh `loaderData`. If JS later hydrates, `hydrateCairn()` restores `initialActionData` from `#__CAIRN_DATA__` without re-submitting.
 
-`<Form>` (`@cairn/router`) renders a native HTML `<form method={method} action={action}>`:
-- **Without JS / pre-hydration**: Submits a standard browser HTTP request to the server; `@cairn/server` executes `action`, then either redirects (PRG) or re-renders SSR HTML with `actionData` populated.
-- **With JS hydrated**: Intercepts `onSubmit`, serializes `FormData`, sends `fetch('${base}__cairn/data?url=...', { method, body, signal })`, updates `useNavigation()` (`state: 'submitting' | 'loading' | 'idle'`), and cancels superseded submissions via `AbortController`.
+### 3.3 Mutation Transport Protocol (`${base}__cairn/data`)
 
-### 3.3 Revalidation
+M6.4 reuses the dedicated `${base}__cairn/data?url=<encodedTarget>` endpoint for `POST`, `PUT`, `PATCH`, and `DELETE` submissions, keeping a single transport endpoint for all client data/mutation traffic:
 
-- After any non-redirect `action` completes, or after following an action `redirect()`, active loaders for the target matched route tree (layouts + leaf) re-run in parallel.
-- No speculative global data cache is introduced in M6; revalidation fetches fresh loader data for the active route tree and aborts stale in-flight requests on concurrent navigations.
+- **Request**:
+  - Method: `POST` | `PUT` | `PATCH` | `DELETE`.
+  - URL: `${base}__cairn/data?url=<encodedPathnameAndSearch>`.
+  - Body & `Content-Type`: `FormData` (`multipart/form-data`, browser-generated boundary), `application/x-www-form-urlencoded`, `application/json`, or `text/plain`. Browser `fetch()` sends `credentials: 'same-origin'` (preserving cookies/sessions).
+  - Cancellation: Each submission passes an `AbortSignal`; superseded submissions abort the previous `AbortController`.
+- **Same-origin & base-path validation**:
+  - `handleDataEndpointRequest` validates `targetUrl.origin === url.origin` (`400` otherwise) and `stripBase(targetUrl.pathname, base) !== undefined` (`404` otherwise).
+  - Cross-origin mutation requests are rejected (see Section 5 for M6.4 same-origin baseline and M6.5 CSRF/body-limit hardening).
+- **Response payloads (`application/json`)**:
+  - **Success (`200`, or `4xx` from `Response.json(..., { status: 400 | 422 })`)**:
+    `{ actionData, loaderData, search }` — includes revalidated `loaderData` from all active layout + leaf loaders!
+  - **Redirect (`200`)**:
+    `{ __cairnRedirect: true, location, status }` — client updates history and fetches loader data for `location` (or `window.location.assign()` if cross-origin).
+  - **Not Found (`404`)**:
+    `{ __cairnNotFound: true, status: 404 }`.
+  - **Error (`4xx` / `5xx`)**:
+    `{ __cairnError: true, message, status }` (no `stack` trace in production).
+
+### 3.4 `<Form>`, `useSubmit()`, `useActionData()`, and `useNavigation()`
+
+- **`<Form>` (`@cairn/router`)**:
+  - Renders a native `<form method={method} action={resolvedAction} encType={encType}>` for zero-JS / pre-hydration progressive enhancement.
+  - **Supported props**: `method` (`'get' | 'post' | 'put' | 'patch' | 'delete'`, default `'get'`), `action` (defaults to current route pathname), `encType` (`'application/x-www-form-urlencoded' | 'multipart/form-data' | 'text/plain'`), `replace?: boolean`, `navigate?: boolean` (default `true`; `false` for fetcher-like in-place submissions deferred or optional), standard `<form>` attributes, and `ref`.
+  - **GET forms**: `<Form method="get">` serializes inputs into URL search parameters and performs a standard client navigation (`router.navigate(urlWithQuery, { replace })`) without calling `action`.
+  - **Mutation forms (`post` / `put` / `patch` / `delete`)**:
+    - Without JS: browser submits native HTTP `POST` (note: native HTML `<form>` only supports `get`/`post`; `put`/`patch`/`delete` require JS enhancement or explicit `method="post"` for no-JS fallback).
+    - With JS hydrated: intercepts `onSubmit`, constructs `new FormData(form, event.nativeEvent.submitter)` (preserving the clicked submit button's `name`/`value`!), and submits via `router.submit(...)`.
+  - **File uploads**: Supported when `encType="multipart/form-data"` via `FormData` streaming in both `@cairn/node` and `dev-ssr.ts` (subject to M6.5 `maxBodyBytes` limits).
+- **Programmatic `useSubmit()`**:
+  - `submit(target, options?: SubmitOptions): Promise<void>` accepts `HTMLFormElement`, `FormData`, `URLSearchParams`, or a plain `Record<string, string | Blob>`, with `{ method, action, encType, replace }`.
+- **Hooks (`@cairn/router`)**:
+  - `useActionData<T = unknown>(): T | undefined` — returns `snapshot.actionData` for the latest submission on the current route (cleared on route navigation).
+  - `useNavigation(): NavigationState` — returns `{ state: 'idle' | 'submitting' | 'loading', location?: RouterLocation, formMethod?: string, formAction?: string }`.
+- **Pending & duplicate submissions**:
+  - `useNavigation().state` transitions `'idle' -> 'submitting' -> 'idle'` (or `'loading'` during redirect follow-up).
+  - Overlapping submissions abort the previous in-flight submission (`AbortController`) and supersede its `navigationId` so stale responses cannot overwrite newer state.
+
+### 3.5 Automatic Loader Revalidation & Concurrency Semantics
+
+| Outcome of `action` | Status | Revalidate active loaders? | `actionData` state | Navigation / URL effect |
+|---|---|---|---|---|
+| **Successful mutation (`2xx` return / `2xx` `Response.json`)** | `200` (or `2xx`) | **Yes** — active layout + leaf loaders re-run in parallel | Populated with action return value | Stays on current route |
+| **Expected validation failure (`Response.json(data, { status: 400 \| 422 })`)** | `400` / `422` | **Yes** — active loaders re-run so page stays consistent | Populated with parsed JSON | Stays on current route |
+| **Other client/server `Response` (e.g. `401`, `403`, `409`, non-JSON `400`/`422`, `5xx`)** | `response.status` | **No** | Cleared (`undefined`) | Error (`_error.tsx` / `__cairnError`) or raw response |
+| **Redirect (`301`/`302`/`303`/`307`/`308`)** | `3xx` (native) / `200` (`__cairn/data`) | **Yes** — destination route's loaders execute | Cleared (`undefined`) | Redirects to target (`push` or `replace`) |
+| **Not-found (`404` `Response`)** | `404` | **No** | Cleared (`undefined`) | Renders `_not-found.tsx` |
+| **Uncaught `Error` / `CairnError`** | `500` (or `statusCode`) | **No** — short-circuits before loader revalidation | Cleared (`undefined`) | Renders `_error.tsx` |
+| **Back / Forward (`popstate`)** | `200` / `404` | **Yes** (M6.3 loader fetch for target URL) | Cleared (`undefined`) | Restores target history entry |
+
+#### Concurrency & Cancellation Guarantees
+
+- **Two overlapping submissions**: Submission #2 aborts Submission #1's `AbortController` and increments `navigationId`. Submission #1's response is discarded (`currentNavId !== navigationId`); Submission #2 wins, and Submission #2's action and subsequent loader revalidation determine the final UI state.
+- **Submission followed by navigation**: `navigate()` aborts the in-flight `submit()` and increments `navigationId`. Any late response from the submission (including any revalidation payload) is discarded; `navigate()` wins and executes loaders for the destination route.
+- **Navigation followed by submission**: `submit()` aborts the in-flight `navigate()` and increments `navigationId`. Any late navigation response is discarded; `submit()` wins and its action + revalidated loaders determine the final UI state.
+- **Aborted requests whose server-side mutations still complete**: Client cancellation via `AbortController` cancels client-side response handling and signals `request.signal` on the server, **but never rolls back an already-committed server-side mutation**. Discarded responses do not trigger extra client revalidation; subsequent navigations or submissions fetch fresh server state.
+- No speculative client cache, optimistic mutation layer, or manual `useRevalidator()` is introduced in M6.4.
 
 ---
 
-## 4. Runtime & Transport Integration
+## 4. Development SSR Body Forwarding (`dev-ssr.ts`)
 
-- **Client Navigation Data Endpoint**: Client transitions request `${base}__cairn/data?url=<encodedPathnameAndSearch>` (returning `{ loaderData, actionData, redirect, errors }` as `application/json`). A dedicated endpoint avoids user query-string collisions (`loader({ url })` sees the clean target URL) and prevents browser/CDN HTML-vs-JSON cache collisions.
-- **SSR Initial Payload**: `CairnHydrationData` extends to include `loaderData: Readonly<Record<string, unknown>>` and optional `actionData?: unknown`.
-- **Dev SSR Body Forwarding Fix**: `packages/cairn-vite/src/dev-ssr.ts` (`toWebRequest()`) must be updated in M6 to stream `POST`/`PUT`/`PATCH`/`DELETE` request bodies with `duplex: 'half'` (matching `@cairn/node`'s `request.ts`), ensuring identical action behavior in `cairn dev` and `cairn start`.
+`packages/cairn-vite/src/dev-ssr.ts` (`toWebRequest()`) must be updated to match `@cairn/node/src/request.ts`:
 
----
-
-## 5. Security Model
-
-| Threat | M6 Requirement |
-|---|---|
-| **CSRF / Cross-origin mutations** | On `POST`/`PUT`/`PATCH`/`DELETE`, `@cairn/server` validates `Origin` (or `Referer` fallback) against the request `URL.origin` and checks `Sec-Fetch-Site` (`same-origin` / `none`), rejecting cross-origin form/action posts with `403`. |
-| **Request body DoS** | Configurable `maxBodyBytes` limit (default `1_048_576` bytes / 1 MB) enforced in `@cairn/node` and `dev-ssr.ts` before full body reads (`413 Payload Too Large`). |
-| **Open redirects** | Framework provides `redirect()`; applications must allowlist user-supplied `next`/`redirectTo` query params. Client data navigation performs full-page `window.location.assign()` for cross-origin redirects. |
-| **Error leakage** | Production SSR/data responses strip internal `Error.stack` from serialized JSON payloads. |
-| **Server-only leakage** | AST stripping + `cairn:boundaries` ensure `loader`/`action` and their server-only imports never enter client bundles. |
+- **Bodyless methods (`GET`, `HEAD`)**: Construct `new Request(url.toString(), { method, headers, signal })` with no `body` and no `duplex`.
+- **Body-carrying methods (`POST`, `PUT`, `PATCH`, `DELETE`)**: Convert `Connect.IncomingMessage` (`req`, a Node `Readable` stream) via `Readable.toWeb(req)` and pass `body: webStream` with `duplex: 'half'` (matching Node >=22 Fetch `Request` requirements).
+- **Streaming & single consumption**: Avoids buffering the entire request body in `dev-ssr.ts`, preserves `Content-Length` / chunked `Transfer-Encoding`, preserves multi-value headers and `Set-Cookie` / `Cookie`, and wires `res.once('close', ...)` (`if (!res.writableFinished) controller.abort()`) to `Request.signal` without double-consuming the stream.
 
 ---
 
-## 6. M6 Implementation Subphases
+## 5. Security Model & M6.5 Hardening Boundary
+
+| Concern | M6.4 Requirement | Deferred to M6.5 |
+|---|---|---|
+| **Same-origin** | `__cairn/data` rejects cross-origin `url` params (`400`); `fetch()` uses `credentials: 'same-origin'` | Full `Origin` / `Referer` / `Sec-Fetch-Site` CSRF validation on all `POST`/`PUT`/`PATCH`/`DELETE` requests (`403`) |
+| **Body size limits** | Streamed via `Readable.toWeb(req)` | Configurable `maxBodyBytes` (default `1_048_576` bytes / `413 Payload Too Large`) in `@cairn/node` and `dev-ssr.ts` |
+| **Open redirects** | Cross-origin `redirect()` triggers full-page `window.location.assign()` on client; internal redirects stay within `base` | Application allowlist guidance |
+| **Error sanitization** | JSON error descriptors omit `Error.stack` | Full production error sanitization audit across SSR and data endpoints |
+| **Server-only leakage** | M6.2 `cairn:route-strip` already removes `action` and its server-only dependencies from client bundles | — |
+
+---
+
+## 6. Package Responsibilities & TypeScript Contracts
+
+- **`@cairn/router`**: `<Form>`, `useSubmit()`, `useActionData()`, `useNavigation()`, `router.submit()`, `SubmitOptions`, `NavigationState`, `RouterSnapshot.actionData`, and `CairnDataResponse` mutation fields.
+- **`@cairn/server`**: `executeActionForMatch()`, `handleDataEndpointRequest()` mutation support (`POST`/`PUT`/`PATCH`/`DELETE`), `405` + `Allow` handling, and parallel loader revalidation after non-error actions.
+- **`@cairn/react`**: `CairnHydrationData.actionData` round-trip in `renderCairnToStream()` and `hydrateCairn()` (for native `POST` SSR re-renders).
+- **`@cairn/vite`**: `dev-ssr.ts` `toWebRequest()` streaming body + `duplex: 'half'` forwarding.
+- **`@cairn/node`**: No changes required for M6.4 (`nodeRequestToFetchRequest()` already streams `POST`/`PUT`/`PATCH`/`DELETE` bodies with `duplex: 'half'`).
+- **TypeScript / Typegen**: `typegen.ts` already generates `Route.ActionArgs`, `Route.ActionData` (`InferActionData<TAction>` excluding `Response`), and `Route.ComponentProps` (`actionData?: ActionData`). Strictly typed with zero `any`.
+
+---
+
+## 7. M6 Implementation Subphases
 
 | Phase | Scope | Packages | Dependencies |
 |---|---|---|---|
 | **M6.1** | Core `LoaderArgs`/`ActionArgs`, `SearchValidator`, `CairnHydrationData` extension, `.cairn/types/` `loaderData`/`search` inference | `@cairn/core`, `@cairn/router`, `@cairn/react` | M5 |
 | **M6.2** | AST route-module stripping (`loader`/`action` + unused-binding/import pruning) & boundary integration | `@cairn/vite` | M6.1 |
 | **M6.3** | Parallel `loader` execution in `createCairnHandler()`, SSR hydration, `useLoaderData()`/`useSearch()`, and `${base}__cairn/data` client navigation | `@cairn/server`, `@cairn/react`, `@cairn/router`, `@cairn/vite` | M6.1, M6.2 |
-| **M6.4** | `action` execution, `<Form>` progressive enhancement, `useActionData()`, `useNavigation()`, revalidation, and `dev-ssr.ts` body streaming | `@cairn/server`, `@cairn/router`, `@cairn/vite` | M6.3 |
+| **M6.4** | `action` execution, `<Form>` progressive enhancement, `useSubmit()`, `useActionData()`, `useNavigation()`, parallel revalidation, and `dev-ssr.ts` body streaming | `@cairn/server`, `@cairn/router`, `@cairn/react`, `@cairn/vite` | M6.3 |
 | **M6.5** | CSRF/Origin protection, `maxBodyBytes` enforcement, sanitized production errors, and Playwright E2E suite | `@cairn/server`, `@cairn/node`, `@cairn/vite`, `e2e/` | M6.4 |

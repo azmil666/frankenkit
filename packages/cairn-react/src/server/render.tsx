@@ -56,6 +56,7 @@ export interface CairnServerAppProps {
   readonly base: string;
   readonly initialLoaderData?: Readonly<Record<string, unknown>> | undefined;
   readonly initialSearch?: unknown;
+  readonly initialActionData?: unknown;
 }
 
 /**
@@ -68,6 +69,7 @@ export function CairnServerApp({
   base,
   initialLoaderData,
   initialSearch,
+  initialActionData,
 }: CairnServerAppProps): ReactElement {
   const router = createRouter({
     manifest,
@@ -76,6 +78,7 @@ export function CairnServerApp({
     base,
     ...(initialLoaderData !== undefined ? { initialLoaderData } : {}),
     ...(initialSearch !== undefined ? { initialSearch } : {}),
+    ...(initialActionData !== undefined ? { initialActionData } : {}),
   });
   return <CairnRouter router={router} />;
 }
@@ -179,6 +182,7 @@ export function renderCairnToStream(
       base: input.base,
       ...(input.loaderData !== undefined ? { loaderData: input.loaderData } : {}),
       ...(input.search !== undefined ? { search: input.search } : {}),
+      ...(input.actionData !== undefined ? { actionData: input.actionData } : {}),
     },
     title: options?.title,
     meta: options?.meta,
@@ -206,6 +210,7 @@ export function renderCairnToStream(
         base={input.base}
         initialLoaderData={input.loaderData}
         initialSearch={input.search}
+        initialActionData={input.actionData}
       />
     );
   }

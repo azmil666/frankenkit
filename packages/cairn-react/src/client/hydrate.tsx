@@ -123,6 +123,7 @@ export async function hydrateCairn(options: HydrateCairnOptions): Promise<Root> 
     base: data.base,
     ...(data.loaderData !== undefined ? { initialLoaderData: data.loaderData } : {}),
     ...(data.search !== undefined ? { initialSearch: data.search } : {}),
+    ...(data.actionData !== undefined ? { initialActionData: data.actionData } : {}),
     dataLoading: options.dataLoading ?? true,
     ...(options.fetchData !== undefined ? { fetchData: options.fetchData } : {}),
   });

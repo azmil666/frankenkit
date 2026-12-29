@@ -262,6 +262,7 @@ function renderAtDepth(
         params={match.params}
         loaderData={snapshot.loaderData[match.route.id]}
         search={snapshot.search}
+        actionData={snapshot.actionData}
       />
     </RouteIdContext.Provider>
   );

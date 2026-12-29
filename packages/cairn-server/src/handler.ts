@@ -3,6 +3,7 @@ import {
   matchRoutes,
   normalizeBase,
   stripBase,
+  type ActionArgs,
   type ErrorModuleLoader,
   type ErrorRouteModule,
   type LoaderArgs,
@@ -48,6 +49,7 @@ export interface ServerRenderInput {
   readonly base: string;
   readonly loaderData?: Readonly<Record<string, unknown>> | undefined;
   readonly search?: unknown;
+  readonly actionData?: unknown;
   readonly error?: unknown;
 }
 
@@ -259,6 +261,86 @@ async function executeLoadersForMatch(
   }
 
   return { loaderData, search: validatedSearch };
+}
+
+const READ_METHODS = new Set(['GET', 'HEAD']);
+const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+type ExecuteActionResult =
+  | { readonly kind: 'ok'; readonly actionData: unknown; readonly status: number }
+  | { readonly kind: 'response'; readonly response: Response }
+  | { readonly kind: 'not-found' };
+
+async function interpretActionResponse(response: Response): Promise<ExecuteActionResult> {
+  if (response.status >= 300 && response.status < 400) {
+    return { kind: 'response', response };
+  }
+  if (response.status === 404) {
+    return { kind: 'not-found' };
+  }
+  const contentType = response.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('application/json');
+  if ((response.status === 400 || response.status === 422 || response.ok) && isJson) {
+    const parsed: unknown = await response.json();
+    return { kind: 'ok', actionData: parsed, status: response.status };
+  }
+  if (response.body !== null) {
+    return { kind: 'response', response };
+  }
+  throw new CairnError(response.statusText || `HTTP ${String(response.status)}`, {
+    code: 'CAIRN_ACTION_ERROR',
+    statusCode: response.status,
+  });
+}
+
+async function executeActionForMatch(
+  request: Request,
+  url: URL,
+  match: RouteMatchResult,
+  serverMatch: ServerResolvedMatch,
+  context: RequestContext,
+): Promise<ExecuteActionResult> {
+  const actionFn = serverMatch.leafModule?.action;
+  if (typeof actionFn !== 'function') {
+    throw new CairnError('Method Not Allowed', {
+      code: 'CAIRN_METHOD_NOT_ALLOWED',
+      statusCode: 405,
+    });
+  }
+
+  const rawSearch = parseRawSearchParams(url);
+  const validatedSearch: unknown =
+    typeof serverMatch.leafModule?.validateSearch === 'function'
+      ? serverMatch.leafModule.validateSearch(rawSearch)
+      : rawSearch;
+
+  const actionArgs: ActionArgs<Readonly<Record<string, string>>, unknown> = {
+    request,
+    params: match.params,
+    url,
+    search: validatedSearch,
+    context,
+  };
+
+  let rawResult: unknown;
+  try {
+    const invoke = actionFn as (
+      args: ActionArgs<Readonly<Record<string, string>>, unknown>,
+    ) => unknown;
+    rawResult = await invoke(actionArgs);
+  } catch (error: unknown) {
+    const responseErr = unwrapResponseError(error);
+    if (responseErr) {
+      return interpretActionResponse(responseErr);
+    }
+    throw error;
+  }
+
+  if (rawResult instanceof Response) {
+    return interpretActionResponse(rawResult);
+  }
+
+  return { kind: 'ok', actionData: rawResult, status: 200 };
 }
 
 function unwrapResponseError(error: unknown): Response | undefined {
@@ -483,6 +565,82 @@ export function createCairnHandler(
           build.modules,
         );
         resolvedModules = serverMatch.resolvedModules;
+
+        const method = request.method.toUpperCase();
+        if (match.isNotFound) {
+          if (!READ_METHODS.has(method)) {
+            return await renderNotFoundFromLoader();
+          }
+          const loaderResult = await executeLoadersForMatch(
+            request,
+            url,
+            match,
+            serverMatch,
+            context,
+          );
+          if ('response' in loaderResult) {
+            if (loaderResult.response.status === 404 && loaderResult.response.body === null) {
+              return await renderNotFoundFromLoader();
+            }
+            return loaderResult.response;
+          }
+          return await build.render({
+            request,
+            url,
+            pathname: strippedPathname,
+            match,
+            modules: resolvedModules,
+            status: 404,
+            clientManifest: build.clientManifest,
+            base,
+            loaderData: loaderResult.loaderData,
+            search: loaderResult.search,
+          });
+        }
+
+        const hasAction = typeof serverMatch.leafModule?.action === 'function';
+        const allowHeader = hasAction ? 'GET, HEAD, POST, PUT, PATCH, DELETE' : 'GET, HEAD';
+
+        if (!READ_METHODS.has(method) && !MUTATION_METHODS.has(method)) {
+          return new Response('Method Not Allowed', {
+            status: 405,
+            headers: {
+              allow: allowHeader,
+              'content-type': 'text/plain; charset=utf-8',
+            },
+          });
+        }
+
+        let actionData: unknown;
+        let renderStatus = 200;
+
+        if (MUTATION_METHODS.has(method)) {
+          if (!hasAction) {
+            return new Response('Method Not Allowed', {
+              status: 405,
+              headers: {
+                allow: 'GET, HEAD',
+                'content-type': 'text/plain; charset=utf-8',
+              },
+            });
+          }
+          const actionResult = await executeActionForMatch(
+            request,
+            url,
+            match,
+            serverMatch,
+            context,
+          );
+          if (actionResult.kind === 'response') {
+            return actionResult.response;
+          }
+          if (actionResult.kind === 'not-found') {
+            return await renderNotFoundFromLoader();
+          }
+          actionData = actionResult.actionData;
+          renderStatus = actionResult.status;
+        }
+
         const loaderResult = await executeLoadersForMatch(
           request,
           url,
@@ -496,18 +654,18 @@ export function createCairnHandler(
           }
           return loaderResult.response;
         }
-        const status = match.isNotFound ? 404 : 200;
         return await build.render({
           request,
           url,
           pathname: strippedPathname,
           match,
           modules: resolvedModules,
-          status,
+          status: renderStatus,
           clientManifest: build.clientManifest,
           base,
           loaderData: loaderResult.loaderData,
           search: loaderResult.search,
+          ...(actionData !== undefined ? { actionData } : {}),
         });
       } catch (error: unknown) {
         const responseError = unwrapResponseError(error);

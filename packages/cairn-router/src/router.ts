@@ -409,6 +409,7 @@ export function createRouter(options: CreateRouterOptions): Router {
       resolvedModules: resolved,
       loaderData: options.initialLoaderData ?? {},
       search: options.initialSearch ?? {},
+      actionData: options.initialActionData,
       loadError,
       isNavigating: hasPending,
     };
@@ -464,6 +465,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         resolvedModules: resolved,
         loaderData: options.initialLoaderData ?? {},
         search: options.initialSearch ?? {},
+        actionData: undefined,
         loadError,
         isNavigating: false,
       };
@@ -525,6 +527,7 @@ export function createRouter(options: CreateRouterOptions): Router {
             resolvedModules: loaded,
             loaderData: snapshot.loaderData,
             search: snapshot.search,
+            actionData: undefined,
             loadError: new CairnError(dataResult.message, {
               code: 'CAIRN_LOADER_ERROR',
               statusCode: dataResult.status ?? 500,
@@ -560,6 +563,7 @@ export function createRouter(options: CreateRouterOptions): Router {
             resolvedModules: notFoundModules,
             loaderData: {},
             search: {},
+            actionData: undefined,
             loadError: undefined,
             isNavigating: false,
           };
@@ -574,6 +578,7 @@ export function createRouter(options: CreateRouterOptions): Router {
             resolvedModules: loaded,
             loaderData: dataResult.loaderData,
             search: dataResult.search ?? {},
+            actionData: undefined,
             loadError: undefined,
             isNavigating: false,
           };
@@ -588,6 +593,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         resolvedModules: loaded,
         loaderData: snapshot.loaderData,
         search: snapshot.search,
+        actionData: undefined,
         loadError: undefined,
         isNavigating: false,
       };
@@ -602,6 +608,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         resolvedModules: resolved,
         loaderData: snapshot.loaderData,
         search: snapshot.search,
+        actionData: undefined,
         loadError: error,
         isNavigating: false,
       };

@@ -436,4 +436,32 @@ describe('@cairn/react/server', () => {
       }),
     ).toThrow(/class instance/i);
   });
+
+  it('renders actionData into SSR HTML and #__CAIRN_DATA__ for native form submissions', async () => {
+    const handler = createCairnHandler({
+      manifest: TEST_MANIFEST,
+      modules: {
+        routes: {
+          'routes/index': {
+            default: ({ actionData }: { readonly actionData?: { readonly saved?: string } }) => (
+              <div data-testid="action-out">{actionData?.saved ?? 'none'}</div>
+            ),
+            action: () => ({ saved: 'SavedFromPost' }),
+          },
+        },
+      },
+      clientManifest: TEST_CLIENT_MANIFEST,
+      base: '/',
+      render: createCairnServerRenderer({ manifest: TEST_MANIFEST }),
+    });
+
+    const res = await handler(new Request('https://example.com/', { method: 'POST' }));
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('SavedFromPost');
+    const match = html.match(/<script id="__CAIRN_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    expect(match?.[1]).toBeDefined();
+    const parsed = parseHydrationData(match?.[1] ?? '');
+    expect(parsed.actionData).toEqual({ saved: 'SavedFromPost' });
+  });
 });

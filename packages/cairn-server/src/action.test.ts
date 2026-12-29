@@ -1,0 +1,395 @@
+import type { ActionArgs, RouteManifest, RouteModuleRegistry } from '@cairn/router';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createCairnHandler,
+  redirect,
+  type ClientAssetManifest,
+  type ServerRenderInput,
+} from './index.js';
+
+const MANIFEST: RouteManifest = {
+  routes: [
+    {
+      id: 'routes/index',
+      path: '/',
+      file: 'index.tsx',
+      segments: [],
+      paramNames: [],
+      parentId: undefined,
+      layoutIds: ['routes/_layout'],
+      errorId: 'routes/_error',
+      notFoundId: 'routes/_not-found',
+      isIndex: true,
+    },
+    {
+      id: 'routes/users/[id]',
+      path: '/users/[id]',
+      file: 'users/[id].tsx',
+      segments: [
+        { kind: 'static', value: 'users' },
+        { kind: 'dynamic', name: 'id' },
+      ],
+      paramNames: ['id'],
+      parentId: undefined,
+      layoutIds: ['routes/_layout'],
+      errorId: 'routes/_error',
+      notFoundId: 'routes/_not-found',
+      isIndex: false,
+    },
+    {
+      id: 'routes/read-only',
+      path: '/read-only',
+      file: 'read-only.tsx',
+      segments: [{ kind: 'static', value: 'read-only' }],
+      paramNames: [],
+      parentId: undefined,
+      layoutIds: ['routes/_layout'],
+      errorId: 'routes/_error',
+      notFoundId: 'routes/_not-found',
+      isIndex: false,
+    },
+  ],
+  layouts: [
+    {
+      id: 'routes/_layout',
+      kind: 'layout',
+      scopePath: '/',
+      dir: '',
+      file: '_layout.tsx',
+      parentLayoutId: undefined,
+    },
+  ],
+  errors: [
+    {
+      id: 'routes/_error',
+      kind: 'error',
+      scopePath: '/',
+      dir: '',
+      file: '_error.tsx',
+      parentLayoutId: undefined,
+    },
+  ],
+  notFounds: [
+    {
+      id: 'routes/_not-found',
+      kind: 'not-found',
+      scopePath: '/',
+      dir: '',
+      file: '_not-found.tsx',
+      parentLayoutId: undefined,
+    },
+  ],
+};
+
+const CLIENT_MANIFEST: ClientAssetManifest = {
+  entryScript: '/assets/main.js',
+  entryStyles: [],
+  routes: {},
+};
+
+describe('@cairn/server M6.4.1 native actions & form submissions', () => {
+  it('executes POST, PUT, PATCH, DELETE actions, parses URL-encoded/JSON/multipart File bodies, and revalidates loaders', async () => {
+    let layoutLoadCount = 0;
+    let routeLoadCount = 0;
+    const seenMethods: string[] = [];
+
+    const modules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': {
+          default: () => null,
+          loader: () => {
+            layoutLoadCount += 1;
+            return { layoutCount: layoutLoadCount };
+          },
+        },
+      },
+      routes: {
+        'routes/users/[id]': {
+          default: () => null,
+          validateSearch: (raw) => ({
+            mode: typeof raw['mode'] === 'string' ? raw['mode'] : 'std',
+          }),
+          loader: () => {
+            routeLoadCount += 1;
+            return { routeCount: routeLoadCount };
+          },
+          action: async ({
+            request,
+            params,
+            search,
+            context,
+          }: ActionArgs<Readonly<Record<string, string>>, unknown>) => {
+            seenMethods.push(request.method);
+            const ct = request.headers.get('content-type') ?? '';
+            if (ct.includes('application/x-www-form-urlencoded')) {
+              const fd = await request.formData();
+              return {
+                kind: 'urlencoded',
+                name: fd.get('name'),
+                id: params['id'],
+                search,
+                cookie: context.headers.get('cookie'),
+              };
+            }
+            if (ct.includes('multipart/form-data')) {
+              const fd = await request.formData();
+              const uploaded = fd.get('avatar');
+              return {
+                kind: 'multipart',
+                isFile: uploaded instanceof File,
+                fileName: uploaded instanceof File ? uploaded.name : null,
+                fileText: uploaded instanceof File ? await uploaded.text() : null,
+              };
+            }
+            if (ct.includes('application/json')) {
+              const json = (await request.json()) as { title: string };
+              return { kind: 'json', method: request.method, title: json.title };
+            }
+            return { kind: 'other', method: request.method };
+          },
+        },
+      },
+    };
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/',
+      render: (input: ServerRenderInput) =>
+        new Response(
+          JSON.stringify({
+            status: input.status,
+            loaderData: input.loaderData,
+            actionData: input.actionData,
+          }),
+          { status: input.status, headers: { 'content-type': 'text/html; charset=utf-8' } },
+        ),
+    });
+
+    // 1. URL-encoded POST
+    const formBody = new URLSearchParams({ name: 'Ada' });
+    const postRes = await handler(
+      new Request('https://example.com/users/42?mode=edit', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          cookie: 'session=abc',
+        },
+        body: formBody,
+      }),
+    );
+    expect(postRes.status).toBe(200);
+    expect(postRes.headers.get('content-type')).toContain('text/html');
+    const postJson = (await postRes.json()) as {
+      loaderData: Record<string, unknown>;
+      actionData: unknown;
+    };
+    expect(postJson.actionData).toEqual({
+      kind: 'urlencoded',
+      name: 'Ada',
+      id: '42',
+      search: { mode: 'edit' },
+      cookie: 'session=abc',
+    });
+    expect(postJson.loaderData).toEqual({
+      'routes/_layout': { layoutCount: 1 },
+      'routes/users/[id]': { routeCount: 1 },
+    });
+
+    // 2. Multipart File upload preserves File instance
+    const multipart = new FormData();
+    multipart.set('avatar', new File(['hello-bytes'], 'avatar.txt', { type: 'text/plain' }));
+    const mpRes = await handler(
+      new Request('https://example.com/users/42', {
+        method: 'POST',
+        body: multipart,
+      }),
+    );
+    expect(mpRes.status).toBe(200);
+    const mpJson = (await mpRes.json()) as { actionData: unknown };
+    expect(mpJson.actionData).toEqual({
+      kind: 'multipart',
+      isFile: true,
+      fileName: 'avatar.txt',
+      fileText: 'hello-bytes',
+    });
+
+    // 3. PUT / PATCH / DELETE with JSON body
+    for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      const res = await handler(
+        new Request('https://example.com/users/42', {
+          method,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title: `msg-${method}` }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { actionData: unknown };
+      expect(body.actionData).toEqual({ kind: 'json', method, title: `msg-${method}` });
+    }
+    expect(seenMethods).toEqual(['POST', 'POST', 'PUT', 'PATCH', 'DELETE']);
+  });
+
+  it('returns 404 for unmatched routes and 405 with accurate Allow header for unsupported methods', async () => {
+    const modules: RouteModuleRegistry = {
+      layouts: { 'routes/_layout': { default: () => null } },
+      routes: {
+        'routes/read-only': { default: () => null },
+        'routes/index': {
+          default: () => null,
+          action: () => ({ ok: true }),
+        },
+      },
+      notFounds: { 'routes/_not-found': { default: () => null } },
+    };
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/',
+      render: (input) => new Response(`status:${String(input.status)}`, { status: input.status }),
+    });
+
+    // Unmatched route on POST -> 404 (not 405)
+    const nfRes = await handler(
+      new Request('https://example.com/does-not-exist', { method: 'POST' }),
+    );
+    expect(nfRes.status).toBe(404);
+
+    // Matched route without action on POST -> 405 with Allow: GET, HEAD
+    const roRes = await handler(new Request('https://example.com/read-only', { method: 'POST' }));
+    expect(roRes.status).toBe(405);
+    expect(roRes.headers.get('allow')).toBe('GET, HEAD');
+
+    // Matched route with action on unsupported OPTIONS -> 405 with full Allow
+    const optRes = await handler(new Request('https://example.com/', { method: 'OPTIONS' }));
+    expect(optRes.status).toBe(405);
+    expect(optRes.headers.get('allow')).toBe('GET, HEAD, POST, PUT, PATCH, DELETE');
+  });
+
+  it('renders HTML with preserved 400/422 status and revalidated loaders on explicit validation Response.json', async () => {
+    let loaderCalls = 0;
+    const modules: RouteModuleRegistry = {
+      layouts: { 'routes/_layout': { default: () => null } },
+      routes: {
+        'routes/index': {
+          default: () => null,
+          loader: () => {
+            loaderCalls += 1;
+            return { items: ['a', 'b'], calls: loaderCalls };
+          },
+          action: () => Response.json({ errors: { email: 'Invalid' } }, { status: 422 }),
+        },
+      },
+    };
+
+    const renderSpy = vi.fn(
+      (input: ServerRenderInput) =>
+        new Response(
+          JSON.stringify({
+            status: input.status,
+            actionData: input.actionData,
+            loaderData: input.loaderData,
+          }),
+          { status: input.status, headers: { 'content-type': 'text/html; charset=utf-8' } },
+        ),
+    );
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/',
+      render: renderSpy,
+    });
+
+    const res = await handler(new Request('https://example.com/', { method: 'POST' }));
+    expect(res.status).toBe(422);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    const body = (await res.json()) as {
+      status: number;
+      actionData: unknown;
+      loaderData: Record<string, unknown>;
+    };
+    expect(body.status).toBe(422);
+    expect(body.actionData).toEqual({ errors: { email: 'Invalid' } });
+    expect(body.loaderData).toEqual({ 'routes/index': { items: ['a', 'b'], calls: 1 } });
+  });
+
+  it('preserves PRG redirects and skips loader revalidation on 404 or uncaught action errors', async () => {
+    let loaderCalls = 0;
+    const actionSpy = vi.fn();
+
+    const modules: RouteModuleRegistry = {
+      layouts: { 'routes/_layout': { default: () => null } },
+      errors: { 'routes/_error': { default: () => null } },
+      notFounds: { 'routes/_not-found': { default: () => null } },
+      routes: {
+        'routes/index': {
+          default: () => null,
+          loader: () => {
+            loaderCalls += 1;
+            return { loaded: true };
+          },
+          action: () => redirect('/done', 303),
+        },
+        'routes/users/[id]': {
+          default: () => null,
+          loader: () => {
+            loaderCalls += 1;
+            return { loaded: true };
+          },
+          action: ({ params }: ActionArgs) => {
+            if (params['id'] === '404') {
+              return new Response(null, { status: 404 });
+            }
+            throw new Error('ActionBoom');
+          },
+        },
+        'routes/read-only': {
+          default: () => null,
+          loader: () => ({ ok: true }),
+          action: actionSpy,
+        },
+      },
+    };
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/',
+      render: (input) =>
+        new Response(
+          `status:${String(input.status)}|actionData:${String(input.actionData)}|err:${input.error instanceof Error ? input.error.message : ''}`,
+          { status: input.status },
+        ),
+    });
+
+    // Redirect skips render & loader revalidation
+    const redirRes = await handler(new Request('https://example.com/', { method: 'POST' }));
+    expect(redirRes.status).toBe(303);
+    expect(redirRes.headers.get('location')).toBe('/done');
+    expect(loaderCalls).toBe(0);
+
+    // 404 action skips loader revalidation
+    const nfRes = await handler(new Request('https://example.com/users/404', { method: 'POST' }));
+    expect(nfRes.status).toBe(404);
+    expect(loaderCalls).toBe(0);
+
+    // Uncaught error skips loader revalidation and clears actionData
+    const errRes = await handler(new Request('https://example.com/users/500', { method: 'POST' }));
+    expect(errRes.status).toBe(500);
+    expect(await errRes.text()).toBe('status:500|actionData:undefined|err:ActionBoom');
+    expect(loaderCalls).toBe(0);
+
+    // Ordinary GET and HEAD do not invoke action
+    const getRes = await handler(new Request('https://example.com/read-only', { method: 'GET' }));
+    const headRes = await handler(new Request('https://example.com/read-only', { method: 'HEAD' }));
+    expect(getRes.status).toBe(200);
+    expect(headRes.status).toBe(200);
+    expect(actionSpy).not.toHaveBeenCalled();
+  });
+});
