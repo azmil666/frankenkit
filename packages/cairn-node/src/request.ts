@@ -1,11 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
-import { CairnError } from '@cairn/core';
+import { CairnError, resolveRequestOrigin, type CairnSecurityConfig } from '@cairn/core';
 
 export interface NodeRequestConversion {
   readonly request: Request;
   readonly cleanup: () => void;
+}
+
+export interface NodeRequestConversionOptions {
+  readonly security?: CairnSecurityConfig | undefined;
 }
 
 type NodeRequestInit = RequestInit & {
@@ -17,11 +21,12 @@ function isBodylessMethod(method: string): boolean {
   return upper === 'GET' || upper === 'HEAD';
 }
 
-function buildSafeRequestUrl(req: IncomingMessage): URL {
-  const rawHost = req.headers.host;
-  const host =
-    typeof rawHost === 'string' && rawHost.trim().length > 0 ? rawHost.trim() : 'localhost';
-  const protocol = 'encrypted' in req.socket && req.socket.encrypted ? 'https' : 'http';
+function buildSafeRequestUrl(req: IncomingMessage, security?: CairnSecurityConfig): URL {
+  const expectedOrigin = resolveRequestOrigin({
+    headers: req.headers,
+    encrypted: 'encrypted' in req.socket && Boolean(req.socket.encrypted),
+    security,
+  });
   const rawUrl = req.url ?? '/';
 
   if (rawUrl.startsWith('//') || rawUrl.includes('\\')) {
@@ -32,7 +37,6 @@ function buildSafeRequestUrl(req: IncomingMessage): URL {
   }
 
   let parsed: URL;
-  const expectedOrigin = `${protocol}://${host}`;
   try {
     parsed = new URL(rawUrl, expectedOrigin);
   } catch (error: unknown) {
@@ -44,10 +48,13 @@ function buildSafeRequestUrl(req: IncomingMessage): URL {
   }
 
   if (parsed.origin !== expectedOrigin) {
-    throw new CairnError(`Request URL "${rawUrl}" resolved outside expected host "${host}".`, {
-      code: 'CAIRN_BAD_REQUEST',
-      statusCode: 400,
-    });
+    throw new CairnError(
+      `Request URL "${rawUrl}" resolved outside expected origin "${expectedOrigin}".`,
+      {
+        code: 'CAIRN_BAD_REQUEST',
+        statusCode: 400,
+      },
+    );
   }
 
   return parsed;
@@ -61,8 +68,9 @@ function buildSafeRequestUrl(req: IncomingMessage): URL {
 export function nodeRequestToFetchRequest(
   req: IncomingMessage,
   res: ServerResponse,
+  options?: NodeRequestConversionOptions,
 ): NodeRequestConversion {
-  const url = buildSafeRequestUrl(req);
+  const url = buildSafeRequestUrl(req, options?.security);
   const method = (req.method ?? 'GET').toUpperCase();
 
   const headers = new Headers();

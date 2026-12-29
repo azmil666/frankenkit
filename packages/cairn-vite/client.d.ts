@@ -19,6 +19,7 @@ declare module 'virtual:cairn/client-manifest' {
 }
 
 declare module 'virtual:cairn/server-entry' {
+  import type { ResolvedCairnSecurityConfig } from '@cairn/core';
   import type { CairnServerBuild, ClientAssetManifest, ServerRenderer } from '@cairn/server';
   import type { RouteManifest, RouteModuleRegistry } from '@cairn/router';
 
@@ -26,6 +27,7 @@ declare module 'virtual:cairn/server-entry' {
   export const modules: RouteModuleRegistry;
   export const clientManifest: ClientAssetManifest;
   export const base: string;
+  export const security: ResolvedCairnSecurityConfig;
   export const render: ServerRenderer;
   export const build: CairnServerBuild;
   export default build;

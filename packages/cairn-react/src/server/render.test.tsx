@@ -455,7 +455,12 @@ describe('@cairn/react/server', () => {
       render: createCairnServerRenderer({ manifest: TEST_MANIFEST }),
     });
 
-    const res = await handler(new Request('https://example.com/', { method: 'POST' }));
+    const res = await handler(
+      new Request('https://example.com/', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
+    );
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('SavedFromPost');

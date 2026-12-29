@@ -4,6 +4,7 @@ export {
   type CairnServerBuild,
   type ClientAssetManifest,
   type ClientRouteAssetEntry,
+  type CreateCairnHandlerOptions,
   type ServerRenderer,
   type ServerRenderInput,
 } from './handler.js';

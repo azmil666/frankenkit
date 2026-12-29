@@ -361,7 +361,12 @@ describe('@cairn/react/client hydrateCairn', () => {
       render: createCairnServerRenderer({ manifest: MANIFEST }),
     });
 
-    const postRes = await handler(new Request('https://example.com/app/', { method: 'POST' }));
+    const postRes = await handler(
+      new Request('https://example.com/app/', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
+    );
     const html = await postRes.text();
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     const serverRoot = parsed.getElementById('root');

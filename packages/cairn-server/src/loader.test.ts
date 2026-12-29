@@ -337,7 +337,10 @@ describe('@cairn/server M6.3 loader execution & __cairn/data', () => {
 
     // POST to __cairn/data returns 405
     const postRes = await handler(
-      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fplain', { method: 'POST' }),
+      new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fplain', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
     );
     expect(postRes.status).toBe(405);
   });

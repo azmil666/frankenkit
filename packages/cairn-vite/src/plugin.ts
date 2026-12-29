@@ -328,7 +328,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
     },
     async load(id) {
       if (id === RESOLVED_VIRTUAL_SERVER_ENTRY_ID) {
-        return generateVirtualServerEntryModule(resolvedBase);
+        return generateVirtualServerEntryModule(resolvedBase, resolved.security);
       }
       if (id === RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID) {
         if (activeServer) {

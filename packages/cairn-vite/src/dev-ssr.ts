@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
+import { CairnError, resolveRequestOrigin, type CairnSecurityConfig } from '@cairn/core';
 import { matchRoutes, normalizeBase, stripBase, type RouteMatchResult } from '@cairn/router';
 import {
   createCairnHandler,
@@ -137,11 +138,39 @@ async function warmupSsrModules(match: RouteMatchResult, build: CairnServerBuild
   await Promise.all(loaders);
 }
 
-function toWebRequest(req: Connect.IncomingMessage, signal: AbortSignal): Request {
-  const host = req.headers.host ?? 'localhost';
-  const protocol = 'encrypted' in req.socket && req.socket.encrypted ? 'https' : 'http';
+function toWebRequest(
+  req: Connect.IncomingMessage,
+  signal: AbortSignal,
+  security?: CairnSecurityConfig,
+): Request {
+  const expectedOrigin = resolveRequestOrigin({
+    headers: req.headers,
+    encrypted: 'encrypted' in req.socket && Boolean(req.socket.encrypted),
+    security,
+  });
   const rawPath = req.originalUrl ?? req.url ?? '/';
-  const url = new URL(rawPath, `${protocol}://${host}`);
+  if (rawPath.startsWith('//') || rawPath.includes('\\')) {
+    throw new CairnError(`Malformed request URL "${rawPath}".`, {
+      code: 'CAIRN_BAD_REQUEST',
+      statusCode: 400,
+    });
+  }
+  let url: URL;
+  try {
+    url = new URL(rawPath, expectedOrigin);
+  } catch (error: unknown) {
+    throw new CairnError(`Invalid request URL "${rawPath}".`, {
+      code: 'CAIRN_BAD_REQUEST',
+      statusCode: 400,
+      cause: error,
+    });
+  }
+  if (url.origin !== expectedOrigin) {
+    throw new CairnError(
+      `Request URL "${rawPath}" resolved outside expected origin "${expectedOrigin}".`,
+      { code: 'CAIRN_BAD_REQUEST', statusCode: 400 },
+    );
+  }
 
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
@@ -218,7 +247,7 @@ export function createDevSsrMiddleware(
           throw new Error('[cairn] virtual:cairn/server-entry did not export a default build.');
         }
 
-        const request = toWebRequest(req, controller.signal);
+        const request = toWebRequest(req, controller.signal, baseBuild.security);
         const url = new URL(request.url);
         const normalizedBase = normalizeBase(baseBuild.base);
         const strippedPathname = stripBase(url.pathname, normalizedBase);
@@ -309,6 +338,14 @@ export function createDevSsrMiddleware(
           reader.releaseLock();
         }
       } catch (error: unknown) {
+        if (error instanceof CairnError && error.statusCode === 400) {
+          if (!res.headersSent && !res.writableEnded) {
+            res.statusCode = 400;
+            res.setHeader('content-type', 'text/plain; charset=utf-8');
+            res.end(error.message);
+          }
+          return;
+        }
         if (error instanceof Error) {
           ssrEnvFixStacktrace(server, error);
         }

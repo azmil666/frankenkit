@@ -173,6 +173,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
       new Request('https://example.com/users/42?mode=edit', {
         method: 'POST',
         headers: {
+          origin: 'https://example.com',
           'content-type': 'application/x-www-form-urlencoded',
           cookie: 'session=abc',
         },
@@ -203,6 +204,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const mpRes = await handler(
       new Request('https://example.com/users/42', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
         body: multipart,
       }),
     );
@@ -220,7 +222,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
       const res = await handler(
         new Request('https://example.com/users/42', {
           method,
-          headers: { 'content-type': 'application/json' },
+          headers: { origin: 'https://example.com', 'content-type': 'application/json' },
           body: JSON.stringify({ title: `msg-${method}` }),
         }),
       );
@@ -254,12 +256,20 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
 
     // Unmatched route on POST -> 404 (not 405)
     const nfRes = await handler(
-      new Request('https://example.com/does-not-exist', { method: 'POST' }),
+      new Request('https://example.com/does-not-exist', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
     );
     expect(nfRes.status).toBe(404);
 
     // Matched route without action on POST -> 405 with Allow: GET, HEAD
-    const roRes = await handler(new Request('https://example.com/read-only', { method: 'POST' }));
+    const roRes = await handler(
+      new Request('https://example.com/read-only', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
+    );
     expect(roRes.status).toBe(405);
     expect(roRes.headers.get('allow')).toBe('GET, HEAD');
 
@@ -305,7 +315,12 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
       render: renderSpy,
     });
 
-    const res = await handler(new Request('https://example.com/', { method: 'POST' }));
+    const res = await handler(
+      new Request('https://example.com/', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
+    );
     expect(res.status).toBe(422);
     expect(res.headers.get('content-type')).toContain('text/html');
     const body = (await res.json()) as {
@@ -369,18 +384,33 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     });
 
     // Redirect skips render & loader revalidation
-    const redirRes = await handler(new Request('https://example.com/', { method: 'POST' }));
+    const redirRes = await handler(
+      new Request('https://example.com/', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
+    );
     expect(redirRes.status).toBe(303);
     expect(redirRes.headers.get('location')).toBe('/done');
     expect(loaderCalls).toBe(0);
 
     // 404 action skips loader revalidation
-    const nfRes = await handler(new Request('https://example.com/users/404', { method: 'POST' }));
+    const nfRes = await handler(
+      new Request('https://example.com/users/404', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
+    );
     expect(nfRes.status).toBe(404);
     expect(loaderCalls).toBe(0);
 
     // Uncaught error skips loader revalidation and clears actionData
-    const errRes = await handler(new Request('https://example.com/users/500', { method: 'POST' }));
+    const errRes = await handler(
+      new Request('https://example.com/users/500', {
+        method: 'POST',
+        headers: { origin: 'https://example.com' },
+      }),
+    );
     expect(errRes.status).toBe(500);
     expect(await errRes.text()).toBe('status:500|actionData:undefined|err:ActionBoom');
     expect(loaderCalls).toBe(0);
@@ -467,6 +497,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const nativeValRes = await handler(
       new Request('https://example.com/app/users/7', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
         body: new URLSearchParams({ mode: 'validate' }),
       }),
     );
@@ -479,6 +510,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
       const res = await handler(
         new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7%3Ftab%3Dbio', {
           method,
+          headers: { origin: 'https://example.com' },
           body: new URLSearchParams({ name: 'Ada' }),
         }),
       );
@@ -498,6 +530,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const dataValRes = await handler(
       new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
         body: new URLSearchParams({ mode: 'validate' }),
       }),
     );
@@ -517,6 +550,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const redirRes = await handler(
       new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
         body: new URLSearchParams({ mode: 'redirect' }),
       }),
     );
@@ -532,6 +566,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const nfRes = await handler(
       new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
         body: new URLSearchParams({ mode: 'not-found' }),
       }),
     );
@@ -541,6 +576,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const unauthRes = await handler(
       new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
         body: new URLSearchParams({ mode: 'unauthorized' }),
       }),
     );
@@ -554,6 +590,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const boomRes = await handler(
       new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fusers%2F7', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
         body: new URLSearchParams({ mode: 'boom' }),
       }),
     );
@@ -569,6 +606,7 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     const noActionRes = await handler(
       new Request('https://example.com/app/__cairn/data?url=%2Fapp%2Fread-only', {
         method: 'POST',
+        headers: { origin: 'https://example.com' },
       }),
     );
     expect(noActionRes.status).toBe(405);

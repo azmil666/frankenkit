@@ -172,6 +172,15 @@ describe('@cairn/vite', () => {
         emptyOutDir: undefined,
         manifest: false,
       },
+      security: {
+        maxBodyBytes: 1_048_576,
+        csrf: {
+          enabled: true,
+          allowedOrigins: [],
+        },
+        origin: undefined,
+        trustProxy: false,
+      },
     });
     expect(loaded.routesDirAbsolute).toBe(path.join(dir, 'app/routes'));
     expect(loaded.outDirAbsolute).toBe(path.join(dir, 'dist'));

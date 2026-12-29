@@ -2,7 +2,7 @@ import { access } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CairnError } from '@cairn/core';
+import { CairnError, resolveSecurityConfig, type CairnSecurityConfig } from '@cairn/core';
 import { createCairnHandler, type CairnServerBuild } from '@cairn/server';
 import { nodeRequestToFetchRequest } from './request.js';
 import { sendFetchResponse } from './response.js';
@@ -24,6 +24,7 @@ export interface StartNodeServerOptions {
   readonly port?: number;
   readonly shutdownTimeoutMs?: number;
   readonly handleSignals?: boolean;
+  readonly security?: CairnSecurityConfig | undefined;
   readonly log?: (message: string) => void;
   readonly logError?: (message: string) => void;
 }
@@ -123,7 +124,8 @@ export async function startNodeServer(options?: StartNodeServerOptions): Promise
     });
   }
 
-  const handler = createCairnHandler(serverBuild);
+  const effectiveSecurity = resolveSecurityConfig(serverBuild.security, options?.security);
+  const handler = createCairnHandler(serverBuild, { security: effectiveSecurity });
   let isShuttingDown = false;
 
   const requestListener = (req: IncomingMessage, res: ServerResponse): void => {
@@ -147,7 +149,7 @@ export async function startNodeServer(options?: StartNodeServerOptions): Promise
           return;
         }
 
-        const converted = nodeRequestToFetchRequest(req, res);
+        const converted = nodeRequestToFetchRequest(req, res, { security: effectiveSecurity });
         cleanupRequest = converted.cleanup;
         const response = await handler(converted.request);
         await sendFetchResponse(response, req, res);

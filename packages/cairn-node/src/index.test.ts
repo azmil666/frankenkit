@@ -431,4 +431,80 @@ describe('@cairn/node production server & static assets', () => {
     activeNodeServers.push(serverWithTimeout);
     await serverWithTimeout.close();
   });
+
+  it('enforces explicit origin, trustProxy, and CSRF across Node HTTP requests', async () => {
+    const { appDir, outDir } = await createAndBuildSsrApp('/');
+
+    // 1. Default trustProxy: false ignores X-Forwarded-* and rejects mismatched https Origin
+    const directServer = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(directServer);
+
+    const directSpoofRes = await fetch(`${directServer.url}does-not-exist`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://127.0.0.1',
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': '127.0.0.1',
+      },
+    });
+    expect(directSpoofRes.status).toBe(403);
+
+    // 2. trustProxy: true derives https://proxy.example from forwarded headers
+    const proxyServer = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      security: { trustProxy: true },
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(proxyServer);
+
+    const badProxyRes = await fetch(proxyServer.url, {
+      method: 'POST',
+      headers: {
+        origin: 'https://proxy.example',
+        'x-forwarded-proto': 'https, http',
+      },
+    });
+    expect(badProxyRes.status).toBe(400);
+
+    const okProxyRes = await fetch(`${proxyServer.url}unmatched-path`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://proxy.example',
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': 'proxy.example',
+      },
+    });
+    // Passed CSRF (did not return 403); unmatched route returns 404
+    expect(okProxyRes.status).toBe(404);
+
+    // 3. Explicit security.origin overrides Host and forwarded headers
+    const explicitOriginServer = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      security: { origin: 'https://canonical.example', trustProxy: true },
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(explicitOriginServer);
+
+    const explicitOkRes = await fetch(`${explicitOriginServer.url}unmatched-path`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://canonical.example',
+        'x-forwarded-proto': 'http',
+        'x-forwarded-host': 'other.example',
+      },
+    });
+    expect(explicitOkRes.status).toBe(404);
+  });
 });

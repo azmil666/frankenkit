@@ -486,6 +486,7 @@ export default function SubmitRoute({
     const postRes = await fetch(`${baseOrigin}/app/submit`, {
       method: 'POST',
       headers: {
+        origin: baseOrigin,
         cookie: 'dev_sess=42',
       },
       body: new URLSearchParams({ name: 'Ada' }),
@@ -499,7 +500,7 @@ export default function SubmitRoute({
       `${baseOrigin}/app/__cairn/data?url=${encodeURIComponent('/app/submit')}`,
       {
         method: 'POST',
-        headers: { cookie: 'dev_sess=99' },
+        headers: { origin: baseOrigin, cookie: 'dev_sess=99' },
         body: new URLSearchParams({ name: 'Grace' }),
       },
     );
@@ -509,5 +510,78 @@ export default function SubmitRoute({
       loaderData: {},
       search: {},
     });
+  });
+
+  it('propagates cairn.config.ts security settings to dev SSR and enforces CSRF + trustProxy', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true, base: '/app/' });
+    await writeFile(
+      path.join(appDir, 'cairn.config.ts'),
+      `import { defineConfig } from '@cairn/core';
+
+export default defineConfig({
+  ssr: true,
+  base: '/app/',
+  security: {
+    trustProxy: true,
+  },
+});
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/submit.tsx'),
+      `import type { ActionArgs } from '@cairn/router';
+
+export async function action({ request }: ActionArgs) {
+  return { url: request.url };
+}
+
+export default function SubmitRoute() {
+  return <div>submit</div>;
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const baseOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+
+    // Missing Origin/Referer/Sec-Fetch-Site -> 403
+    const blockedRes = await fetch(`${baseOrigin}/app/submit`, { method: 'POST' });
+    expect(blockedRes.status).toBe(403);
+
+    // Trusted HTTPS proxy termination -> 200 with https://proxy.example in request.url
+    const proxyRes = await fetch(
+      `${baseOrigin}/app/__cairn/data?url=${encodeURIComponent('/app/submit')}`,
+      {
+        method: 'POST',
+        headers: {
+          origin: 'https://proxy.example',
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'proxy.example',
+        },
+      },
+    );
+    expect(proxyRes.status).toBe(200);
+    expect(await proxyRes.json()).toEqual({
+      actionData: { url: 'https://proxy.example/app/submit' },
+      loaderData: {},
+      search: {},
+    });
+
+    // Conflicting forwarded proto -> 400
+    const badProxyRes = await fetch(`${baseOrigin}/app/submit`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://proxy.example',
+        'x-forwarded-proto': 'https, http',
+      },
+    });
+    expect(badProxyRes.status).toBe(400);
   });
 });

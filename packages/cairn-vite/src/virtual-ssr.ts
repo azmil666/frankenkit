@@ -1,3 +1,4 @@
+import { resolveSecurityConfig, type ResolvedCairnSecurityConfig } from '@cairn/core';
 import type { ClientAssetManifest } from '@cairn/server';
 
 export const VIRTUAL_SERVER_ENTRY_ID = 'virtual:cairn/server-entry';
@@ -9,13 +10,17 @@ export const RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID = '\0virtual:cairn/client-manif
 /**
  * Generates the SSR server entry virtual module exporting `CairnServerBuild`.
  */
-export function generateVirtualServerEntryModule(base: string): string {
+export function generateVirtualServerEntryModule(
+  base: string,
+  security: ResolvedCairnSecurityConfig = resolveSecurityConfig(),
+): string {
   return [
     "import { createCairnServerRenderer } from '@cairn/react/server';",
     "import { manifest, modules } from 'virtual:cairn/routes';",
     "import clientManifest from 'virtual:cairn/client-manifest';",
     '',
     `export const base = ${JSON.stringify(base)};`,
+    `export const security = ${JSON.stringify(security)};`,
     'export const render = createCairnServerRenderer();',
     'export { manifest, modules, clientManifest };',
     '',
@@ -25,6 +30,7 @@ export function generateVirtualServerEntryModule(base: string): string {
     '  clientManifest,',
     '  base,',
     '  render,',
+    '  security,',
     '};',
     '',
     'export default build;',

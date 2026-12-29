@@ -1,4 +1,4 @@
-import { CairnError } from '@cairn/core';
+import { CairnError, resolveSecurityConfig, type CairnSecurityConfig } from '@cairn/core';
 import {
   matchRoutes,
   normalizeBase,
@@ -16,6 +16,7 @@ import {
   type RouteModuleRegistry,
 } from '@cairn/router';
 import { runWithRequestContext, type RequestContext } from './context.js';
+import { validateCsrfRequest } from './csrf.js';
 
 /**
  * Client asset entry metadata emitted during an SSR production build.
@@ -67,6 +68,14 @@ export interface CairnServerBuild {
   readonly clientManifest: ClientAssetManifest;
   readonly base: string;
   readonly render?: ServerRenderer | undefined;
+  readonly security?: CairnSecurityConfig | undefined;
+}
+
+/**
+ * Runtime options for `createCairnHandler()`.
+ */
+export interface CreateCairnHandlerOptions {
+  readonly security?: CairnSecurityConfig | undefined;
 }
 
 function isLoader<T>(entry: T | (() => Promise<T>)): entry is () => Promise<T> {
@@ -569,13 +578,30 @@ async function handleDataEndpointRequest(
  */
 export function createCairnHandler(
   build: CairnServerBuild,
+  options?: CreateCairnHandlerOptions,
 ): (request: Request, platformContext?: unknown) => Promise<Response> {
   const base = normalizeBase(build.base);
   const dataEndpointPath = base === '/' ? '/__cairn/data' : `${base}/__cairn/data`;
+  const effectiveSecurity = resolveSecurityConfig(build.security, options?.security);
 
   return async (request: Request, platformContext?: unknown): Promise<Response> => {
     const url = new URL(request.url);
-    if (url.pathname === dataEndpointPath) {
+    const isDataEndpoint = url.pathname === dataEndpointPath;
+
+    const effectiveOrigin = effectiveSecurity.origin ?? url.origin;
+    const csrfResult = validateCsrfRequest(request, effectiveOrigin, effectiveSecurity.csrf);
+    if (!csrfResult.allowed) {
+      const message = csrfResult.reason ?? 'Forbidden';
+      if (isDataEndpoint) {
+        return Response.json({ __cairnError: true, message, status: 403 }, { status: 403 });
+      }
+      return new Response(message, {
+        status: 403,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
+    }
+
+    if (isDataEndpoint) {
       return handleDataEndpointRequest(request, url, base, build, platformContext);
     }
 
