@@ -11,7 +11,10 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M1.0 — Repository Foundation (Current)
+> [!NOTE]
+> **Current Position**: Post-M6 (pre-beta). Milestones M1–M6 are implemented and verified; M7–M9 below remain unstarted future work.
+
+## M1 — Repository Foundation _(Completed)_
 
 **Goal**: Establish the monorepo, tooling, documentation, initial package boundaries, CLI entrypoint, and minimal React + TypeScript project scaffolding.
 
@@ -29,7 +32,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M2 — Development Engine, Vite Integration, `cairn dev`, HMR & Configuration Loading
+## M2 — Development Engine, Vite Integration, `cairn dev`, HMR & Configuration Loading _(Completed)_
 
 **Goal**: Implement the Vite 8 development engine in `@cairn/vite`, configuration loading, `cairn dev`, and React Fast Refresh HMR.
 
@@ -41,7 +44,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M3 — File-Based Routing & Typegen
+## M3 — File-Based Routing & Typegen _(Completed)_
 
 **Goal**: Implement client-side file-based routing in `@cairn/router`, Vite virtual-module integration in `@cairn/vite`, and out-of-band TypeScript type generation in `.cairn/types/`.
 
@@ -56,7 +59,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M4 — Production Build
+## M4 — Production Build _(Completed)_
 
 **Goal**: Implement the client production build pipeline, configuration options, and `cairn build` CLI command using Vite 8 + Rolldown.
 
@@ -70,7 +73,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M5 — SSR & Hydration
+## M5 — SSR & Hydration _(Completed)_
 
 **Goal**: Implement opt-in Server-Side Rendering (`ssr: true`), client hydration, Web Fetch request runtime, and Node production serving using stable React 19 APIs (`renderToPipeableStream`, `hydrateRoot`).
 
@@ -93,31 +96,28 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M6 — Route Data Loading, Mutations & AST Server-Export Stripping (Immediate Next Milestone)
+## M6 — Route Data Loading, Mutations, AST Stripping & Security Hardening _(Completed)_
 
-- **Objective**: Enable routes to load server data, handle form/POST mutations with progressive enhancement, and safely co-locate `loader`/`action` exports inside route files without leaking server code into client bundles.
-- **User Problem**: Currently, route components in `app/routes/` are bundled for both SSR and client hydration, preventing server-only data fetching inside routes.
+- **Objective**: Enable routes to load server data, handle form/POST mutations with progressive enhancement, safely co-locate `loader`/`action` exports inside route files without leaking server code into client bundles, and enforce baseline HTTP security defaults.
 - **Scope**:
-  - **M6.1** _(Done)_: Core `LoaderArgs`/`ActionArgs`, `SearchValidator`, `CairnHydrationData` extension, and `.cairn/types/` `loaderData`/`search` inference (`@cairn/core`, `@cairn/router`, `@cairn/react`).
-  - **M6.2** _(Done)_: AST route-module stripping (`loader`/`action` + iterative unused-binding/import pruning via Vite `this.parse` + `applyRemovalsWithMap`) & boundary integration (`@cairn/vite`).
-  - **M6.3** _(Done)_: Parallel `loader` execution in `createCairnHandler()`, SSR hydration, `useLoaderData()`/`useSearch()`, and `${base}__cairn/data` client navigation (`@cairn/server`, `@cairn/react`, `@cairn/router`, `@cairn/vite`).
+  - **M6.1** _(Done)_: Core `LoaderArgs`/`ActionArgs`, `SearchValidator`, `CairnHydrationData` extension, and `.cairn/types/` `loaderData`/`search`/`actionData` inference (`@cairn/core`, `@cairn/router`, `@cairn/react`).
+  - **M6.2** _(Done)_: AST route-module stripping (`loader`/`action` + iterative unused-binding/import pruning via Vite `this.parse`, custom lexical-scope AST walker, and `applyRemovalsWithMap()`) & boundary integration (`@cairn/vite`).
+  - **M6.3** _(Done)_: Parallel `loader` execution in `createCairnHandler()`, SSR hydration with browser-history preservation, `useLoaderData()`/`useSearch()`, `${base}__cairn/data` client navigation, and shared `assertJsonSerializable()` validation (`@cairn/core`, `@cairn/server`, `@cairn/react`, `@cairn/router`, `@cairn/vite`).
   - **M6.4** _(Done)_: `action` execution (`POST`/`PUT`/`PATCH`/`DELETE`), `<Form>` progressive enhancement, `useSubmit()`, `useActionData()`, `useNavigation()`, parallel active-tree revalidation, and `dev-ssr.ts` streaming body forwarding (`@cairn/server`, `@cairn/router`, `@cairn/react`, `@cairn/vite`).
-  - **M6.5** _(M6.5.1 Architecture & Contracts Documented; M6.5.2–M6.5.4 Pending)_:
-    - **M6.5.1** _(Done — Docs)_: Security architecture, `CairnConfig.security` contract, `ADR-016`, and spec alignment.
-    - **M6.5.2** _(Pending)_: Strict CSRF (`Origin`/`Referer`/`Sec-Fetch-Site`) & reverse-proxy origin/`trustProxy` enforcement (`@cairn/core`, `@cairn/server`, `@cairn/node`, `@cairn/vite`).
-    - **M6.5.3** _(Pending)_: Streaming `maxBodyBytes` (`413`) enforcement (`@cairn/node`, `@cairn/vite`, `@cairn/server`, `@cairn/router`).
-    - **M6.5.4** _(Pending)_: Production `5xx` error sanitization (`mode` contract across `@cairn/vite`, `@cairn/server`, `@cairn/react`) and security Playwright E2E suite (`e2e/`).
+  - **M6.5** _(Done)_:
+    - **M6.5.1** _(Done)_: Security architecture, `CairnConfig.security` contract, `ADR-016`, and spec alignment.
+    - **M6.5.2** _(Done)_: Strict CSRF (`Origin`/`Referer`/`Sec-Fetch-Site`) & reverse-proxy `origin`/`trustProxy` enforcement (`@cairn/core`, `@cairn/server`, `@cairn/node`, `@cairn/vite`).
+    - **M6.5.3** _(Done)_: Streaming `maxBodyBytes` (`1 MiB` default, `400` on invalid `Content-Length`, `413` on oversized bodies) enforcement (`@cairn/node`, `@cairn/vite`, `@cairn/server`).
+    - **M6.5.4** _(Done)_: Production `500–599` error sanitization (preserving valid 5xx `CairnError.statusCode` across native and `__cairn/data` responses) and security Playwright E2E suite (`e2e/security.spec.ts`).
 - **Architecture & ADRs**: `research/architecture/m6-route-data-and-mutations-specification.md`, `research/architecture/m6-server-client-module-transformation.md`, `ADR-012`, `ADR-013`, `ADR-014`, `ADR-015`, `ADR-016`.
-- **Dependencies**: M5 (`@cairn/server`, `@cairn/react`, `@cairn/vite`, `@cairn/router`).
-- **Acceptance Criteria**: Client bundles contain zero `loader`/`action` code or server-only imports; `POST` `<Form>` works with and without JS; typed `loaderData` and search params pass `tsc --noEmit`; E2E tests cover loader errors, redirects, and revalidation.
-- **Explicit Non-Goals**: `defineServerFn` RPC, API `route.ts` endpoints, SSG, or RSC.
+- **Explicitly Deferred**: Fetcher-style non-navigating `<Form navigate={false}>`, `defineServerFn` RPC, API `route.ts` endpoints, SSG, and RSC.
 
 ---
 
-## M7 — API Routes, Request Middleware & Security Hardening
+## M7 — API Routes, Request Middleware & Production Hardening
 
-- **Objective**: Support standalone HTTP endpoints and composable request middleware while hardening static serving and environment-variable separation.
-- **User Problem**: Applications need JSON/webhook endpoints, auth/session middleware, and production-grade security defaults.
+- **Objective**: Support standalone HTTP endpoints and composable request middleware while hardening static serving, scaffolding, and environment-variable separation.
+- **User Problem**: Applications need JSON/webhook endpoints, auth/session middleware, SSR project scaffolding, and stricter filesystem/env boundaries.
 - **Scope**:
   - `route.ts` API endpoints (`GET`, `POST`, etc.) and request middleware in `@cairn/server`.
   - `@cairn/node` static file `open()`/`realCandidate` hardening, active-stream shutdown-timeout test, and documented `VITE_*` vs. server env separation.
@@ -128,21 +128,20 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M8 — Performance Benchmarking, Bundle Diagnostics & Compatibility
+## M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility
 
-- **Objective**: Measure Cairn against reference frameworks with reproducible benchmarks and verify React ecosystem compatibility.
-- **User Problem**: Performance claims and bundle efficiency are currently unmeasured.
+- **Objective**: Measure Cairn against reference frameworks with reproducible benchmarks and verify React ecosystem and cross-platform CI compatibility.
+- **User Problem**: Performance claims, bundle efficiency, and Windows compatibility are currently unmeasured or unverified.
 - **Scope**:
   - Automated benchmark suite (dev startup, HMR latency, build time, initial JS payload, SSR throughput, memory).
   - Route-level bundle size reporting and dependency diagnostics in `cairn build`.
-  - Third-party React library compatibility smoke tests (state, UI primitives, query clients) and Docker deployment verification.
+  - Third-party React library compatibility smoke tests (state, UI primitives, query clients), Windows CI, and Docker deployment verification.
 - **Dependencies**: M6–M7.
-- **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks and third-party library smoke tests.
+- **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks, third-party library smoke tests, and Windows verification.
 - **Explicit Non-Goals**: Speculative AI optimization rewrites or silent rendering-mode mutations.
 
 ---
 
-## M9 — Optional / Deferred Exploration (SSG, Selective Hydration, Non-Node Adapters)
+## M9 — Optional / Deferred Exploration (RPC, SSG, Selective Hydration, Non-Node Adapters)
 
-- **Objective**: Evaluate per-route static prerendering (`prerender`), selective/island hydration, `defineServerFn` RPC, and non-Node Fetch adapters (Cloudflare Workers, Bun, Deno) only after M6–M8 stabilize.
-- **Explicit Non-Goals**: RSC (`react-server-dom-*`) until upstream tooling and ecosystem stability justify the complexity.
+- **Objective**: Evaluate `defineServerFn` server-function RPC, per-route static prerendering (`prerender`), selective/island hydration, non-Node Fetch adapters (Cloudflare Workers, Bun, Deno), and React Server Components only after M6–M8 stabilize.

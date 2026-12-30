@@ -26,8 +26,8 @@ By default (`ssr: false`), Cairn builds a client-rendered Single Page Applicatio
 
 ### Currently Supported vs. Deferred
 
-- **Supported in M5**: Opt-in `ssr: true`, streaming SSR (`renderToPipeableStream`), client hydration (`hydrateCairn`), `<Html>` / `<Head>` / `<Meta>` / `<Links>` / `<Scripts>`, `getRequestContext()`, `redirect()`, 404/500 boundaries, `base` path parity, `cairn/server-only` / `cairn/client-only` / `*.server.*` / `*.client.*` guards, dev CSS FOUC prevention, and `@cairn/node` + `cairn start`.
-- **Deferred (not yet implemented)**: Route `loader`/`action` functions, AST server-export stripping, `defineServerFn` RPC, static site generation (SSG), React Server Components (RSC), middleware framework, and non-Node adapters.
+- **Supported**: Opt-in `ssr: true`, streaming SSR (`renderToPipeableStream`), client hydration (`hydrateCairn`), `<Html>` / `<Head>` / `<Meta>` / `<Links>` / `<Scripts>`, co-located route `loader` / `action` / `validateSearch` with client AST export stripping (`cairn:route-strip`), `${base}__cairn/data` client navigation & parallel active-tree revalidation, native & enhanced `<Form>` / `useSubmit()` / `useActionData()` / `useNavigation()`, `getRequestContext()`, `redirect()`, 404/405/5xx boundaries, `base` path parity, `cairn/server-only` / `cairn/client-only` / `*.server.*` / `*.client.*` guards, dev CSS FOUC prevention, CSRF / origin / body-limit / production 5xx sanitization (`security`), and `@cairn/node` + `cairn start`.
+- **Deferred (not yet implemented)**: Fetcher-style `<Form navigate={false}>`, `defineServerFn` RPC, `route.ts` API endpoints, static site generation (SSG), React Server Components (RSC), middleware framework, and non-Node adapters.
 
 ---
 
@@ -122,7 +122,7 @@ pnpm build      # runs: cairn typegen && tsc --noEmit && cairn build
 pnpm start      # runs: cairn start
 ```
 
-Open `http://127.0.0.1:3000/` (production) or `http://127.0.0.1:5173/` (development).
+Open `http://localhost:3000/` (or `http://127.0.0.1:3000/` when `--host 127.0.0.1` is passed).
 
 ---
 
@@ -130,21 +130,35 @@ Open `http://127.0.0.1:3000/` (production) or `http://127.0.0.1:5173/` (developm
 
 ### `cairn.config.ts` Options
 
-| Option              | Type                              | Default        | Description                                                         |
-| ------------------- | --------------------------------- | -------------- | ------------------------------------------------------------------- |
-| `ssr`               | `boolean`                         | `false`        | Enables SSR dev middleware, multi-env SSR build, and `cairn start`. |
-| `routesDir`         | `string`                          | `'app/routes'` | Directory containing file-based routes, relative to project root.   |
-| `outDir`            | `string`                          | `'dist'`       | Output root (`dist/client` and `dist/server` when `ssr: true`).     |
-| `base`              | `string`                          | `'/'`          | Public base path for router matching, SSR links, and static assets. |
-| `server.host`       | `string`                          | `'127.0.0.1'`  | Dev server hostname (`cairn dev`).                                  |
-| `server.port`       | `number`                          | `5173`         | Dev server preferred port (`cairn dev`).                            |
-| `build.sourcemap`   | `boolean \| 'inline' \| 'hidden'` | `false`        | Production sourcemap emission.                                      |
-| `build.minify`      | `boolean`                         | `true`         | Production minification.                                            |
-| `build.emptyOutDir` | `boolean \| undefined`            | `undefined`    | Delegates to Vite's default `outDir` cleaning behavior.             |
-| `build.manifest`    | `boolean`                         | `false`        | Always forced `true` for the `client` environment when `ssr: true`. |
+| Option                         | Type                              | Default        | Description                                                                      |
+| ------------------------------ | --------------------------------- | -------------- | -------------------------------------------------------------------------------- |
+| `ssr`                          | `boolean`                         | `false`        | Enables SSR dev middleware, multi-env SSR build, and `cairn start`.              |
+| `routesDir`                    | `string`                          | `'app/routes'` | Directory containing file-based routes, relative to project root.                |
+| `outDir`                       | `string`                          | `'dist'`       | Output root (`dist/client` and `dist/server` when `ssr: true`).                  |
+| `base`                         | `string`                          | `'/'`          | Public base path for router matching, SSR links, and static assets.              |
+| `server.host`                  | `string`                          | `'localhost'`  | Dev server hostname (`cairn dev`).                                               |
+| `server.port`                  | `number`                          | `3000`         | Dev server preferred port (`cairn dev`).                                         |
+| `build.sourcemap`              | `boolean \| 'inline' \| 'hidden'` | `false`        | Production sourcemap emission.                                                   |
+| `build.minify`                 | `boolean`                         | `true`         | Production minification.                                                         |
+| `build.emptyOutDir`            | `boolean \| undefined`            | `undefined`    | Delegates to Vite's default `outDir` cleaning behavior.                          |
+| `build.manifest`               | `boolean`                         | `false`        | Always forced `true` for the `client` environment when `ssr: true`.              |
+| `security.maxBodyBytes`        | `number`                          | `1_048_576`    | Maximum mutation request body size in bytes (`1 MiB` default).                   |
+| `security.csrf.enabled`        | `boolean`                         | `true`         | Enables strict CSRF validation on `POST`, `PUT`, `PATCH`, `DELETE` requests.     |
+| `security.csrf.allowedOrigins` | `readonly string[]`               | `[]`           | Explicit cross-origin HTTP(S) origins permitted to submit mutations.             |
+| `security.origin`              | `string \| undefined`             | `undefined`    | Explicit public HTTP(S) origin (`scheme://host[:port]`), overriding proxy/Host.  |
+| `security.trustProxy`          | `boolean`                         | `false`        | Opt-in to trust `X-Forwarded-Proto` and `X-Forwarded-Host` from a reverse proxy. |
 
 > [!IMPORTANT]
-> When a `vite.config.*` file is present, `ssr: true` must still be declared in `cairn.config.ts` and wired via `cairn({ config: cairnConfig })` (or passed via `buildProject({ ssr: true })`). Defining `ssr: true` solely inline inside `vite.config.*` without `cairn.config.*` is not supported.
+> When a `vite.config.*` file is present, `ssr: true` and `security` settings must be declared in `cairn.config.ts` and wired via `cairn({ config: cairnConfig })` (or passed via `buildProject({ ssr: true })`). Defining `ssr: true` solely inline inside `vite.config.*` without `cairn.config.*` is not supported.
+
+### Security Configuration & Runtime Behavior
+
+Security defaults are resolved with precedence: **runtime override (`createCairnHandler(..., { security })` / `startNodeServer(..., { security })`) > `CairnServerBuild.security` (from `cairn.config.ts`) > defaults**.
+
+- **Origin resolution**: Explicit `security.origin` (HTTP(S) only, no path/query/fragment/credentials) takes highest precedence. Otherwise, when `security.trustProxy` is `true`, `@cairn/node` and dev SSR validate `X-Forwarded-Proto` and `X-Forwarded-Host` (rejecting malformed or conflicting multi-value headers with `400`). When `trustProxy` is `false` (default), forwarded headers are ignored and origin comes from direct socket encryption (`https` / `http`) and `Host`.
+- **CSRF protection**: `GET` and `HEAD` requests are exempt. Mutation requests (`POST`, `PUT`, `PATCH`, `DELETE`) fail closed with `403` when `Origin`, `Referer`, and `Sec-Fetch-Site` are all missing, when `Sec-Fetch-Site` is `none` or unknown, when `Origin` is malformed or `null`, or when the request is cross-origin and not listed in `security.csrf.allowedOrigins`.
+- **Body size limits**: Mutations with invalid or conflicting `Content-Length` headers are rejected with `400`. Mutations exceeding `security.maxBodyBytes` (either via `Content-Length` preflight or streaming byte count) are rejected with `413 Payload Too Large` (`Connection: close`) before executing route actions.
+- **Error sanitization**: In production mode (the default when `mode` is omitted), any `500–599` response from loaders, actions, SSR rendering, or `__cairn/data` sanitizes the message to `'Internal Server Error'` and strips internal headers/stack traces while preserving valid 5xx `CairnError.statusCode` values (such as `502` or `503`). In development mode, full diagnostic messages are preserved.
 
 ### `cairn start` CLI Flags & Precedence
 
@@ -186,9 +200,14 @@ cairn start [--host <host>] [-p, --port <port>] [--root <dir>] [--out-dir <dir>]
 - `createCairnHandler(build: CairnServerBuild)` — Returns `(request: Request, platformContext?: unknown) => Promise<Response>`.
 - `getRequestContext(): RequestContext` — Reads the active request's `AsyncLocalStorage` context (`request`, `url`, `headers`, `params`, `locals`, `platformContext`).
 - `redirect(url: string, status?: RedirectStatusCode): Response` — Creates a redirect `Response` (`301`, `302`, `303`, `307`, `308`, defaulting to `302`). Throwing `redirect(...)` before streaming begins returns that redirect `Response` directly.
-- **Status codes & errors**:
-  - Unmatched routes (and requests outside `base`) return `404`.
-  - Errors thrown before shell readiness render the nearest `_error.tsx` boundary (or fallback 500) with status `500`.
+
+### Route Data, Mutations & Client Navigation
+
+Routes in `app/routes/` can export:
+
+- `validateSearch(raw)`: Validates URL search params; typed via `Route.Search` and read via `useSearch()`.
+- `loader(args: Route.LoaderArgs)`: Runs on the server during SSR and client navigations (`${base}__cairn/data`). Ancestor layout loaders and leaf route loaders run in parallel, with outermost-to-innermost precedence for redirects and errors. Loader data is read via `useLoaderData()` / `useRouteLoaderData(routeId)` and must be JSON-serializable (`CAIRN_SERIALIZATION_ERROR`).
+- `action(args: Route.ActionArgs)`: Handles leaf-route `POST`, `PUT`, `PATCH`, and `DELETE` requests (returning `405` with `Allow` when a matched route has no `action`). Supports native no-JS `<form method="post">` submissions (including `400`/`422` validation HTML rendering and `303` redirects) as well as enhanced `<Form>` / `useSubmit()` / `useActionData()` / `useNavigation()` with parallel active-tree loader revalidation and newest-wins concurrency.
 
 ---
 
@@ -196,20 +215,21 @@ cairn start [--host <host>] [-p, --port <port>] [--root <dir>] [--out-dir <dir>]
 
 Cairn enforces module boundaries in `@cairn/vite` across both `client` and `ssr` environments (in `cairn dev` and `cairn build`):
 
+- **AST route-module stripping (`cairn:route-strip`)**: In the `client` environment, `@cairn/vite` strips `loader` and `action` exports and iteratively prunes declarations and imports (including `*.server.*` and `cairn/server-only` modules) that are reachable only from `loader`/`action`.
 - **Server-only markers**: `cairn/server-only` and `*.server.*` (including multi-dot suffixes like `*.server.module.css` or `*.server.d.ts`).
   - Allowed in the `ssr` environment.
-  - Rejected in the `client` environment with `CAIRN_BOUNDARY_VIOLATION`.
+  - Rejected in the `client` environment with `CAIRN_BOUNDARY_VIOLATION` if still reachable from client code.
 - **Client-only markers**: `cairn/client-only` and `*.client.*` (including `*.client.module.css`).
   - Allowed in the `client` environment.
   - Rejected in the `ssr` environment with `CAIRN_BOUNDARY_VIOLATION`.
 
-### Structuring Modules Safely
+### Structuring Modules Safely & Current Limitations
 
-Because route components in `app/routes/` are bundled for **both** SSR and client hydration (and Cairn does not perform AST export stripping in M5):
-
-- Keep route components isomorphic (safe to execute in both Node and browser).
-- Place browser-only side effects or imports (`cairn/client-only`, `*.client.*`) in `src/main.tsx` or browser-only client entry modules rather than top-level imports in `app/routes/`.
-- Place server-only imports (`cairn/server-only`, `*.server.*`) in server-only entry modules that are not imported by client routes.
+- Keep route components and `validateSearch` isomorphic (safe to execute in both Node and browser).
+- Place server-only imports (`cairn/server-only`, `*.server.*`) in modules imported exclusively by `loader`/`action` (or server-only entry modules), not in component render paths.
+- Place browser-only imports (`cairn/client-only`, `*.client.*`) in `src/main.tsx` or client-only modules rather than top-level imports in `app/routes/`.
+- Route files do not support `export * from '...'` or destructured `loader`/`action` exports (`export const { loader } = ...`), which fail compilation with `CAIRN_UNSUPPORTED_ROUTE_EXPORT`.
+- Non-navigating `<Form navigate={false}>` and `create-cairn --ssr` are not yet implemented.
 
 ---
 
@@ -239,7 +259,7 @@ dist/
   - `.vite/*` and `index.html` are never served directly; path traversal (`..`, symlinks, null bytes, backslashes) is rejected with `400`/`403`.
   - Unmatched paths (including extension-like routes such as `/docs/v1.0`) fall through to the SSR handler.
 - **Graceful shutdown**: On `SIGINT` or `SIGTERM`, `startNodeServer` marks the server as shutting down (`503` for new requests), closes idle sockets, waits up to `5000ms` (`shutdownTimeoutMs`) for active streams, and then closes remaining connections cleanly.
-- **Reverse proxies & HTTPS**: Terminate TLS at your reverse proxy (Nginx, Caddy, cloud load balancer) and forward requests to `cairn start`. Note that `@cairn/node` uses `req.headers.host` and `req.socket.encrypted` and does not trust `X-Forwarded-*` headers by default.
+- **Reverse proxies & HTTPS**: Terminate TLS at your reverse proxy (Nginx, Caddy, cloud load balancer) and forward requests to `cairn start`. By default (`security.trustProxy: false`), `@cairn/node` ignores `X-Forwarded-Proto` and `X-Forwarded-Host`; set `security.trustProxy: true` (or an explicit `security.origin`) when running behind a trusted reverse proxy.
 
 ---
 
@@ -250,6 +270,6 @@ dist/
 - **`CAIRN_NODE_START_ERROR` (`EADDRINUSE`)**: Another process is using port `3000` (or the requested `--port`). Pass `-p <port>` / `PORT=<port>`.
 - **`CAIRN_BOUNDARY_VIOLATION`**: A `*.server.*` or `cairn/server-only` import was reached from the client bundle (or `*.client.*` / `cairn/client-only` from SSR). Move the import to an environment-specific entry.
 - **Hydration warnings in browser console**: Ensure server and client render identical initial output (avoid `Date.now()`, `Math.random()`, or browser-only `window` checks during initial render; guard browser-only logic in `useEffect`).
-- **Base path 404s**: Ensure `base` in `cairn.config.ts` matches the URL prefix you request (e.g. `base: '/app/'` requires requesting `/app/`), and pass `base` to `hydrateCairn({ manifest, modules, base })` if using a non-root base.
+- **Base path 404s**: Ensure `base` in `cairn.config.ts` (wired via `cairn({ config: cairnConfig })` in `vite.config.ts`, or `base` in `createCairnHandler()`) matches the URL prefix you request (e.g. `base: '/app/'` requires requesting `/app/`), and rebuild after changing `base`. `hydrateCairn({ manifest, modules })` reads `data.base` automatically from the SSR `#__CAIRN_DATA__` payload.
 - **Missing static assets**: Verify `dist/client/assets/` exists and that `base` was not changed after `cairn build` without rebuilding.
 - **500 on SSR route render**: Check server stderr for the React/route error stack trace; add an `app/routes/_error.tsx` boundary to render a custom fallback UI.
