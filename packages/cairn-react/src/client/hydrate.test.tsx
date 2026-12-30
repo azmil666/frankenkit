@@ -403,4 +403,82 @@ describe('@cairn/react/client hydrateCairn', () => {
       'HydratedAda',
     );
   });
+
+  it('uses browser history and preserves hash and query string during base-path hydration', async () => {
+    window.history.replaceState(null, '', '/app/users/42?tab=1#bio');
+
+    const serverModules: RouteModuleRegistry = {
+      routes: {
+        'routes/index': { default: HomePage },
+        'routes/users/[id]': { default: UserPage },
+      },
+      layouts: {
+        'routes/_layout': { default: RootLayout },
+      },
+    };
+
+    const handler = createCairnHandler({
+      manifest: MANIFEST,
+      modules: serverModules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app/',
+      render: createCairnServerRenderer({ manifest: MANIFEST }),
+    });
+
+    const res = await handler(new Request('https://example.com/app/users/42?tab=1'));
+    const html = await res.text();
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const serverRoot = parsed.getElementById('root');
+    const serverData = parsed.getElementById(CAIRN_HYDRATION_DATA_ID);
+
+    document.body.innerHTML = '';
+    const container = document.createElement('div');
+    container.id = 'root';
+    container.innerHTML = serverRoot?.innerHTML ?? '';
+    document.body.appendChild(container);
+
+    const dataScript = document.createElement('script');
+    dataScript.id = CAIRN_HYDRATION_DATA_ID;
+    dataScript.type = 'application/json';
+    dataScript.textContent = serverData?.textContent ?? '';
+    document.body.appendChild(dataScript);
+
+    const lazyModules: RouteModuleRegistry = {
+      routes: {
+        'routes/index': () => Promise.resolve({ default: HomePage }),
+        'routes/users/[id]': () => Promise.resolve({ default: UserPage }),
+      },
+      layouts: {
+        'routes/_layout': () => Promise.resolve({ default: RootLayout }),
+      },
+    };
+
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      activeRoot = await hydrateCairn({
+        manifest: MANIFEST,
+        modules: lazyModules,
+        container,
+        hydrationOptions: { onRecoverableError },
+        dataLoading: false,
+      });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/app/users/42');
+    expect(window.location.search).toBe('?tab=1');
+    expect(window.location.hash).toBe('#bio');
+    expect(container.querySelector('[data-testid="user"]')?.textContent).toBe('User:42');
+
+    const homeLink = container.querySelector('a');
+    await act(async () => {
+      homeLink?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(window.location.pathname).toBe('/app/');
+    expect(container.querySelector('[data-testid="home"]')?.textContent).toBe('HomePage');
+  });
 });

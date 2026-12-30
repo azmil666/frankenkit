@@ -429,7 +429,7 @@ export function createRouter(options: CreateRouterOptions): Router {
   const defaultInitialUrl = base === '/' ? '/' : `${base}/`;
   const history: HistoryAdapter =
     options.history ??
-    (typeof window !== 'undefined' && options.initialUrl === undefined
+    (typeof window !== 'undefined'
       ? createBrowserHistoryAdapter()
       : createMemoryHistoryAdapter(options.initialUrl ?? defaultInitialUrl));
 
@@ -496,7 +496,11 @@ export function createRouter(options: CreateRouterOptions): Router {
     };
   }
 
-  let snapshot: RouterSnapshot = buildInitialSnapshot(history.getLocation());
+  const initialLocation =
+    options.initialUrl !== undefined
+      ? parseLocationString(options.initialUrl)
+      : history.getLocation();
+  let snapshot: RouterSnapshot = buildInitialSnapshot(initialLocation);
 
   function notify(): void {
     if (isDisposed()) {

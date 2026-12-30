@@ -111,15 +111,15 @@ export async function hydrateCairn(options: HydrateCairnOptions): Promise<Root> 
     });
   }
 
-  const browserUrl =
+  const browserPathAndSearch =
     typeof window !== 'undefined'
-      ? `${window.location.pathname}${window.location.search}${window.location.hash}`
+      ? `${window.location.pathname}${window.location.search}`
       : undefined;
 
   const router = createRouter({
     manifest: options.manifest,
     modules: options.modules,
-    ...(browserUrl === data.initialUrl ? {} : { initialUrl: data.initialUrl }),
+    ...(browserPathAndSearch === data.initialUrl ? {} : { initialUrl: data.initialUrl }),
     base: data.base,
     ...(data.loaderData !== undefined ? { initialLoaderData: data.loaderData } : {}),
     ...(data.search !== undefined ? { initialSearch: data.search } : {}),

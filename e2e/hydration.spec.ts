@@ -306,6 +306,23 @@ test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and s
   await expect(page).toHaveURL(/\/users\/ada$/);
   await expect(page.getByTestId('heading')).toHaveText('User:ada');
 
+  // Verify browser history remains active when hydrating a URL with query string and hash fragment
+  await page.goto(`${baseUrl}/users/ada?tab=bio#section-2`);
+  await expect(page.getByTestId('heading')).toHaveText('User:ada');
+  await expect(page).toHaveURL(/\/users\/ada\?tab=bio#section-2$/);
+
+  await page.getByRole('link', { name: 'Home' }).click();
+  await expect(page).toHaveURL(`${baseUrl}/`);
+  await expect(page.getByTestId('heading')).toHaveText('SSR Home');
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/users\/ada\?tab=bio#section-2$/);
+  await expect(page.getByTestId('heading')).toHaveText('User:ada');
+
+  await page.goForward();
+  await expect(page).toHaveURL(`${baseUrl}/`);
+  await expect(page.getByTestId('heading')).toHaveText('SSR Home');
+
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
