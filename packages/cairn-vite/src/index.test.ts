@@ -1,4 +1,14 @@
-import { cp, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -79,6 +89,21 @@ function createLogWaiter(): {
   return { log, logs, waitFor };
 }
 
+async function linkIsolatedNodeModules(
+  sourceNodeModules: string,
+  targetNodeModules: string,
+): Promise<void> {
+  await mkdir(targetNodeModules, { recursive: true });
+  const entries = await readdir(sourceNodeModules);
+  await Promise.all(
+    entries
+      .filter((entry) => entry !== '.vite')
+      .map((entry) =>
+        symlink(path.join(sourceNodeModules, entry), path.join(targetNodeModules, entry)),
+      ),
+  );
+}
+
 async function copyExampleApp(prefix: string): Promise<string> {
   const appDir = await makeTempDir(prefix);
   const exampleDir = path.resolve(import.meta.dirname, '../../../examples/basic');
@@ -86,7 +111,10 @@ async function copyExampleApp(prefix: string): Promise<string> {
     recursive: true,
     filter: (src) => !src.includes('node_modules') && !src.includes('dist'),
   });
-  await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
+  await linkIsolatedNodeModules(
+    path.join(exampleDir, 'node_modules'),
+    path.join(appDir, 'node_modules'),
+  );
   return appDir;
 }
 
@@ -137,7 +165,11 @@ function waitForHmrUpdate(
 
 afterEach(async () => {
   await Promise.all(activeServers.splice(0).map((s) => s.close()));
-  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  await Promise.all(
+    tempDirs
+      .splice(0)
+      .map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })),
+  );
 });
 
 describe('@cairn/vite', () => {
@@ -208,13 +240,7 @@ describe('@cairn/vite', () => {
   });
 
   it('starts dev server, handles port fallback, serves React Refresh & CSS, and supports HMR', async () => {
-    const appDir = await makeTempDir('cairn-hmr-app-');
-    const exampleDir = path.resolve(import.meta.dirname, '../../../examples/basic');
-    await cp(exampleDir, appDir, {
-      recursive: true,
-      filter: (src) => !src.includes('node_modules') && !src.includes('dist'),
-    });
-    await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
+    const appDir = await copyExampleApp('cairn-hmr-app-');
 
     // Occupy a port to verify port fallback
     const occupiedPort = await getFreePort();

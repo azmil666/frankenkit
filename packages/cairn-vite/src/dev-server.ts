@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { CairnError } from '@cairn/core';
-import { createServer, type ViteDevServer } from 'vite';
+import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import {
   findConfigFile,
   loadCairnConfig,
@@ -43,6 +43,7 @@ interface ActiveViteInstance {
   readonly host: string;
   readonly port: number;
   readonly requestedPort: number;
+  waitForWatcherReady(): Promise<void>;
 }
 
 async function createAndListenViteServer(
@@ -50,16 +51,61 @@ async function createAndListenViteServer(
   loaded: LoadedCairnConfig,
   hostOverride: string | undefined,
   portOverride: number | undefined,
+  closeSignal: AbortSignal,
 ): Promise<ActiveViteInstance> {
   const requestedHost = hostOverride ?? loaded.config.server.host;
   const requestedPort = portOverride ?? loaded.config.server.port;
   const existingViteConfig = await findConfigFile(root, VITE_CONFIG_FILES);
 
+  let watcherReady = false;
+  let serverClosed = false;
+  let watcherInstance: ViteDevServer['watcher'] | undefined;
+  let resolveReady: (() => void) | undefined;
+  const readyPromise = new Promise<void>((resolve) => {
+    resolveReady = resolve;
+  });
+  let onReadyRef: (() => void) | undefined;
+
+  const cleanupReadyListener = (): void => {
+    if (watcherInstance && onReadyRef) {
+      watcherInstance.off('ready', onReadyRef);
+      onReadyRef = undefined;
+    }
+  };
+
+  // Register before Vite's initial Chokidar scan finishes (`configureServer` runs
+  // synchronously in the same tick as `chokidar.watch(...)`, before `nextTick` ready).
+  const watcherReadyPlugin: Plugin = {
+    name: 'cairn:watcher-ready',
+    enforce: 'pre',
+    configureServer(server) {
+      watcherInstance = server.watcher;
+      if (server.config.server.watch === null || serverClosed) {
+        watcherReady = true;
+        resolveReady?.();
+        return;
+      }
+      onReadyRef = (): void => {
+        watcherReady = true;
+        cleanupReadyListener();
+        resolveReady?.();
+      };
+      server.watcher.once('ready', onReadyRef);
+    },
+    closeServer() {
+      serverClosed = true;
+      cleanupReadyListener();
+      resolveReady?.();
+    },
+  };
+
   let viteServer: ViteDevServer;
   try {
     viteServer = await createServer({
       root,
-      ...(existingViteConfig ? {} : { plugins: [cairn({ config: loaded.config })] }),
+      plugins: existingViteConfig
+        ? [watcherReadyPlugin]
+        : [watcherReadyPlugin, cairn({ config: loaded.config })],
       server: {
         host: requestedHost,
         port: requestedPort,
@@ -68,6 +114,8 @@ async function createAndListenViteServer(
     });
     await viteServer.listen();
   } catch (error: unknown) {
+    cleanupReadyListener();
+    resolveReady?.();
     const message = error instanceof Error ? error.message : String(error);
     throw new CairnError(`Failed to start Cairn development server in "${root}": ${message}`, {
       code: 'CAIRN_DEV_START_ERROR',
@@ -81,12 +129,36 @@ async function createAndListenViteServer(
   const parsedUrl = new URL(localUrl);
   const boundPort = parsedUrl.port ? Number(parsedUrl.port) : requestedPort;
 
+  const waitForWatcherReady = async (): Promise<void> => {
+    if (watcherReady || serverClosed || closeSignal.aborted) {
+      return;
+    }
+    let onAbort: (() => void) | undefined;
+    try {
+      await Promise.race([
+        readyPromise,
+        new Promise<void>((resolve) => {
+          onAbort = (): void => {
+            resolve();
+          };
+          closeSignal.addEventListener('abort', onAbort, { once: true });
+        }),
+      ]);
+    } finally {
+      if (onAbort) {
+        closeSignal.removeEventListener('abort', onAbort);
+      }
+      cleanupReadyListener();
+    }
+  };
+
   return {
     viteServer,
     url: localUrl,
     host: requestedHost,
     port: boundPort,
     requestedPort,
+    waitForWatcherReady,
   };
 }
 
@@ -113,8 +185,15 @@ export async function startDevServer(options?: StartDevServerOptions): Promise<C
   const log = options?.log ?? ((msg: string) => process.stdout.write(`${msg}\n`));
   const logError = options?.logError ?? ((msg: string) => process.stderr.write(`${msg}\n`));
 
+  const closeController = new AbortController();
   const initialLoaded = await loadCairnConfig(root);
-  let active = await createAndListenViteServer(root, initialLoaded, options?.host, options?.port);
+  let active = await createAndListenViteServer(
+    root,
+    initialLoaded,
+    options?.host,
+    options?.port,
+    closeController.signal,
+  );
 
   const elapsedMs = Math.round(performance.now() - startTime);
   if (active.port !== active.requestedPort) {
@@ -162,8 +241,15 @@ export async function startDevServer(options?: StartDevServerOptions): Promise<C
       if (isClosed()) {
         return;
       }
-      active = await createAndListenViteServer(root, nextLoaded, options?.host, options?.port);
+      active = await createAndListenViteServer(
+        root,
+        nextLoaded,
+        options?.host,
+        options?.port,
+        closeController.signal,
+      );
       attachConfigWatcher(active.viteServer, nextLoaded.configFile);
+      await active.waitForWatcherReady();
       log(`Reloaded Cairn dev server -> ${active.url}`);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -223,6 +309,7 @@ export async function startDevServer(options?: StartDevServerOptions): Promise<C
   }
 
   attachConfigWatcher(active.viteServer, initialLoaded.configFile);
+  await active.waitForWatcherReady();
 
   const onSignal = (): void => {
     void close().finally(() => {
@@ -240,6 +327,7 @@ export async function startDevServer(options?: StartDevServerOptions): Promise<C
       return;
     }
     state.closed = true;
+    closeController.abort();
     if (debounceTimer !== undefined) {
       clearTimeout(debounceTimer);
       debounceTimer = undefined;
