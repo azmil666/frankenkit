@@ -452,4 +452,127 @@ describe('@cairn/server & @cairn/react M6.5.4 production error sanitization', ()
     expect(devRes.headers.get('x-db-host')).toBe('10.0.0.5');
     expect(devRes.headers.get('set-cookie')).toBe('internal_debug=secret');
   });
+
+  it('preserves valid 5xx CairnError statusCode for native loader/action errors and fallback responses', async () => {
+    const buildHandler = (options: {
+      readonly mode: CairnServerMode;
+      readonly throwInRender?: boolean;
+    }) =>
+      createCairnHandler({
+        manifest: MANIFEST,
+        modules: {
+          layouts: { 'routes/_layout': { default: () => null } },
+          errors: {
+            'routes/_error': {
+              default: ({ error }: { readonly error: unknown }) =>
+                error instanceof Error ? error.message : 'Error',
+            },
+          },
+          routes: {
+            'routes/index': {
+              default: () => null,
+              action: ({ request }) => {
+                if (request.url.includes('ordinary=1')) {
+                  throw new Error(SECRET_DB_MSG);
+                }
+                throw new CairnError(SECRET_DB_MSG, {
+                  code: 'CAIRN_UPSTREAM_502',
+                  statusCode: 502,
+                });
+              },
+            },
+            'routes/loader-boom': {
+              default: () => null,
+              loader: () => {
+                throw new CairnError(SECRET_DB_MSG, {
+                  code: 'CAIRN_UPSTREAM_503',
+                  statusCode: 503,
+                });
+              },
+            },
+          },
+        },
+        clientManifest: { entryScript: '/assets/main.js', entryStyles: [], routes: {} },
+        base: '/',
+        mode: options.mode,
+        render: (input) => {
+          if (options.throwInRender) {
+            throw new Error('render failed');
+          }
+          const msg = input.error instanceof Error ? input.error.message : 'none';
+          return new Response(msg, { status: input.status });
+        },
+      });
+
+    // Production rendered error boundary: preserves 503/502, sanitizes message
+    const prodRendered = buildHandler({ mode: 'production' });
+    const prodLoader503 = await prodRendered(new Request('https://app.example/loader-boom'));
+    expect(prodLoader503.status).toBe(503);
+    expect(await prodLoader503.text()).toBe('Internal Server Error');
+
+    const prodAction502 = await prodRendered(
+      new Request('https://app.example/', {
+        method: 'POST',
+        headers: { origin: 'https://app.example' },
+      }),
+    );
+    expect(prodAction502.status).toBe(502);
+    expect(await prodAction502.text()).toBe('Internal Server Error');
+
+    // Ordinary thrown Error -> 500
+    const prodOrdinary = await prodRendered(
+      new Request('https://app.example/?ordinary=1', {
+        method: 'POST',
+        headers: { origin: 'https://app.example' },
+      }),
+    );
+    expect(prodOrdinary.status).toBe(500);
+    expect(await prodOrdinary.text()).toBe('Internal Server Error');
+
+    // Enhanced __cairn/data still preserves 503
+    const prodData503 = await prodRendered(
+      new Request('https://app.example/__cairn/data?url=%2Floader-boom'),
+    );
+    expect(prodData503.status).toBe(503);
+    expect(await prodData503.json()).toEqual({
+      __cairnError: true,
+      message: 'Internal Server Error',
+      status: 503,
+    });
+
+    // Development rendered error boundary: preserves 503/502 + diagnostic message
+    const devRendered = buildHandler({ mode: 'development' });
+    const devLoader503 = await devRendered(new Request('https://app.example/loader-boom'));
+    expect(devLoader503.status).toBe(503);
+    expect(await devLoader503.text()).toBe(SECRET_DB_MSG);
+
+    const devAction502 = await devRendered(
+      new Request('https://app.example/', {
+        method: 'POST',
+        headers: { origin: 'https://app.example' },
+      }),
+    );
+    expect(devAction502.status).toBe(502);
+    expect(await devAction502.text()).toBe(SECRET_DB_MSG);
+
+    // Fallback plain-text response when build.render() throws: preserves 503/502
+    const prodFallback = buildHandler({ mode: 'production', throwInRender: true });
+    const prodFallback503 = await prodFallback(new Request('https://app.example/loader-boom'));
+    expect(prodFallback503.status).toBe(503);
+    expect(await prodFallback503.text()).toBe('Internal Server Error');
+
+    const prodFallback502 = await prodFallback(
+      new Request('https://app.example/', {
+        method: 'POST',
+        headers: { origin: 'https://app.example' },
+      }),
+    );
+    expect(prodFallback502.status).toBe(502);
+    expect(await prodFallback502.text()).toBe('Internal Server Error');
+
+    const devFallback = buildHandler({ mode: 'development', throwInRender: true });
+    const devFallback503 = await devFallback(new Request('https://app.example/loader-boom'));
+    expect(devFallback503.status).toBe(503);
+    expect(await devFallback503.text()).toBe(SECRET_DB_MSG);
+  });
 });

@@ -916,6 +916,10 @@ export function createCairnHandler(
         if (effectiveRequest.signal.aborted) {
           return new Response(null, { status: 499 });
         }
+        const errorStatus =
+          error instanceof CairnError && error.statusCode >= 500 && error.statusCode <= 599
+            ? error.statusCode
+            : 500;
         const clientError = isProduction ? new Error('Internal Server Error') : error;
         try {
           return await build.render({
@@ -924,7 +928,7 @@ export function createCairnHandler(
             pathname: strippedPathname,
             match,
             modules: resolvedModules,
-            status: 500,
+            status: errorStatus,
             clientManifest: build.clientManifest,
             base,
             isProduction,
@@ -937,7 +941,7 @@ export function createCairnHandler(
           const message =
             !isProduction && error instanceof Error ? error.message : 'Internal Server Error';
           return new Response(message, {
-            status: 500,
+            status: errorStatus,
             headers: { 'content-type': 'text/plain; charset=utf-8' },
           });
         }
