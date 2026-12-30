@@ -32,14 +32,17 @@ jobs:
       - name: Format check
         run: pnpm format:check
 
-      - name: Lint
-        run: pnpm lint
-
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Build packages
         run: pnpm build
+
+      - name: Build examples (generates route types for lint)
+        run: pnpm --filter cairn-example-basic build && pnpm --filter cairn-example-ssr build
+
+      - name: Lint
+        run: pnpm lint
 
       - name: Run unit tests
         run: pnpm test
