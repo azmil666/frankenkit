@@ -4,7 +4,7 @@
   "description": "Command-line interface for Cairn",
   "type": "module",
   "bin": {
-    "cairn": "./dist/bin.js"
+    "cairn": "./bin/cairn.js"
   },
   "exports": {
     ".": {
@@ -13,6 +13,7 @@
     }
   },
   "files": [
+    "bin",
     "dist"
   ],
   "dependencies": {
