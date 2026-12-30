@@ -31,7 +31,7 @@ async function createDevSsrFixtureApp(
   const exampleNm = path.join(exampleDir, 'node_modules');
   const entries = await readdir(exampleNm);
   for (const entry of entries) {
-    if (entry === '@cairn') {
+    if (entry === '@cairn' || entry === '.vite') {
       continue;
     }
     await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
@@ -57,6 +57,21 @@ export default defineConfig({
   base: ${JSON.stringify(base)},
   server: {
     host: '127.0.0.1',
+  },
+});
+`,
+  );
+
+  await writeFile(
+    path.join(appDir, 'vite.config.ts'),
+    `import { cairn } from '@cairn/vite';
+import { defineConfig } from 'vite';
+import cairnConfig from './cairn.config.js';
+
+export default defineConfig({
+  plugins: [cairn({ config: cairnConfig })],
+  optimizeDeps: {
+    noDiscovery: true,
   },
 });
 `,
