@@ -9,7 +9,7 @@ import {
   type Plugin,
 } from 'vite';
 import { assertSafeOutDir, findConfigFile, loadCairnConfig, VITE_CONFIG_FILES } from './config.js';
-import { cairn } from './plugin.js';
+import { cairn, runWithBuildSsrOverride } from './plugin.js';
 
 /**
  * Options for running a Cairn production build.
@@ -112,7 +112,9 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
   if (isSsr) {
     const prevNodeEnv = process.env['NODE_ENV'];
     try {
-      const builder = await createBuilder(inlineConfig);
+      const builder = await runWithBuildSsrOverride(options?.ssr, () =>
+        createBuilder(inlineConfig),
+      );
       const clientEnv = builder.environments['client'];
       const ssrEnv = builder.environments['ssr'];
       if (!clientEnv || !ssrEnv) {
@@ -180,7 +182,7 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
   const prevNodeEnv = process.env['NODE_ENV'];
   let rawOutput: Awaited<ReturnType<typeof build>>;
   try {
-    rawOutput = await build(inlineConfig);
+    rawOutput = await runWithBuildSsrOverride(options?.ssr, () => build(inlineConfig));
   } catch (error: unknown) {
     if (error instanceof CairnError) {
       throw error;

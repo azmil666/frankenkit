@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile } from 'node:fs/promises';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
@@ -109,6 +110,30 @@ function isRelevantRouteDir(eventPath: string, routesDirAbsolute: string): boole
   const rel = path.relative(routesDirAbsolute, eventPath);
   const parts = rel.split(path.sep).filter(Boolean);
   return !parts.some((part) => part.startsWith('.') || part.startsWith('_'));
+}
+
+const BUILD_SSR_OVERRIDE_KEY = Symbol.for('cairn.buildSsrOverrideStorage');
+
+function getBuildSsrOverrideStorage(): AsyncLocalStorage<boolean | undefined> {
+  const globalObj = globalThis as Record<PropertyKey, unknown>;
+  let storage = globalObj[BUILD_SSR_OVERRIDE_KEY] as
+    AsyncLocalStorage<boolean | undefined> | undefined;
+  if (!storage) {
+    storage = new AsyncLocalStorage<boolean | undefined>();
+    globalObj[BUILD_SSR_OVERRIDE_KEY] = storage;
+  }
+  return storage;
+}
+
+/**
+ * Runs a build callback with an explicit `ssr` override from `buildProject()`.
+ * @internal
+ */
+export function runWithBuildSsrOverride<T>(ssrOverride: boolean | undefined, fn: () => T): T {
+  if (ssrOverride === undefined) {
+    return fn();
+  }
+  return getBuildSsrOverrideStorage().run(ssrOverride, fn);
 }
 
 /**
@@ -231,6 +256,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
   const foundationPlugin: Plugin = {
     name: 'cairn:foundation',
     config(userConfig, env) {
+      const effectiveSsr = getBuildSsrOverrideStorage().getStore() ?? resolved.ssr;
       const emptyOutDir =
         userConfig.build?.emptyOutDir !== undefined
           ? userConfig.build.emptyOutDir
@@ -239,7 +265,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
       const cleanBaseOutDir = baseOutDir.replace(/\/+$/, '');
 
       const ssrEnvironments =
-        resolved.ssr && env.command === 'build'
+        effectiveSsr && env.command === 'build'
           ? {
               environments: {
                 client: {
@@ -274,7 +300,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
 
       return {
         base: userConfig.base ?? resolved.base,
-        ...(resolved.ssr && env.command === 'serve'
+        ...(effectiveSsr && env.command === 'serve'
           ? { appType: userConfig.appType ?? 'custom' }
           : {}),
         build: {

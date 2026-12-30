@@ -598,4 +598,88 @@ export default function DashboardLayout() { return <section><Outlet /></section>
     expect(routes['routes/_error']?.js[0]).toMatch(/^\/assets\/.+\.js$/);
     expect(routes['routes/_not-found']?.js[0]).toMatch(/^\/assets\/.+\.js$/);
   });
+
+  it('respects explicit buildProject({ ssr }) overrides when vite.config.ts is present', async () => {
+    const appDir = await createSsrFixtureApp('cairn-ssr-override-');
+
+    await writeFile(
+      path.join(appDir, 'cairn.config.ts'),
+      `import { defineConfig } from '@cairn/core';
+
+export default defineConfig({
+  ssr: false,
+});
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'vite.config.ts'),
+      `import { cairn } from '@cairn/vite';
+import { defineConfig } from 'vite';
+import cairnConfig from './cairn.config.js';
+
+export default defineConfig({
+  base: '/custom/',
+  plugins: [cairn({ config: { ...cairnConfig, ssr: false } })],
+});
+`,
+    );
+
+    // 1. Omitted ssr option preserves SPA build from cairn.config.ts / vite.config.ts
+    const defaultSpaResult = await buildProject({ root: appDir, logLevel: 'silent' });
+    expect(defaultSpaResult.ssr).toBe(false);
+    expect(defaultSpaResult.base).toBe('/custom/');
+    expect(await fileExists(path.join(defaultSpaResult.outDirAbsolute, 'index.html'))).toBe(true);
+
+    // 2. Explicit ssr: true overrides vite.config.ts ssr: false while preserving Vite settings (base)
+    const forcedSsrResult = await buildProject({
+      root: appDir,
+      ssr: true,
+      logLevel: 'silent',
+    });
+    expect(forcedSsrResult.ssr).toBe(true);
+    expect(forcedSsrResult.base).toBe('/custom/');
+    expect(forcedSsrResult.clientOutDir).toBe(path.join(forcedSsrResult.outDirAbsolute, 'client'));
+    expect(forcedSsrResult.serverEntry).toBe(
+      path.join(forcedSsrResult.outDirAbsolute, 'server', 'index.js'),
+    );
+    expect(await fileExists(forcedSsrResult.serverEntry ?? '')).toBe(true);
+
+    // 3. Explicit ssr: false overrides vite.config.ts / cairn.config.ts ssr: true
+    await writeFile(
+      path.join(appDir, 'cairn.config.ts'),
+      `import { defineConfig } from '@cairn/core';
+
+export default defineConfig({
+  ssr: true,
+});
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'vite.config.ts'),
+      `import { cairn } from '@cairn/vite';
+import { defineConfig } from 'vite';
+import cairnConfig from './cairn.config.js';
+
+export default defineConfig({
+  base: '/custom/',
+  plugins: [cairn({ config: cairnConfig })],
+});
+`,
+    );
+
+    const forcedSpaResult = await buildProject({
+      root: appDir,
+      outDir: 'dist-spa',
+      ssr: false,
+      logLevel: 'silent',
+    });
+    expect(forcedSpaResult.ssr).toBe(false);
+    expect(forcedSpaResult.base).toBe('/custom/');
+    expect(forcedSpaResult.clientOutDir).toBeUndefined();
+    expect(forcedSpaResult.serverEntry).toBeUndefined();
+    expect(await fileExists(path.join(forcedSpaResult.outDirAbsolute, 'index.html'))).toBe(true);
+    expect(
+      await fileExists(path.join(forcedSpaResult.outDirAbsolute, 'client', 'index.html')),
+    ).toBe(false);
+  });
 });
