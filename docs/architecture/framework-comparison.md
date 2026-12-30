@@ -1,21 +1,21 @@
 # Architectural Comparison: Cairn vs. Reference Frameworks
 
-_Audit baseline: commit `b09ed2e` (2026-12-29). External framework comparisons reflect documented architectures as of the M0–M5 research baseline (`research/decisions/ADR-001`–`ADR-011`) and are marked "Needs research" where current upstream version specifics were not re-queried._
+_Reconciled post-M6 (2026-12-30). External framework comparisons reflect documented architectures as of the M0–M6 research baseline (`research/decisions/ADR-001`–`ADR-016`) and are marked "Needs research" where current upstream version specifics were not re-queried._
 
 ---
 
 ## 1. Comparison Matrix
 
-| Dimension                    | Cairn (Current M5)                                                            | Vite (8.4.6)              | Next.js                            | React Router / Remix                     | TanStack Start                          | Astro                                   |
-| ---------------------------- | ----------------------------------------------------------------------------- | ------------------------- | ---------------------------------- | ---------------------------------------- | --------------------------------------- | --------------------------------------- |
-| **Role**                     | Full-stack React framework                                                    | Build tool & dev server   | Full-stack React framework         | Full-stack React router/framework        | Type-safe full-stack React framework    | Content/island web framework            |
-| **Bundler / Dev**            | Vite 8 (`build`, `createBuilder`, `RunnableDevEnvironment`)                   | Rolldown + native ESM dev | Turbopack / Webpack                | Vite                                     | Vite (Vinxi / Vite Environment API)     | Vite                                    |
-| **Routing**                  | `app/routes/` scanner + specificity matcher (`@cairn/router`)                 | None                      | App Router (`app/`) / Pages        | File/config routes + nested `<Outlet>`   | File/code routes + typed search/params  | File-based pages                        |
-| **SSR Model**                | Opt-in (`ssr: true`), `renderToPipeableStream` + `hydrateRoot`                | Low-level SSR hooks       | RSC + SSR streaming                | Streaming SSR (`renderToPipeableStream`) | Streaming SSR + hydration               | Multi-framework SSR + islands           |
-| **Data Loading & Mutations** | **Not implemented** (deferred to M6)                                          | None                      | Server Components + Server Actions | `loader` / `action` + `<Form>`           | Route `loader` + `createServerFn`       | Frontmatter / Actions                   |
-| **Type Safety**              | `.cairn/types/` (`Route.ComponentProps`, `href()`, `<Link>`, `useNavigate()`) | TS transpilation only     | Typed routes (optional)            | Generated `./+types/*` (RR v7)           | End-to-end params, search, loaders, RPC | Content collections + TS                |
-| **Client JS / Hydration**    | Full React hydration + lazy route code splitting                              | Manual splitting          | RSC reduces client JS              | Full React hydration + lazy routes       | Full React hydration + lazy routes      | Selective island hydration (`client:*`) |
-| **Server / Deployment**      | Web Fetch `@cairn/server` + `@cairn/node` (`cairn start`)                     | Middleware / library      | Node / Vercel / Edge               | Fetch adapters (Node, Cloudflare, etc.)  | Nitro / Fetch adapters                  | Adapters (Node, static, edge)           |
+| Dimension                    | Cairn (Current M6)                                                                               | Vite (8.4.6)              | Next.js                            | React Router / Remix                     | TanStack Start                          | Astro                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------------------- | ---------------------------------------- | --------------------------------------- | --------------------------------------- |
+| **Role**                     | Full-stack React framework                                                                       | Build tool & dev server   | Full-stack React framework         | Full-stack React router/framework        | Type-safe full-stack React framework    | Content/island web framework            |
+| **Bundler / Dev**            | Vite 8 (`build`, `createBuilder`, `RunnableDevEnvironment`)                                      | Rolldown + native ESM dev | Turbopack / Webpack                | Vite                                     | Vite (Vinxi / Vite Environment API)     | Vite                                    |
+| **Routing**                  | `app/routes/` scanner + specificity matcher (`@cairn/router`)                                    | None                      | App Router (`app/`) / Pages        | File/config routes + nested `<Outlet>`   | File/code routes + typed search/params  | File-based pages                        |
+| **SSR Model**                | Opt-in (`ssr: true`), `renderToPipeableStream` + `hydrateRoot`                                   | Low-level SSR hooks       | RSC + SSR streaming                | Streaming SSR (`renderToPipeableStream`) | Streaming SSR + hydration               | Multi-framework SSR + islands           |
+| **Data Loading & Mutations** | Co-located `loader` / `action`, `<Form>`, `useSubmit()`, revalidation, `cairn:route-strip`       | None                      | Server Components + Server Actions | `loader` / `action` + `<Form>`           | Route `loader` + `createServerFn`       | Frontmatter / Actions                   |
+| **Type Safety**              | `.cairn/types/` (`Route.ComponentProps`, `LoaderArgs`, `ActionArgs`, `validateSearch`, `href()`) | TS transpilation only     | Typed routes (optional)            | Generated `./+types/*` (RR v7)           | End-to-end params, search, loaders, RPC | Content collections + TS                |
+| **Client JS / Hydration**    | Full React hydration + lazy route code splitting                                                 | Manual splitting          | RSC reduces client JS              | Full React hydration + lazy routes       | Full React hydration + lazy routes      | Selective island hydration (`client:*`) |
+| **Server / Deployment**      | Web Fetch `@cairn/server` (CSRF, body limits, 5xx sanitization) + `@cairn/node`                  | Middleware / library      | Node / Vercel / Edge               | Fetch adapters (Node, Cloudflare, etc.)  | Nitro / Fetch adapters                  | Adapters (Node, static, edge)           |
 
 ---
 
@@ -36,13 +36,13 @@ _Audit baseline: commit `b09ed2e` (2026-12-29). External framework comparisons r
 
 ### React Router / Remix
 
-- **Adopted**: Nested `<Outlet>` persistence across sibling navigations, Web Fetch `(Request) => Promise<Response>` contract, `redirect()`, specificity-ranked matching, and `./+types/*` out-of-band typegen inspiration.
-- **Remaining (Critical Gap)**: Route `loader` and `action` lifecycle, `<Form>` progressive enhancement, revalidation after mutations, and search-parameter state management.
+- **Adopted**: Nested `<Outlet>` persistence across sibling navigations, Web Fetch `(Request) => Promise<Response>` contract, `redirect()`, specificity-ranked matching, `./+types/*` out-of-band typegen, co-located route `loader` and `action` lifecycle, `<Form>` progressive enhancement, `useNavigation()`, and automatic active-tree revalidation after mutations.
+- **Remaining**: Non-navigating fetcher forms (`<Form navigate={false}>`), deferred past M6.
 
 ### TanStack Start
 
-- **Adopted**: Strict route typegen (`CairnRouteRegistry`, branded `ResolvedHref`, typed `href()`, `<Link>`, `useNavigate()`), explicit server/client boundary mindset.
-- **Remaining**: Type-safe search parameter validation (e.g., schema-validated `useSearch()`), typed `loader` data (`loaderData`), and type-safe RPC server functions (`defineServerFn`).
+- **Adopted**: Strict route typegen (`CairnRouteRegistry`, branded `ResolvedHref`, typed `href()`, `<Link>`, `useNavigate()`), schema-validated search parameters (`validateSearch`, `useSearch()`), typed `loader` / `action` data (`useLoaderData()`, `useActionData()`), and explicit server/client boundary enforcement.
+- **Remaining**: Type-safe RPC server functions (`defineServerFn`, deferred to M9).
 
 ### Astro
 

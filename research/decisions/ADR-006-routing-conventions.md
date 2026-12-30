@@ -1,6 +1,6 @@
 # ADR-006: Routing Conventions, Layouts & Special Files
 
-- **Status**: Proposed for Milestone 3 (M3)
+- **Status**: Accepted (Implemented in M3; `route.ts` API endpoints targeted for M7)
 - **Date**: 2026-12-28
 - **Extends**: `ADR-002`
 

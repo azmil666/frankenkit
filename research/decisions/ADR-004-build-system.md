@@ -1,6 +1,6 @@
 # ADR-004: Build System & Module Boundaries
 
-- **Status**: Accepted (Proposed for Milestone 1)
+- **Status**: Accepted (Refined by `ADR-009`, `ADR-011`, `ADR-013`; Implemented in M4–M6, `headers`/`middleware` Deferred to M7, `defineServerFn` Deferred to M9)
 - **Date**: 2026-12-28
 
 ## Context

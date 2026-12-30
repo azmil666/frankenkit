@@ -1,6 +1,6 @@
 # ADR-008: Out-of-Band Route Type Generation
 
-- **Status**: Proposed for Milestone 3 (M3)
+- **Status**: Accepted (Implemented in M3; Extended in M6.1)
 - **Date**: 2026-12-28
 - **Extends**: `ADR-002`, `ADR-005`
 

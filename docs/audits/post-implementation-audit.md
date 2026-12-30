@@ -1,8 +1,8 @@
 # Cairn Post-Implementation Technical Audit
 
-- **Audit Date**: 2026-12-29
-- **Audited Commit**: `b09ed2e` (`main`)
-- **Scope**: Repository-wide read-only technical inspection of M1–M5 packages, execution paths, testing, CI, and security/reliability.
+- **Audit Date**: 2026-12-30 (Reconciled post-M6)
+- **Audited Baseline**: `main` (post-M6, `ee33ac2` + M4 `buildProject({ ssr })` override fix)
+- **Scope**: Repository-wide read-only technical inspection of M1–M6 packages, execution paths, testing, CI, and security/reliability.
 
 ---
 
@@ -51,21 +51,22 @@
 
 ## 3. Security & Reliability Findings
 
-| Severity          | Area                 | Finding                                                                                                                                                                                   | Location                                                                                               |
-| ----------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Low**           | Static assets        | `createReadStream(candidatePath)` opens `candidatePath` after `realpath(candidatePath)` + `stat(realCandidate)` rather than opening `realCandidate` directly.                             | [static.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/static.ts#L117-L150)     |
-| **Low**           | Dev SSR              | `dev-ssr.ts` `toWebRequest()` omits `body` on `POST`/`PUT`/`PATCH` and uses `res.setHeader` in `forEach` (overwriting duplicate `set-cookie`).                                            | [dev-ssr.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/dev-ssr.ts#L140-L256)   |
-| **Low**           | Boundary diagnostics | Aliased boundary violations caught in `load(id)` omit the `importer` file path (though the build still fails with `CAIRN_BOUNDARY_VIOLATION`).                                            | [boundary.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/boundary.ts#L118-L124) |
-| **Informational** | Request context      | `Symbol.for('cairn.requestContextStorage')` shares `AsyncLocalStorage` across `src/` and `dist/` in the same Node process; concurrent request isolation is verified in `dev-ssr.test.ts`. | [context.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-server/src/context.ts#L16-L23)   |
-| **Informational** | HTML serialization   | `serializeHydrationData()` escapes `<`, `>`, `&`, `\u2028`, `\u2029` to prevent `</script>` breakout XSS.                                                                                 | `packages/cairn-react/src/shared/hydration-data.ts`                                                    |
-| **Informational** | Reverse proxy        | `@cairn/node` does not trust `X-Forwarded-Host` / `X-Forwarded-Proto` (safe default against host spoofing).                                                                               | [request.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/request.ts#L22-L52)     |
+| Severity          | Area                 | Finding                                                                                                                                                                                                    | Location                                                                                               |
+| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Low**           | Static assets        | **Open (Pre-M7)**: `createReadStream(candidatePath)` opens `candidatePath` after `realpath(candidatePath)` + `stat(realCandidate)` rather than opening `realCandidate` directly via `open()`.              | [static.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/static.ts#L117-L150)     |
+| **Resolved**      | Dev SSR              | **Resolved in M6.4 / M6.5.3**: `dev-ssr.ts` `toWebRequest()` now forwards streaming request bodies via `createLimitedNodeBodyStream()` with `duplex: 'half'` and enforces `security.maxBodyBytes`.         | [dev-ssr.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/dev-ssr.ts#L199-L205)   |
+| **Low**           | Boundary diagnostics | **Open**: Aliased boundary violations caught in `load(id)` omit the `importer` file path (though the build still fails with `CAIRN_BOUNDARY_VIOLATION`).                                                   | [boundary.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/boundary.ts#L118-L124) |
+| **Informational** | Request context      | `Symbol.for('cairn.requestContextStorage')` shares `AsyncLocalStorage` across `src/` and `dist/` in the same Node process; concurrent request isolation is verified in `dev-ssr.test.ts`.                  | [context.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-server/src/context.ts#L16-L23)   |
+| **Informational** | HTML serialization   | `serializeHydrationData()` escapes `<`, `>`, `&`, `\u2028`, `\u2029` to prevent `</script>` breakout XSS.                                                                                                  | `packages/cairn-react/src/shared/hydration-data.ts`                                                    |
+| **Informational** | Reverse proxy        | `@cairn/node` and dev SSR default `security.trustProxy` to `false` (ignoring `X-Forwarded-Host` / `X-Forwarded-Proto`), with opt-in `trustProxy: true` validation and strict `security.origin` precedence. | [request.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/request.ts)             |
 
 ---
 
-## 4. Confirmed Technical Debt & Unverified Areas
+## 4. Technical Debt, Resolved Items & Unverified Areas
 
-1. **No AST server-export stripping**: Route files cannot co-locate server-only `loader`/`action` code yet without triggering `CAIRN_BOUNDARY_VIOLATION` in the client bundle.
-2. **Inline-only `ssr: true` in `vite.config.*`**: Not detected by `buildProject()` unless `cairn.config.*` or `BuildProjectOptions.ssr` is used.
-3. **Unbenchmarked performance**: Startup latency, HMR latency, SSR throughput, and bundle size comparisons against Vite/Next/Astro have not been measured.
-4. **Unverified third-party React ecosystem compatibility**: Only React 19 core + `@cairn/*` components are tested; external UI/query/form libraries are untested.
-5. **Unverified OS matrix in CI**: CI runs on `ubuntu-latest` (Node 22 & 24); macOS is verified locally, Windows is unverified in CI.
+1. **AST server-export stripping (`Resolved in M6.2`)**: `cairn:route-strip` (`packages/cairn-vite/src/route-strip.ts`) removes `loader` and `action` exports and their exclusively server-reachable dependencies from client route modules.
+2. **Inline-only `ssr: true` in `vite.config.*` (`Intentionally Unsupported`)**: Defining `ssr: true` solely inline in `vite.config.*` without `cairn.config.*` is unsupported (`docs/ssr.md`). Explicit `buildProject({ ssr })` overrides `vite.config.*` and `cairn.config.*`.
+3. **Pre-release packaging (`Relevant before public release`)**: `@cairn/*` packages are not yet published to npm, and `.github/workflows/ci.yml` does not yet run `publint` or `@arethetypeswrong/cli`.
+4. **Unbenchmarked performance (`Open`)**: Startup latency, HMR latency, SSR throughput, and bundle size comparisons against Vite/Next/Astro have not been measured.
+5. **Unverified third-party React ecosystem compatibility (`Open`)**: Only React 19 core + `@cairn/*` components are tested; external UI/query/form libraries are untested.
+6. **Unverified OS matrix in CI (`Open`)**: CI runs on `ubuntu-latest` (Node 22 & 24); macOS is verified locally, Windows is unverified in CI.

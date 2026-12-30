@@ -54,7 +54,7 @@
 ## 3. Test & CI Evidence (HEAD `b0fcb75`)
 
 - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: **Passed** (exit code `0`).
-- `CI=true pnpm test`: **25 Vitest files / 167 tests passed, 0 errors** (including isolated dev-server `.vite` test caches and `dev-ssr.test.ts` fixture `optimizeDeps.noDiscovery` cleanup fix).
+- `CI=true pnpm test`: **25 Vitest files / 168 tests passed, 0 errors** (including isolated dev-server `.vite` test caches and `dev-ssr.test.ts` fixture `optimizeDeps.noDiscovery` cleanup fix).
 - `pnpm test:e2e`: **12 Playwright browser tests passed** across 8 spec files (`actions-enhanced.spec.ts`, `actions-native.spec.ts`, `hydration.spec.ts`, `loaders.spec.ts`, `production.spec.ts`, `routing.spec.ts`, `security.spec.ts`, `ssr-example.spec.ts`).
 
 ---

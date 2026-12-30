@@ -1,6 +1,6 @@
 # ADR-016: M6.5 Security Hardening — CSRF, Proxy Origins, Body Limits & Error Sanitization
 
-- **Status**: Approved (Contracts Specified; Implementation Pending in M6.5.2–M6.5.4)
+- **Status**: Accepted (Implemented in M6.5.1–M6.5.4)
 - **Date**: 2026-12-29
 - **Baseline**: Commit `dab3bca` (`main`), M6.1–M6.4 complete.
 - **Related**: `m6-route-data-and-mutations-specification.md`, `ADR-012-m6-route-data-and-mutations.md`, `ADR-014-m6-actions-and-mutations.md`, `ADR-015-m6-form-and-revalidation-semantics.md`.
@@ -173,7 +173,7 @@ Added to `CairnConfig` as `readonly security?: CairnSecurityConfig`.
 
 ## 5. Implementation Sequence (M6.5.1–M6.5.4)
 
-- **M6.5.1** _(Current — Documentation Only)_: Security architecture, configuration contract, `ADR-016`, and specification alignment.
-- **M6.5.2**: CSRF enforcement in `@cairn/server` and effective-origin / `trustProxy` resolution in `@cairn/node` and `@cairn/vite` (`dev-ssr.ts`), plus `CairnConfig.security` validation in `@cairn/core`.
-- **M6.5.3**: Streaming `maxBodyBytes` enforcement (`413` safe lifecycle) across `@cairn/node`, `@cairn/vite` (`dev-ssr.ts`), `@cairn/server`, and `@cairn/router` error surfacing.
-- **M6.5.4**: Production error sanitization (`mode` contract across `@cairn/vite`, `@cairn/server`, `@cairn/react`) and Playwright E2E security regression suite (`e2e/`).
+- **M6.5.1** _(Completed)_: Security architecture, configuration contract, `ADR-016`, and specification alignment.
+- **M6.5.2** _(Completed)_: CSRF enforcement in `@cairn/server` and effective-origin / `trustProxy` resolution in `@cairn/node` and `@cairn/vite` (`dev-ssr.ts`), plus `CairnConfig.security` validation in `@cairn/core`.
+- **M6.5.3** _(Completed)_: Streaming `maxBodyBytes` enforcement (`413` safe lifecycle) across `@cairn/node`, `@cairn/vite` (`dev-ssr.ts`), `@cairn/server`, and `@cairn/router` error surfacing.
+- **M6.5.4** _(Completed)_: Production error sanitization (`mode` contract across `@cairn/vite`, `@cairn/server`, `@cairn/react`) and Playwright E2E security regression suite (`e2e/security.spec.ts`).

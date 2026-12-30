@@ -1,6 +1,6 @@
 # ADR-011: M5 Backwards Compatibility & MVP Module Boundaries
 
-- **Status**: Proposed for M5
+- **Status**: Accepted (Implemented in M5)
 - **Date**: 2026-12-28
 
 ## Context

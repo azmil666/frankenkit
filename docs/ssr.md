@@ -149,7 +149,7 @@ Open `http://localhost:3000/` (or `http://127.0.0.1:3000/` when `--host 127.0.0.
 | `security.trustProxy`          | `boolean`                         | `false`        | Opt-in to trust `X-Forwarded-Proto` and `X-Forwarded-Host` from a reverse proxy. |
 
 > [!IMPORTANT]
-> When a `vite.config.*` file is present, `ssr: true` and `security` settings must be declared in `cairn.config.ts` and wired via `cairn({ config: cairnConfig })` (or passed via `buildProject({ ssr: true })`). Defining `ssr: true` solely inline inside `vite.config.*` without `cairn.config.*` is not supported.
+> When a `vite.config.*` file is present, `ssr: true` and `security` settings must be declared in `cairn.config.ts` and wired via `cairn({ config: cairnConfig })` (or passed via `buildProject({ ssr: true })`). Explicit `buildProject({ ssr })` options override `vite.config.*` and `cairn.config.*` (`buildProject() options > vite.config.* > cairn.config.* > defaults`). Defining `ssr: true` solely inline inside `vite.config.*` without `cairn.config.*` is not supported.
 
 ### Security Configuration & Runtime Behavior
 

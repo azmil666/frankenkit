@@ -1,6 +1,6 @@
 # ADR-003: Rendering Strategy
 
-- **Status**: Accepted (Proposed for Milestone 1)
+- **Status**: Accepted (Refined by `ADR-010`; Streaming SSR Implemented in M5, SSG Deferred to M9)
 - **Date**: 2026-12-28
 
 ## Context

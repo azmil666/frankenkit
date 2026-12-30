@@ -74,12 +74,12 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
 
   let resolvedMeta:
     | {
-        readonly root: string;
-        readonly outDir: string;
-        readonly outDirAbsolute: string;
-        readonly base: string;
-        readonly mode: string;
-      }
+      readonly root: string;
+      readonly outDir: string;
+      readonly outDirAbsolute: string;
+      readonly base: string;
+      readonly mode: string;
+    }
     | undefined;
 
   const observerPlugin: Plugin = {
@@ -112,9 +112,7 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
   if (isSsr) {
     const prevNodeEnv = process.env['NODE_ENV'];
     try {
-      const builder = await runWithBuildSsrOverride(options?.ssr, () =>
-        createBuilder(inlineConfig),
-      );
+      const builder = await runWithBuildSsrOverride(options?.ssr, () => createBuilder(inlineConfig));
       const clientEnv = builder.environments['client'];
       const ssrEnv = builder.environments['ssr'];
       if (!clientEnv || !ssrEnv) {

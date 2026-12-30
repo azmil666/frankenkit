@@ -1,6 +1,6 @@
 # ADR-009: M4 Production Build Architecture & Scope
 
-- **Status**: Proposed for M4
+- **Status**: Accepted (Implemented in M4)
 - **Date**: 2026-12-28
 - **Supersedes / Refines**: Refines M4 staging of `ADR-004-build-system.md`
 

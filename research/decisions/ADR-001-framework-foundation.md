@@ -1,6 +1,6 @@
 # ADR-001: Framework Foundation
 
-- **Status**: Accepted (Proposed for Milestone 1)
+- **Status**: Accepted (Implemented in M1–M6)
 - **Date**: 2026-12-28
 
 ## Context
@@ -18,4 +18,4 @@ Cairn needs a foundational runtime contract, bundler/dev-server foundation, and 
 
 ## Consequences
 - **Positive**: Zero custom bundler, HMR, or CSS pipeline maintenance; portable across Node, Bun, Deno, and Edge runtimes.
-- **Negative / Risks**: Vite 8's Environment API (`createBuilder`, `applyToEnvironment`) carries `@experimental` tags in `8.5.0-beta.0`—isolated behind `@cairn/vite` internal wrappers.
+- **Negative / Risks**: Vite 8's Environment API (`createBuilder`, `applyToEnvironment`) carries `@experimental` tags in `8.5.0-beta.0` (and `createBuilder` remains `@experimental` in the workspace's `vite@^8.4.6`)—isolated behind `@cairn/vite` internal wrappers.

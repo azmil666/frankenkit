@@ -1,6 +1,6 @@
 # ADR-012: M6 Route Data, Mutations & Progressive Forms
 
-- **Status**: Proposed
+- **Status**: Accepted (Implemented in M6)
 - **Date**: 2026-12-29
 - **Context**: Cairn M5 provides streaming SSR, hydration, and `@cairn/node`, but lacks route data loading, mutations, and typed search parameters.
 

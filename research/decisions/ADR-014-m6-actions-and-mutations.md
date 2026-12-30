@@ -1,6 +1,6 @@
 # ADR-014: M6.4 Server Actions, Mutation Transport & Dev SSR Body Forwarding
 
-- **Status**: Proposed
+- **Status**: Accepted (Implemented in M6.4)
 - **Date**: 2026-12-29
 - **Baseline**: Commit `181e35c` (`main`), M6.1–M6.3 complete.
 - **Related**: `m6-route-data-and-mutations-specification.md`, `ADR-012-m6-route-data-and-mutations.md`, `ADR-015-m6-form-and-revalidation-semantics.md`.

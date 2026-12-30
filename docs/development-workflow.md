@@ -17,6 +17,7 @@ Run all commands from the repository root:
 | `pnpm build`        | Compile all packages to `dist/` (`.js`, `.d.ts`, `.d.ts.map`)                 |
 | `pnpm clean`        | Remove `tsc --build` outputs and `.tsbuildinfo` caches                        |
 | `pnpm test`         | Run Vitest unit and integration tests                                         |
+| `pnpm test:e2e`     | Run Playwright end-to-end browser tests                                       |
 | `pnpm lint`         | Run ESLint across the workspace                                               |
 | `pnpm format`       | Format files with Prettier                                                    |
 | `pnpm format:check` | Verify formatting without modifying files                                     |
@@ -26,7 +27,7 @@ Run all commands from the repository root:
 1. **Inspect Before Implementing**: Review relevant `research/decisions/ADR-*.md`, `research/architecture/*.md`, and workspace skills in `.agents/skills/` before writing code.
 2. **Respect Milestone Scope**: Implement only the deliverables for the active milestone. Do not introduce speculative abstractions, custom compilers/bundlers, or premature SSR/RSC plumbing.
 3. **Keep Dependencies Acyclic**: Verify every new workspace dependency respects the package layering in `docs/architecture-principles.md`.
-4. **Verify End-to-End**: Every milestone must pass `pnpm typecheck`, `pnpm build`, `pnpm lint`, `pnpm format:check`, and `pnpm test`, plus any milestone-specific runtime verification (e.g., standalone scaffolding in a clean temp directory).
+4. **Verify End-to-End**: Every milestone must pass `pnpm typecheck`, `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm test`, and `pnpm test:e2e` where applicable, plus any milestone-specific runtime verification (e.g., standalone scaffolding in a clean temp directory).
 
 ## Coding & Quality Standards
 
@@ -44,7 +45,7 @@ Run all commands from the repository root:
 
 ## Temporary Local Package Installation Limitation
 
-`create-cairn` and `cairn create` generate a `package.json` that references `@cairn/core`, `@cairn/router`, and `@cairn/vite` at `^0.1.0`. Because `@cairn/*` packages are not yet published to npm:
+`create-cairn` and `cairn create` generate a `package.json` that references `@cairn/core`, `@cairn/router`, `@cairn/cli`, and `@cairn/vite` at `^0.1.0`. Because `@cairn/*` packages are not yet published to npm:
 
-- Inside this monorepo, `examples/basic` resolves `@cairn/*` via `workspace:*`.
-- Outside the monorepo (for example, when testing a newly scaffolded project in a temporary directory), `pnpm install` cannot fetch `@cairn/*` from the public npm registry yet. Pack `@cairn/core`, `@cairn/router`, and `@cairn/vite` with `pnpm pack` and point `pnpm.overrides` in the generated project's `package.json` to the local `.tgz` tarballs before running `pnpm install --ignore-workspace`.
+- Inside this monorepo, `examples/basic` and `examples/ssr` resolve `@cairn/*` via `workspace:*`.
+- Outside the monorepo (for example, when testing a newly scaffolded project in a temporary directory), `pnpm install` cannot fetch `@cairn/*` from the public npm registry yet. Pack `@cairn/core`, `@cairn/router`, `@cairn/cli`, and `@cairn/vite` (plus transitive workspace dependencies `@cairn/node`, `@cairn/server`, and `create-cairn`) with `pnpm pack` and point `pnpm.overrides` in the generated project's `package.json` to the local `.tgz` tarballs before running `pnpm install --ignore-workspace`.

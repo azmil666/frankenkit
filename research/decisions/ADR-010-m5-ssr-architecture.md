@@ -1,6 +1,6 @@
 # ADR-010: M5 SSR Rendering & Vite Multi-Environment Orchestration
 
-- **Status**: Proposed for M5
+- **Status**: Accepted (Implemented in M5)
 - **Date**: 2026-12-28
 - **Refines**: `ADR-003-rendering-strategy.md` and `ADR-004-build-system.md` for M5 scoping
 
