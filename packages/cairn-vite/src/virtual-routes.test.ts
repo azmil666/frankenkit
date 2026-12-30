@@ -1,4 +1,4 @@
-import { access, cp, mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import {
   VIRTUAL_ROUTES_ID,
   type CairnDevServer,
 } from './index.js';
+import { linkIsolatedNodeModules } from './test-utils.js';
 
 const tempDirs: string[] = [];
 const activeServers: CairnDevServer[] = [];
@@ -51,7 +52,10 @@ async function copyExampleApp(prefix = 'cairn-vite-routes-'): Promise<string> {
     filter: (src) =>
       !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
   });
-  await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
+  await linkIsolatedNodeModules(
+    path.join(exampleDir, 'node_modules'),
+    path.join(appDir, 'node_modules'),
+  );
   return appDir;
 }
 

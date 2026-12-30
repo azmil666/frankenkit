@@ -28,6 +28,7 @@ export default tseslint.config(
             'packages/*/src/*.test.tsx',
             'packages/cairn-react/src/*/*.test.ts',
             'packages/cairn-react/src/*/*.test.tsx',
+            'packages/cairn-vite/src/test-utils.ts',
             'packages/cairn-vite/client.d.ts',
             'packages/cairn-cli/bin/cairn.js',
           ],

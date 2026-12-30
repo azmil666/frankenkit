@@ -1,19 +1,10 @@
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  unlink,
-  writeFile,
-} from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cairn, loadCairnConfig, startDevServer, type CairnDevServer } from './index.js';
+import { linkIsolatedNodeModules } from './test-utils.js';
 
 const tempDirs: string[] = [];
 const activeServers: CairnDevServer[] = [];
@@ -87,21 +78,6 @@ function createLogWaiter(): {
   };
 
   return { log, logs, waitFor };
-}
-
-async function linkIsolatedNodeModules(
-  sourceNodeModules: string,
-  targetNodeModules: string,
-): Promise<void> {
-  await mkdir(targetNodeModules, { recursive: true });
-  const entries = await readdir(sourceNodeModules);
-  await Promise.all(
-    entries
-      .filter((entry) => entry !== '.vite')
-      .map((entry) =>
-        symlink(path.join(sourceNodeModules, entry), path.join(targetNodeModules, entry)),
-      ),
-  );
 }
 
 async function copyExampleApp(prefix: string): Promise<string> {

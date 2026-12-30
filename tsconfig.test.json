@@ -7,5 +7,9 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["packages/*/src/**/*.test.ts", "packages/*/src/**/*.test.tsx"]
+  "include": [
+    "packages/*/src/**/*.test.ts",
+    "packages/*/src/**/*.test.tsx",
+    "packages/cairn-vite/src/test-utils.ts"
+  ]
 }
