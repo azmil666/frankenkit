@@ -700,3 +700,74 @@ export function invariant(condition: unknown, message: string): asserts conditio
     throw new CairnError(message, { code: 'CAIRN_INVARIANT_VIOLATION', statusCode: 500 });
   }
 }
+
+/**
+ * Returns true if `value` is a plain JSON object (`Object.prototype` or `null` prototype),
+ * rejecting arrays and class instances.
+ */
+export function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value) as unknown;
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Asserts that `value` contains only JSON-serializable primitives, arrays, and plain objects.
+ * Throws `CairnError` (`CAIRN_SERIALIZATION_ERROR`) on functions, symbols, bigints, non-finite
+ * numbers, circular references, or class instances.
+ */
+export function assertJsonSerializable(
+  value: unknown,
+  fieldPath: string,
+  seen: Set<object> = new Set<object>(),
+): void {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') {
+    return;
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw new CairnError(`Non-serializable number at "${fieldPath}" in Cairn payload.`, {
+        code: 'CAIRN_SERIALIZATION_ERROR',
+        statusCode: 500,
+      });
+    }
+    return;
+  }
+  if (typeof value === 'undefined') {
+    return;
+  }
+  if (typeof value !== 'object') {
+    throw new CairnError(
+      `Non-JSON-serializable ${typeof value} at "${fieldPath}" in Cairn payload.`,
+      { code: 'CAIRN_SERIALIZATION_ERROR', statusCode: 500 },
+    );
+  }
+  if (seen.has(value)) {
+    throw new CairnError(`Circular reference at "${fieldPath}" in Cairn payload.`, {
+      code: 'CAIRN_SERIALIZATION_ERROR',
+      statusCode: 500,
+    });
+  }
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        assertJsonSerializable(value[i], `${fieldPath}[${String(i)}]`, seen);
+      }
+      return;
+    }
+    if (!isPlainJsonObject(value)) {
+      throw new CairnError(
+        `Non-plain object (class instance) at "${fieldPath}" in Cairn payload.`,
+        { code: 'CAIRN_SERIALIZATION_ERROR', statusCode: 500 },
+      );
+    }
+    for (const [key, propVal] of Object.entries(value)) {
+      assertJsonSerializable(propVal, `${fieldPath}.${key}`, seen);
+    }
+  } finally {
+    seen.delete(value);
+  }
+}

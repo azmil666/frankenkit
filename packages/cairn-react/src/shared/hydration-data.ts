@@ -1,4 +1,4 @@
-import { CairnError } from '@cairn/core';
+import { assertJsonSerializable, CairnError, isPlainJsonObject } from '@cairn/core';
 
 /**
  * Element ID used for the serialized SSR hydration payload `<script>` tag.
@@ -28,66 +28,8 @@ const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = {
   '\u2029': '\\u2029',
 };
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
-function assertJsonSerializable(value: unknown, fieldPath: string, seen: Set<object>): void {
-  if (value === null || typeof value === 'boolean' || typeof value === 'string') {
-    return;
-  }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) {
-      throw new CairnError(
-        `Non-serializable number at "${fieldPath}" in Cairn hydration payload.`,
-        { code: 'CAIRN_SERIALIZATION_ERROR', statusCode: 500 },
-      );
-    }
-    return;
-  }
-  if (typeof value === 'undefined') {
-    return;
-  }
-  if (typeof value !== 'object') {
-    throw new CairnError(
-      `Non-JSON-serializable ${typeof value} at "${fieldPath}" in Cairn hydration payload.`,
-      { code: 'CAIRN_SERIALIZATION_ERROR', statusCode: 500 },
-    );
-  }
-  if (seen.has(value)) {
-    throw new CairnError(`Circular reference at "${fieldPath}" in Cairn hydration payload.`, {
-      code: 'CAIRN_SERIALIZATION_ERROR',
-      statusCode: 500,
-    });
-  }
-  seen.add(value);
-  try {
-    if (Array.isArray(value)) {
-      for (let i = 0; i < value.length; i++) {
-        assertJsonSerializable(value[i], `${fieldPath}[${String(i)}]`, seen);
-      }
-      return;
-    }
-    if (!isPlainObject(value)) {
-      throw new CairnError(
-        `Non-plain object (class instance) at "${fieldPath}" in Cairn hydration payload.`,
-        { code: 'CAIRN_SERIALIZATION_ERROR', statusCode: 500 },
-      );
-    }
-    for (const [key, propVal] of Object.entries(value)) {
-      assertJsonSerializable(propVal, `${fieldPath}.${key}`, seen);
-    }
-  } finally {
-    seen.delete(value);
-  }
-}
-
 function validateHydrationData(raw: unknown): CairnHydrationData {
-  if (!isPlainObject(raw)) {
+  if (!isPlainJsonObject(raw)) {
     throw new CairnError('Invalid Cairn hydration payload: expected a plain object.', {
       code: 'CAIRN_SERIALIZATION_ERROR',
       statusCode: 500,
@@ -124,7 +66,7 @@ function validateHydrationData(raw: unknown): CairnHydrationData {
     });
   }
 
-  if (!isPlainObject(params)) {
+  if (!isPlainJsonObject(params)) {
     throw new CairnError('Invalid Cairn hydration payload: "params" must be a plain object.', {
       code: 'CAIRN_SERIALIZATION_ERROR',
       statusCode: 500,
@@ -145,7 +87,7 @@ function validateHydrationData(raw: unknown): CairnHydrationData {
   const seen = new Set<object>();
   let loaderData: Readonly<Record<string, unknown>> | undefined;
   if (raw['loaderData'] !== undefined) {
-    if (!isPlainObject(raw['loaderData'])) {
+    if (!isPlainJsonObject(raw['loaderData'])) {
       throw new CairnError(
         'Invalid Cairn hydration payload: "loaderData" must be a plain object.',
         {

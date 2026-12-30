@@ -626,4 +626,96 @@ describe('@cairn/server M6.4.1 native actions & form submissions', () => {
     expect(optRes.status).toBe(405);
     expect(optRes.headers.get('allow')).toBe('GET, HEAD, POST, PUT, PATCH, DELETE');
   });
+
+  it('rejects non-JSON-serializable actionData (functions, symbols, class instances) on __cairn/data', async () => {
+    class CustomModel {
+      readonly id = 1;
+    }
+
+    const cases: Array<{ name: string; value: unknown }> = [
+      { name: 'function', value: { handler: () => true } },
+      { name: 'symbol', value: { tag: Symbol('x') } },
+      { name: 'class instance', value: { model: new CustomModel() } },
+    ];
+
+    for (const testCase of cases) {
+      const manifest: RouteManifest = {
+        routes: [
+          {
+            id: 'routes/act',
+            path: '/act',
+            file: 'act.tsx',
+            segments: [{ kind: 'static', value: 'act' }],
+            paramNames: [],
+            parentId: undefined,
+            layoutIds: [],
+            errorId: undefined,
+            notFoundId: undefined,
+            isIndex: false,
+          },
+        ],
+        layouts: [],
+        errors: [],
+        notFound: [],
+      };
+      const modules: RouteModuleRegistry = {
+        layouts: {},
+        errors: {},
+        notFound: {},
+        routes: {
+          'routes/act': () =>
+            Promise.resolve({
+              default: () => null,
+              action: () => testCase.value,
+            }),
+        },
+      };
+      const devHandler = createCairnHandler(
+        {
+          manifest,
+          modules,
+          render: () => new Response('ok'),
+        },
+        { mode: 'development' },
+      );
+
+      const devRes = await devHandler(
+        new Request('https://example.com/__cairn/data?url=%2Fact', {
+          method: 'POST',
+          headers: { origin: 'https://example.com' },
+        }),
+      );
+      expect(devRes.status, `dev ${testCase.name}`).toBe(500);
+      const devBody = (await devRes.json()) as {
+        __cairnError?: boolean;
+        message?: string;
+        status?: number;
+      };
+      expect(devBody.__cairnError).toBe(true);
+      expect(devBody.status).toBe(500);
+      expect(devBody.message).toContain('actionData');
+
+      const prodHandler = createCairnHandler(
+        {
+          manifest,
+          modules,
+          render: () => new Response('ok'),
+        },
+        { mode: 'production' },
+      );
+
+      const prodRes = await prodHandler(
+        new Request('https://example.com/__cairn/data?url=%2Fact', {
+          method: 'POST',
+          headers: { origin: 'https://example.com' },
+        }),
+      );
+      expect(prodRes.status, `prod ${testCase.name}`).toBe(500);
+      expect(await prodRes.json()).toEqual({
+        __cairnError: true,
+        message: 'Internal Server Error',
+        status: 500,
+      });
+    }
+  });
 });

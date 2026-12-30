@@ -1,4 +1,9 @@
-import { CairnError, resolveSecurityConfig, type CairnSecurityConfig } from '@cairn/core';
+import {
+  assertJsonSerializable,
+  CairnError,
+  resolveSecurityConfig,
+  type CairnSecurityConfig,
+} from '@cairn/core';
 import {
   matchRoutes,
   normalizeBase,
@@ -579,6 +584,15 @@ async function handleDataEndpointRequest(
       );
       if ('response' in loaderResult) {
         return toDataEndpointResponseResult(loaderResult.response, isProduction);
+      }
+
+      const seen = new Set<object>();
+      assertJsonSerializable(loaderResult.loaderData, 'loaderData', seen);
+      if (loaderResult.search !== undefined) {
+        assertJsonSerializable(loaderResult.search, 'search', seen);
+      }
+      if (actionData !== undefined) {
+        assertJsonSerializable(actionData, 'actionData', seen);
       }
 
       const jsonRes = Response.json(

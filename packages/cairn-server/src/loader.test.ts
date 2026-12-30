@@ -347,4 +347,86 @@ describe('@cairn/server M6.3 loader execution & __cairn/data', () => {
     );
     expect(postRes.status).toBe(405);
   });
+
+  it('rejects non-JSON-serializable loaderData (functions, symbols, class instances) on __cairn/data', async () => {
+    class CustomBox {
+      readonly value = 42;
+    }
+
+    const cases: Array<{ name: string; value: unknown }> = [
+      { name: 'function', value: { fn: () => 'nope' } },
+      { name: 'symbol', value: { sym: Symbol('secret') } },
+      { name: 'class instance', value: { box: new CustomBox() } },
+    ];
+
+    for (const testCase of cases) {
+      const manifest: RouteManifest = {
+        routes: [
+          {
+            id: 'routes/bad',
+            path: '/bad',
+            file: 'bad.tsx',
+            segments: [{ kind: 'static', value: 'bad' }],
+            paramNames: [],
+            parentId: undefined,
+            layoutIds: [],
+            errorId: undefined,
+            notFoundId: undefined,
+            isIndex: false,
+          },
+        ],
+        layouts: [],
+        errors: [],
+        notFound: [],
+      };
+      const modules: RouteModuleRegistry = {
+        layouts: {},
+        errors: {},
+        notFound: {},
+        routes: {
+          'routes/bad': () =>
+            Promise.resolve({
+              default: () => null,
+              loader: () => testCase.value,
+            }),
+        },
+      };
+      const devHandler = createCairnHandler(
+        {
+          manifest,
+          modules,
+          render: () => new Response('ok'),
+        },
+        { mode: 'development' },
+      );
+
+      const devRes = await devHandler(new Request('https://example.com/__cairn/data?url=%2Fbad'));
+      expect(devRes.status, `dev ${testCase.name}`).toBe(500);
+      const devBody = (await devRes.json()) as {
+        __cairnError?: boolean;
+        message?: string;
+        status?: number;
+      };
+      expect(devBody.__cairnError).toBe(true);
+      expect(devBody.status).toBe(500);
+      expect(devBody.message).toContain('loaderData');
+
+      const prodHandler = createCairnHandler(
+        {
+          manifest,
+          modules,
+          render: () => new Response('ok'),
+        },
+        { mode: 'production' },
+      );
+
+      const prodRes = await prodHandler(new Request('https://example.com/__cairn/data?url=%2Fbad'));
+      expect(prodRes.status, `prod ${testCase.name}`).toBe(500);
+      expect(await prodRes.json()).toEqual({
+        __cairnError: true,
+        message: 'Internal Server Error',
+        status: 500,
+      });
+    }
+  });
 });
