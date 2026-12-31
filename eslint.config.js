@@ -14,6 +14,7 @@ export default tseslint.config(
       'references/**',
       'benchmarks/**',
       'compat/**',
+      'docker/**',
       'coverage/**',
       'eslint.config.js',
       'vitest.config.ts',
