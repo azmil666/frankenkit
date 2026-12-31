@@ -47,6 +47,9 @@ jobs:
       - name: Build examples (generates route types for lint)
         run: pnpm --filter cairn-example-basic build && pnpm --filter cairn-example-ssr build
 
+      - name: Bundle payload budgets
+        run: pnpm bench:budgets
+
       - name: Lint
         run: pnpm lint
 

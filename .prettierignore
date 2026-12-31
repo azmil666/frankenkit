@@ -1,10 +1,15 @@
 node_modules/
 dist/
+build/
 coverage/
 test-results/
 .cairn/
+.react-router/
+.tanstack/
+.output/
 .agents/
 research/
 references/
 pnpm-lock.yaml
+benchmarks/pnpm-lock.yaml
 *.tsbuildinfo

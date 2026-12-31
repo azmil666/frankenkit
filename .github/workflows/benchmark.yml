@@ -1,0 +1,47 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: 'Run fast smoke mode instead of full repeated trials'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+jobs:
+  benchmark:
+    name: Performance Benchmark Suite (Ubuntu, Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Cairn packages
+        run: pnpm build
+
+      - name: Install isolated benchmark dependencies
+        run: pnpm --dir benchmarks install --ignore-workspace
+
+      - name: Run benchmark suite
+        run: |
+          if [ "${{ inputs.smoke }}" = "true" ]; then
+            node benchmarks/runner.mjs --smoke
+          else
+            node benchmarks/runner.mjs --write-baseline
+          fi

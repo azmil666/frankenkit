@@ -12,6 +12,7 @@ export default tseslint.config(
       'e2e/**',
       'playwright.config.ts',
       'references/**',
+      'benchmarks/**',
       'coverage/**',
       'eslint.config.js',
       'vitest.config.ts',

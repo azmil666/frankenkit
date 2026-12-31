@@ -1,0 +1,759 @@
+{
+  "generatedAt": "2026-12-31T14:46:46.502Z",
+  "smoke": false,
+  "methodology": {
+    "startup": 5,
+    "hmr": 20,
+    "build": 5,
+    "warmupMs": 5000,
+    "loadMs": 15000,
+    "trials": 3
+  },
+  "environment": {
+    "platform": "darwin",
+    "release": "25.6.0",
+    "arch": "arm64",
+    "cpuModel": "Apple M3",
+    "cpuCount": 8,
+    "totalMemoryBytes": 8589934592,
+    "versions": {
+      "node": "25.3.0",
+      "zlib": "1.3.1-470d3a2",
+      "brotli": "1.1.0"
+    },
+    "packages": {
+      "cairn": "0.1.0",
+      "@react-router/dev": "7.18.8",
+      "@react-router/node": "7.18.8",
+      "@react-router/serve": "7.18.8",
+      "@tanstack/react-router": "^1.167.0",
+      "@tanstack/react-start": "1.170.3",
+      "@vitejs/plugin-react": "6.4.0",
+      "isbot": "^5.1.22",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "react-router": "7.18.8",
+      "vite": "8.4.6"
+    }
+  },
+  "results": [
+    {
+      "id": "cairn",
+      "name": "Cairn (ssr: true)",
+      "notes": "Uses Cairn M8.2 in-memory Rolldown diagnostics for bundle payload.",
+      "startup": {
+        "cold": {
+          "count": 5,
+          "p50": 295.27,
+          "p95": 494.89,
+          "min": 262.79,
+          "max": 494.89,
+          "samples": [494.89, 274.48, 262.79, 295.27, 305.03]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 259.89,
+          "p95": 271.03,
+          "min": 254.67,
+          "max": 271.03,
+          "samples": [257.45, 259.89, 254.67, 271.03, 263.31]
+        },
+        "failures": []
+      },
+      "hmr": {
+        "totalMs": {
+          "count": 20,
+          "p50": 100.38,
+          "p95": 105.39,
+          "min": 97.23,
+          "max": 117.97,
+          "samples": [
+            97.57, 102.93, 100.38, 97.23, 102.4, 102.12, 105.39, 98.09, 100.88, 104.3, 99.09, 97.62,
+            98.43, 117.97, 97.87, 100.13, 100.64, 98.9, 100.99, 102.02
+          ]
+        },
+        "propagationMs": {
+          "count": 20,
+          "p50": 100.01,
+          "p95": 105,
+          "min": 96.93,
+          "max": 117.72,
+          "samples": [
+            97.34, 101.77, 100.01, 96.93, 102.05, 101.76, 105, 97.8, 100.58, 103.9, 98.75, 97.27,
+            98.15, 117.72, 97.55, 99.79, 100.18, 98.49, 100.59, 101.58
+          ]
+        },
+        "failures": []
+      },
+      "build": {
+        "cold": {
+          "count": 5,
+          "p50": 352.96,
+          "p95": 406.99,
+          "min": 348.12,
+          "max": 406.99,
+          "samples": [392.32, 350.82, 352.96, 406.99, 348.12]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 371.34,
+          "p95": 524.95,
+          "min": 363.39,
+          "max": 524.95,
+          "samples": [363.39, 368.46, 371.34, 480.66, 524.95]
+        },
+        "failures": []
+      },
+      "ssr": {
+        "contactParity": "verified",
+        "trials": [
+          {
+            "rps": 6485,
+            "totalRequests": 97275,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 97275
+            },
+            "latencyMs": {
+              "p50": 2.15,
+              "p95": 4.74
+            }
+          },
+          {
+            "rps": 6383.33,
+            "totalRequests": 95750,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 95750
+            },
+            "latencyMs": {
+              "p50": 2.19,
+              "p95": 5.12
+            }
+          },
+          {
+            "rps": 6726.13,
+            "totalRequests": 100892,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 100892
+            },
+            "latencyMs": {
+              "p50": 2.15,
+              "p95": 4.61
+            }
+          }
+        ],
+        "rps": {
+          "count": 3,
+          "p50": 6485,
+          "p95": 6726.13,
+          "min": 6383.33,
+          "max": 6726.13,
+          "samples": [6485, 6383.33, 6726.13]
+        },
+        "p50LatencyMs": {
+          "count": 3,
+          "p50": 2.15,
+          "p95": 2.19,
+          "min": 2.15,
+          "max": 2.19,
+          "samples": [2.15, 2.19, 2.15]
+        },
+        "p95LatencyMs": {
+          "count": 3,
+          "p50": 4.74,
+          "p95": 5.12,
+          "min": 4.61,
+          "max": 5.12,
+          "samples": [4.74, 5.12, 4.61]
+        },
+        "memoryProcessRssBytes": {
+          "scope": "single-child-process-rss",
+          "idle": {
+            "count": 3,
+            "p50": 118538240,
+            "p95": 123224064,
+            "min": 117899264,
+            "max": 123224064,
+            "samples": [123224064, 118538240, 117899264]
+          },
+          "peak": {
+            "count": 3,
+            "p50": 276496384,
+            "p95": 399507456,
+            "min": 206045184,
+            "max": 399507456,
+            "samples": [399507456, 206045184, 276496384]
+          }
+        },
+        "failures": []
+      },
+      "payload": {
+        "method": "cairn-m8.2-diagnostics",
+        "initialEntry": {
+          "rawBytes": 246185,
+          "gzipBytes": 76380,
+          "brotliBytes": 65410
+        },
+        "shared": {
+          "rawBytes": 888,
+          "gzipBytes": 560,
+          "brotliBytes": 477
+        },
+        "lazy": {
+          "rawBytes": 0,
+          "gzipBytes": 0,
+          "brotliBytes": 0
+        },
+        "uniqueClientAssets": {
+          "rawBytes": 248295,
+          "gzipBytes": 77716,
+          "brotliBytes": 66546
+        },
+        "routes": [
+          {
+            "path": "/contact",
+            "exclusive": {
+              "rawBytes": 673,
+              "gzipBytes": 360,
+              "brotliBytes": 295
+            },
+            "reachableEager": {
+              "rawBytes": 247746,
+              "gzipBytes": 77300,
+              "brotliBytes": 66182
+            },
+            "lazy": {
+              "rawBytes": 549,
+              "gzipBytes": 416,
+              "brotliBytes": 364
+            }
+          },
+          {
+            "path": "/",
+            "exclusive": {
+              "rawBytes": 289,
+              "gzipBytes": 215,
+              "brotliBytes": 177
+            },
+            "reachableEager": {
+              "rawBytes": 247362,
+              "gzipBytes": 77155,
+              "brotliBytes": 66064
+            },
+            "lazy": {
+              "rawBytes": 933,
+              "gzipBytes": 561,
+              "brotliBytes": 482
+            }
+          },
+          {
+            "path": "/users/:id",
+            "exclusive": {
+              "rawBytes": 260,
+              "gzipBytes": 201,
+              "brotliBytes": 187
+            },
+            "reachableEager": {
+              "rawBytes": 247333,
+              "gzipBytes": 77141,
+              "brotliBytes": 66074
+            },
+            "lazy": {
+              "rawBytes": 962,
+              "gzipBytes": 575,
+              "brotliBytes": 472
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "react-router",
+      "name": "React Router v7 (Vite SSR)",
+      "notes": "Standard React Router v7 framework mode with Vite SSR.",
+      "startup": {
+        "cold": {
+          "count": 5,
+          "p50": 409.93,
+          "p95": 659.87,
+          "min": 404.76,
+          "max": 659.87,
+          "samples": [659.87, 404.76, 409.93, 411.85, 405.24]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 404.95,
+          "p95": 415.91,
+          "min": 383.23,
+          "max": 415.91,
+          "samples": [404.7, 415.91, 405.1, 383.23, 404.95]
+        },
+        "failures": []
+      },
+      "hmr": {
+        "totalMs": {
+          "count": 20,
+          "p50": 105.32,
+          "p95": 113.98,
+          "min": 81.59,
+          "max": 115.12,
+          "samples": [
+            105.32, 82.13, 109.85, 108.52, 85.06, 109.51, 115.12, 86.22, 113.89, 81.59, 104.28,
+            109.11, 87.35, 113.79, 87.1, 113.98, 113.87, 85.86, 111.47, 83.67
+          ]
+        },
+        "propagationMs": {
+          "count": 20,
+          "p50": 105.01,
+          "p95": 113.59,
+          "min": 80.99,
+          "max": 114.75,
+          "samples": [
+            105.01, 81.81, 109.49, 108.15, 84.7, 109.01, 114.75, 85.52, 113.5, 80.99, 104, 108.7,
+            86.85, 112.44, 86.63, 113.59, 113.39, 85.28, 110.99, 83.03
+          ]
+        },
+        "failures": []
+      },
+      "build": {
+        "cold": {
+          "count": 5,
+          "p50": 421.35,
+          "p95": 450.71,
+          "min": 414.42,
+          "max": 450.71,
+          "samples": [450.71, 414.42, 417.58, 421.35, 423.47]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 420.45,
+          "p95": 424.98,
+          "min": 417.93,
+          "max": 424.98,
+          "samples": [417.93, 420.45, 424.98, 420.37, 422.94]
+        },
+        "failures": []
+      },
+      "ssr": {
+        "contactParity": "verified",
+        "trials": [
+          {
+            "rps": 5018.4,
+            "totalRequests": 75276,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 75276
+            },
+            "latencyMs": {
+              "p50": 2.88,
+              "p95": 4.99
+            }
+          },
+          {
+            "rps": 5078.93,
+            "totalRequests": 76184,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 76184
+            },
+            "latencyMs": {
+              "p50": 2.89,
+              "p95": 4.91
+            }
+          },
+          {
+            "rps": 4954.53,
+            "totalRequests": 74318,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 74318
+            },
+            "latencyMs": {
+              "p50": 2.92,
+              "p95": 5.07
+            }
+          }
+        ],
+        "rps": {
+          "count": 3,
+          "p50": 5018.4,
+          "p95": 5078.93,
+          "min": 4954.53,
+          "max": 5078.93,
+          "samples": [5018.4, 5078.93, 4954.53]
+        },
+        "p50LatencyMs": {
+          "count": 3,
+          "p50": 2.89,
+          "p95": 2.92,
+          "min": 2.88,
+          "max": 2.92,
+          "samples": [2.88, 2.89, 2.92]
+        },
+        "p95LatencyMs": {
+          "count": 3,
+          "p50": 4.99,
+          "p95": 5.07,
+          "min": 4.91,
+          "max": 5.07,
+          "samples": [4.99, 4.91, 5.07]
+        },
+        "memoryProcessRssBytes": {
+          "scope": "single-child-process-rss",
+          "idle": {
+            "count": 3,
+            "p50": 96239616,
+            "p95": 96272384,
+            "min": 96223232,
+            "max": 96272384,
+            "samples": [96272384, 96239616, 96223232]
+          },
+          "peak": {
+            "count": 3,
+            "p50": 380092416,
+            "p95": 424263680,
+            "min": 255442944,
+            "max": 424263680,
+            "samples": [424263680, 255442944, 380092416]
+          }
+        },
+        "failures": []
+      },
+      "payload": {
+        "method": "emitted-client-assets",
+        "initialEntry": null,
+        "uniqueClientAssets": {
+          "rawBytes": 345940,
+          "gzipBytes": 109873,
+          "brotliBytes": 95411
+        }
+      }
+    },
+    {
+      "id": "tanstack-start",
+      "name": "TanStack Start (Vite)",
+      "notes": "Uses createServerFn POST RPC rather than native HTML form POST to /contact; served in production via a minimal Node HTTP adapter wrapping dist/server/server.js fetch().",
+      "startup": {
+        "cold": {
+          "count": 5,
+          "p50": 518.28,
+          "p95": 775.14,
+          "min": 479.91,
+          "max": 775.14,
+          "samples": [775.14, 518.28, 605.25, 479.91, 481.18]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 526.5,
+          "p95": 546.24,
+          "min": 503.93,
+          "max": 546.24,
+          "samples": [546.24, 522.81, 536.44, 503.93, 526.5]
+        },
+        "failures": []
+      },
+      "hmr": {
+        "totalMs": {
+          "count": 20,
+          "p50": 104.51,
+          "p95": 113.32,
+          "min": 56.65,
+          "max": 220.45,
+          "samples": [
+            84.89, 104.94, 102, 104.82, 106.95, 104.51, 87.38, 106.63, 107.68, 89.17, 113.32, 90.22,
+            107.08, 107.23, 82.64, 220.45, 56.65, 90.08, 92.86, 106.76
+          ]
+        },
+        "propagationMs": {
+          "count": 20,
+          "p50": 104.12,
+          "p95": 112.95,
+          "min": 55.2,
+          "max": 220.05,
+          "samples": [
+            84.61, 104.65, 101.61, 104.6, 106.64, 104.12, 87.02, 106.28, 107.31, 88.81, 112.95,
+            89.81, 106.75, 106.9, 82.06, 220.05, 55.2, 89.67, 92.59, 106.12
+          ]
+        },
+        "failures": []
+      },
+      "build": {
+        "cold": {
+          "count": 5,
+          "p50": 547.74,
+          "p95": 577.29,
+          "min": 489.34,
+          "max": 577.29,
+          "samples": [577.29, 547.74, 553.23, 539.89, 489.34]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 497.28,
+          "p95": 524.11,
+          "min": 492.32,
+          "max": 524.11,
+          "samples": [500.47, 492.32, 494.89, 497.28, 524.11]
+        },
+        "failures": []
+      },
+      "ssr": {
+        "contactParity": "skipped-native-post (uses createServerFn RPC)",
+        "trials": [
+          {
+            "rps": 6759.87,
+            "totalRequests": 101398,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 101398
+            },
+            "latencyMs": {
+              "p50": 1.76,
+              "p95": 4.52
+            }
+          },
+          {
+            "rps": 6770.8,
+            "totalRequests": 101562,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 101562
+            },
+            "latencyMs": {
+              "p50": 1.76,
+              "p95": 4.6
+            }
+          },
+          {
+            "rps": 6437.73,
+            "totalRequests": 96566,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 96566
+            },
+            "latencyMs": {
+              "p50": 1.79,
+              "p95": 5.49
+            }
+          }
+        ],
+        "rps": {
+          "count": 3,
+          "p50": 6759.87,
+          "p95": 6770.8,
+          "min": 6437.73,
+          "max": 6770.8,
+          "samples": [6759.87, 6770.8, 6437.73]
+        },
+        "p50LatencyMs": {
+          "count": 3,
+          "p50": 1.76,
+          "p95": 1.79,
+          "min": 1.76,
+          "max": 1.79,
+          "samples": [1.76, 1.76, 1.79]
+        },
+        "p95LatencyMs": {
+          "count": 3,
+          "p50": 4.6,
+          "p95": 5.49,
+          "min": 4.52,
+          "max": 5.49,
+          "samples": [4.52, 4.6, 5.49]
+        },
+        "memoryProcessRssBytes": {
+          "scope": "single-child-process-rss",
+          "idle": {
+            "count": 3,
+            "p50": 96337920,
+            "p95": 96681984,
+            "min": 96206848,
+            "max": 96681984,
+            "samples": [96681984, 96206848, 96337920]
+          },
+          "peak": {
+            "count": 3,
+            "p50": 270843904,
+            "p95": 278265856,
+            "min": 242974720,
+            "max": 278265856,
+            "samples": [278265856, 270843904, 242974720]
+          }
+        },
+        "failures": []
+      },
+      "payload": {
+        "method": "emitted-client-assets",
+        "initialEntry": null,
+        "uniqueClientAssets": {
+          "rawBytes": 351117,
+          "gzipBytes": 114163,
+          "brotliBytes": 98866
+        }
+      }
+    },
+    {
+      "id": "vite-minimal",
+      "name": "Minimal Vite 8 + React 19 SSR",
+      "notes": "Minimal Vite 8 + React 19 renderToPipeableStream baseline without file-based router abstraction.",
+      "startup": {
+        "cold": {
+          "count": 5,
+          "p50": 153.52,
+          "p95": 195.85,
+          "min": 153.11,
+          "max": 195.85,
+          "samples": [195.85, 153.11, 153.26, 153.52, 155.66]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 156.24,
+          "p95": 161.58,
+          "min": 154.59,
+          "max": 161.58,
+          "samples": [158.04, 154.59, 156.24, 161.58, 155.63]
+        },
+        "failures": []
+      },
+      "hmr": {
+        "totalMs": {
+          "count": 20,
+          "p50": 106.57,
+          "p95": 120.36,
+          "min": 80.59,
+          "max": 121.85,
+          "samples": [
+            121.85, 101.83, 105.17, 84.98, 109.94, 83.68, 120.36, 102.46, 80.59, 106.57, 108.41,
+            116.38, 81.24, 110.07, 109.28, 84.75, 107.49, 81.94, 107.37, 106.9
+          ]
+        },
+        "propagationMs": {
+          "count": 20,
+          "p50": 106.17,
+          "p95": 119.84,
+          "min": 80.21,
+          "max": 121.6,
+          "samples": [
+            121.6, 100.91, 104.79, 84.48, 109.46, 83.13, 119.84, 101.83, 80.21, 106.17, 107.91,
+            115.76, 80.59, 109.5, 108.68, 84.28, 107, 81.41, 106.9, 106.35
+          ]
+        },
+        "failures": []
+      },
+      "build": {
+        "cold": {
+          "count": 5,
+          "p50": 263.11,
+          "p95": 356.16,
+          "min": 248.02,
+          "max": 356.16,
+          "samples": [356.16, 266.62, 248.02, 263.11, 261.74]
+        },
+        "warm": {
+          "count": 5,
+          "p50": 253.73,
+          "p95": 269.74,
+          "min": 249.82,
+          "max": 269.74,
+          "samples": [251.4, 269.74, 253.73, 249.82, 257.9]
+        },
+        "failures": []
+      },
+      "ssr": {
+        "contactParity": "verified",
+        "trials": [
+          {
+            "rps": 21910.73,
+            "totalRequests": 328661,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 328661
+            },
+            "latencyMs": {
+              "p50": 0.51,
+              "p95": 1.58
+            }
+          },
+          {
+            "rps": 20050.27,
+            "totalRequests": 300754,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 300754
+            },
+            "latencyMs": {
+              "p50": 0.53,
+              "p95": 1.69
+            }
+          },
+          {
+            "rps": 20177.07,
+            "totalRequests": 302656,
+            "failedRequests": 0,
+            "statusDistribution": {
+              "200": 302656
+            },
+            "latencyMs": {
+              "p50": 0.55,
+              "p95": 1.67
+            }
+          }
+        ],
+        "rps": {
+          "count": 3,
+          "p50": 20177.07,
+          "p95": 21910.73,
+          "min": 20050.27,
+          "max": 21910.73,
+          "samples": [21910.73, 20050.27, 20177.07]
+        },
+        "p50LatencyMs": {
+          "count": 3,
+          "p50": 0.53,
+          "p95": 0.55,
+          "min": 0.51,
+          "max": 0.55,
+          "samples": [0.51, 0.53, 0.55]
+        },
+        "p95LatencyMs": {
+          "count": 3,
+          "p50": 1.67,
+          "p95": 1.69,
+          "min": 1.58,
+          "max": 1.69,
+          "samples": [1.58, 1.69, 1.67]
+        },
+        "memoryProcessRssBytes": {
+          "scope": "single-child-process-rss",
+          "idle": {
+            "count": 3,
+            "p50": 68927488,
+            "p95": 68943872,
+            "min": 68861952,
+            "max": 68943872,
+            "samples": [68943872, 68861952, 68927488]
+          },
+          "peak": {
+            "count": 3,
+            "p50": 165789696,
+            "p95": 194101248,
+            "min": 165445632,
+            "max": 194101248,
+            "samples": [194101248, 165789696, 165445632]
+          }
+        },
+        "failures": []
+      },
+      "payload": {
+        "method": "emitted-client-assets",
+        "initialEntry": null,
+        "uniqueClientAssets": {
+          "rawBytes": 220291,
+          "gzipBytes": 68421,
+          "brotliBytes": 58710
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 - **Updated Date**: 2026-12-31
 - **Current Commit**: `00da2bc` (`main`)
-- **Completed Milestones**: M0 (Research & ADRs), M1 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`), M6 (Route Data Contracts, AST Stripping, Loaders, Actions, Forms, Security Hardening & E2E Coverage), M7 (M7.1 API Route & Middleware Discovery, M7.2 Server-Route Virtual Module & `process.env` Client Boundary, M7.3 API Dispatch & Middleware Execution, M7.4 Static File `open()` Hardening, Shutdown & Upgraded-Socket Lifecycle, and `create-cairn --ssr` / `cairn create --ssr`).
+- **Completed Milestones**: M0 (Research & ADRs), M1 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`), M6 (Route Data Contracts, AST Stripping, Loaders, Actions, Forms, Security Hardening & E2E Coverage), M7 (M7.1–M7.4 API Routes, Middleware, Static `open()` Hardening, Shutdown & SSR Scaffolding), and M8.1–M8.3 (Windows CI Portability, Route-Level Bundle Diagnostics, and Performance Benchmarking Suite + Bundle Budgets). M8.4–M8.6 remain.
 - **Maturity**: Milestone-complete through M7 / pre-beta (not production-ready or 1.0).
 
 ---
@@ -46,7 +46,7 @@
 
 ### Missing / Deferred (Not Implemented)
 
-- Automated performance benchmarks, route-level bundle diagnostics, third-party React compatibility smoke suite, Windows CI, and npm package publishing (M8).
+- Third-party React compatibility smoke suite, Docker deployment verification, and npm package publishing (M8.4–M8.6).
 - Server-function RPC (`defineServerFn`), Static Site Generation (SSG / `prerender`), selective/island hydration, non-Node deployment adapters, and React Server Components (M9).
 
 ---

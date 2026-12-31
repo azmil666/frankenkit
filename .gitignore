@@ -14,6 +14,9 @@ test-results/
 
 # Framework-generated files
 .cairn/
+.react-router/
+.tanstack/
+.output/
 *.cairn.local.*
 
 # Environment variables

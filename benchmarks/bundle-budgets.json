@@ -1,0 +1,25 @@
+{
+  "description": "Deterministic client bundle payload budgets (gzip bytes) checked in CI via M8.2 diagnostics.",
+  "targets": [
+    {
+      "name": "examples/basic (SPA)",
+      "root": "examples/basic",
+      "ssr": false,
+      "budgets": {
+        "initialEntryGzipBytes": 160000,
+        "uniqueClientAssetsGzipBytes": 165000,
+        "maxRouteReachableEagerGzipBytes": 165000
+      }
+    },
+    {
+      "name": "examples/ssr (SSR client)",
+      "root": "examples/ssr",
+      "ssr": true,
+      "budgets": {
+        "initialEntryGzipBytes": 160000,
+        "uniqueClientAssetsGzipBytes": 170000,
+        "maxRouteReachableEagerGzipBytes": 170000
+      }
+    }
+  ]
+}
