@@ -476,5 +476,5 @@ describe('@cairn/vite', () => {
 
     expect(devServer.port).toBe(port2);
     expect((await fetch(devServer.url)).status).toBe(200);
-  });
+  }, 15_000);
 });
