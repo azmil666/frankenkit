@@ -467,4 +467,158 @@ export function NavCheck() {
       );
     }
   });
+
+  it('generates API route +types/route.d.ts, excludes API routes from CairnRouteRegistry, and types CairnAppLocals via @cairn/router augmentation', async () => {
+    const fixtureRoot = await makeTempDir('cairn-typegen-m7-tsc-');
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+    const routesDir = path.join(fixtureRoot, 'app/routes');
+
+    const nmDir = path.join(fixtureRoot, 'node_modules');
+    const cairnScope = path.join(nmDir, '@cairn');
+    await mkdir(cairnScope, { recursive: true });
+    await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScope, 'core'));
+    await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScope, 'router'));
+    await symlink(path.join(repoRoot, 'node_modules/react'), path.join(nmDir, 'react'));
+    await symlink(
+      path.join(repoRoot, 'node_modules/@types/react'),
+      path.join(nmDir, '@types-react-link'),
+    );
+    await mkdir(path.join(nmDir, '@types'), { recursive: true });
+    await symlink(
+      path.join(repoRoot, 'node_modules/@types/react'),
+      path.join(nmDir, '@types/react'),
+    );
+
+    await mkdir(path.join(routesDir, 'api/users/[id]'), { recursive: true });
+    await mkdir(path.join(fixtureRoot, 'src'), { recursive: true });
+
+    await writeFile(
+      path.join(fixtureRoot, 'tsconfig.json'),
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: 'ES2022',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            jsx: 'react-jsx',
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            noEmit: true,
+            skipLibCheck: true,
+            rootDirs: ['.', './.cairn/types'],
+          },
+          include: ['src', 'app', '.cairn/types/**/*'],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    await writeFile(
+      path.join(fixtureRoot, 'src/env.d.ts'),
+      `import '@cairn/router';
+
+declare module '@cairn/router' {
+  interface CairnAppLocals {
+    requestId: string;
+    user: {
+      id: string;
+    } | null;
+  }
+}
+`,
+      'utf8',
+    );
+
+    await writeFile(
+      path.join(routesDir, '_middleware.ts'),
+      `import type { CairnMiddleware } from '@cairn/router';
+
+export const middleware: CairnMiddleware = async (context, next) => {
+  context.locals.requestId = 'req-1';
+  context.locals.user = { id: 'u-1' };
+  // @ts-expect-error unknown locals key rejected when CairnAppLocals is augmented
+  context.locals.unknownKey = true;
+  return next();
+};
+`,
+      'utf8',
+    );
+
+    await writeFile(
+      path.join(routesDir, 'index.tsx'),
+      `import type { Route } from './+types/index';
+
+export function loader({ context }: Route.LoaderArgs) {
+  const reqId: string = context.locals.requestId;
+  return { reqId };
+}
+
+export default function Home({ loaderData }: Route.ComponentProps) {
+  return <div>{loaderData?.reqId}</div>;
+}
+`,
+      'utf8',
+    );
+
+    await writeFile(
+      path.join(routesDir, 'api/users/[id]/route.ts'),
+      `import type { Route } from './+types/route';
+
+export const GET: Route.ApiHandler = async ({ params, locals }) => {
+  const id: string = params.id;
+  const reqId: string = locals.requestId;
+  const userId: string | undefined = locals.user?.id;
+  return Response.json({ id, reqId, userId });
+};
+`,
+      'utf8',
+    );
+
+    await generateRouteTypes({ root: fixtureRoot, routesDir });
+
+    const registryDts = await readFile(path.join(fixtureRoot, '.cairn/types/routes.d.ts'), 'utf8');
+    expect(registryDts).toContain("'/'");
+    expect(registryDts).not.toContain('/api/users/[id]');
+
+    const apiRouteDts = await readFile(
+      path.join(fixtureRoot, '.cairn/types/app/routes/api/users/[id]/+types/route.d.ts'),
+      'utf8',
+    );
+    expect(apiRouteDts).toContain("export type Id = 'routes/api/users/[id]/route';");
+    expect(apiRouteDts).toContain("export type Path = '/api/users/:id';");
+    expect(apiRouteDts).toContain('export type ApiArgs = CairnApiHandlerArgs<Params>;');
+    expect(apiRouteDts).toContain('export type ApiHandler = CairnApiHandler<Params>;');
+
+    await writeFile(
+      path.join(fixtureRoot, 'src/usage.tsx'),
+      `import { href } from '@cairn/router';
+
+export function checkPageOnlyRegistry() {
+  void href('/');
+  // @ts-expect-error API route must not be a page registry destination
+  void href('/api/users/[id]', { id: '1' });
+}
+`,
+      'utf8',
+    );
+
+    const tscBin = path.join(repoRoot, 'node_modules/.bin/tsc');
+    try {
+      const { stdout, stderr } = await execFileAsync(tscBin, [
+        '--noEmit',
+        '-p',
+        path.join(fixtureRoot, 'tsconfig.json'),
+      ]);
+      expect(stdout).toBe('');
+      expect(stderr).toBe('');
+    } catch (error: unknown) {
+      const execErr = error as { stdout?: string; stderr?: string; message?: string };
+      throw new Error(
+        `tsc --noEmit failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
+        { cause: error },
+      );
+    }
+  });
 });

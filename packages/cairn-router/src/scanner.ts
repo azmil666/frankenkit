@@ -3,6 +3,8 @@ import path from 'node:path';
 import { CairnError } from '@cairn/core';
 import { sortRoutes } from './matcher.js';
 import type {
+  ApiRouteDefinition,
+  MiddlewareDefinition,
   RouteDefinition,
   RouteManifest,
   RouteSegment,
@@ -11,6 +13,7 @@ import type {
 } from './types.js';
 
 const SUPPORTED_EXTENSIONS = new Set(['.tsx', '.ts', '.jsx', '.js']);
+const SERVER_MODULE_EXTENSIONS = new Set(['.ts', '.js']);
 const VALID_PARAM_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function toPosixPath(filePath: string): string {
@@ -38,6 +41,9 @@ function isIgnoredFileName(name: string): boolean {
     return true;
   }
   const base = name.slice(0, -ext.length);
+  if (base === '_middleware') {
+    return false;
+  }
   if (base.startsWith('_') && getSpecialKind(name) === undefined) {
     return true;
   }
@@ -118,6 +124,7 @@ function parseRouteSegments(
   dirSegments: readonly string[],
   leafBaseName: string | undefined,
   file: string,
+  allowTerminalDir = false,
 ): { readonly segments: readonly RouteSegment[]; readonly isIndex: boolean } {
   const parsed: RouteSegment[] = [];
 
@@ -131,7 +138,7 @@ function parseRouteSegments(
       continue;
     }
     if (raw.includes('[') || raw.includes(']')) {
-      parsed.push(parseBracketSegment(raw, file, false));
+      parsed.push(parseBracketSegment(raw, file, allowTerminalDir && i === dirSegments.length - 1));
       continue;
     }
     parsed.push({ kind: 'static', value: raw });
@@ -266,12 +273,50 @@ export async function scanRoutes(routesDir: string): Promise<RouteManifest> {
   const layoutByDir = new Map<string, SpecialRouteDefinition>();
   const errorByDir = new Map<string, SpecialRouteDefinition>();
   const notFoundByDir = new Map<string, SpecialRouteDefinition>();
+  const middlewareByDir = new Map<string, MiddlewareDefinition>();
+  const apiRouteFiles: string[] = [];
   const leafFiles: string[] = [];
 
   for (const relFile of relativeFiles) {
+    const ext = path.posix.extname(relFile);
     const fileName = path.posix.basename(relFile);
+    const baseName = fileName.slice(0, -ext.length);
     const dirName = path.posix.dirname(relFile);
     const normalizedDir = dirName === '.' ? '' : dirName;
+
+    if (baseName === 'route' || baseName === '_middleware') {
+      if (!SERVER_MODULE_EXTENSIONS.has(ext)) {
+        const label = baseName === 'route' ? 'API route' : 'middleware';
+        throw new CairnError(
+          `Invalid ${label} file "${relFile}": only ".ts" and ".js" extensions are supported.`,
+          { code: 'CAIRN_INVALID_ROUTE', statusCode: 400 },
+        );
+      }
+
+      if (baseName === '_middleware') {
+        const dirSegments = normalizedDir === '' ? [] : normalizedDir.split('/');
+        const { segments } = parseRouteSegments(dirSegments, undefined, relFile);
+        const scopePath = formatRoutePath(segments);
+        const existing = middlewareByDir.get(normalizedDir);
+        if (existing) {
+          throw new CairnError(
+            `Conflicting middleware files in "${normalizedDir || '/'}": "${existing.file}" and "${relFile}".`,
+            { code: 'CAIRN_ROUTE_CONFLICT', statusCode: 400 },
+          );
+        }
+        middlewareByDir.set(normalizedDir, {
+          id: toRouteId(relFile),
+          scopePath,
+          dir: normalizedDir,
+          file: relFile,
+        });
+        continue;
+      }
+
+      apiRouteFiles.push(relFile);
+      continue;
+    }
+
     const specialKind = getSpecialKind(fileName);
 
     if (specialKind === undefined) {
@@ -280,7 +325,7 @@ export async function scanRoutes(routesDir: string): Promise<RouteManifest> {
     }
 
     const dirSegments = normalizedDir === '' ? [] : normalizedDir.split('/');
-    const { segments } = parseRouteSegments(dirSegments, undefined, relFile);
+    const { segments } = parseRouteSegments(dirSegments, undefined, relFile, true);
     const scopePath = formatRoutePath(segments);
     const id = toRouteId(relFile);
 
@@ -350,6 +395,47 @@ export async function scanRoutes(routesDir: string): Promise<RouteManifest> {
   const seenCanonicalPatterns = new Map<string, string>();
   const branchDynamicNames = new Map<string, { readonly name: string; readonly file: string }>();
   const discoveredRoutes: RouteDefinition[] = [];
+  const discoveredApiRoutes: ApiRouteDefinition[] = [];
+  const apiByDir = new Map<string, string>();
+
+  function assertConsistentBranchDynamicNames(
+    segments: readonly RouteSegment[],
+    branchLimit: number,
+    relFile: string,
+  ): void {
+    let branchKey = '';
+    for (let i = 0; i < branchLimit; i++) {
+      const seg = segments[i];
+      if (!seg) {
+        continue;
+      }
+      const part = seg.kind === 'static' ? seg.value : seg.kind === 'dynamic' ? ':*' : '**';
+      branchKey = `${branchKey}/${part}`;
+      if (seg.kind === 'dynamic') {
+        const recorded = branchDynamicNames.get(branchKey);
+        if (recorded && recorded.name !== seg.name) {
+          throw new CairnError(
+            `Conflicting dynamic parameter names at "${branchKey}": "${recorded.name}" in "${recorded.file}" vs "${seg.name}" in "${relFile}".`,
+            { code: 'CAIRN_ROUTE_CONFLICT', statusCode: 400 },
+          );
+        }
+        if (!recorded) {
+          branchDynamicNames.set(branchKey, { name: seg.name, file: relFile });
+        }
+      }
+    }
+  }
+
+  function collectMiddlewareIds(ancestors: readonly string[]): string[] {
+    const ids: string[] = [];
+    for (const anc of ancestors) {
+      const mw = middlewareByDir.get(anc);
+      if (mw) {
+        ids.push(mw.id);
+      }
+    }
+    return ids;
+  }
 
   for (const relFile of leafFiles) {
     const ext = path.posix.extname(relFile);
@@ -373,27 +459,7 @@ export async function scanRoutes(routesDir: string): Promise<RouteManifest> {
 
     // Validate consistent dynamic parameter names on shared branch nodes
     const branchLimit = isIndex ? segments.length : segments.length - 1;
-    let branchKey = '';
-    for (let i = 0; i < branchLimit; i++) {
-      const seg = segments[i];
-      if (!seg) {
-        continue;
-      }
-      const part = seg.kind === 'static' ? seg.value : seg.kind === 'dynamic' ? ':*' : '**';
-      branchKey = `${branchKey}/${part}`;
-      if (seg.kind === 'dynamic') {
-        const recorded = branchDynamicNames.get(branchKey);
-        if (recorded && recorded.name !== seg.name) {
-          throw new CairnError(
-            `Conflicting dynamic parameter names at "${branchKey}": "${recorded.name}" in "${recorded.file}" vs "${seg.name}" in "${relFile}".`,
-            { code: 'CAIRN_ROUTE_CONFLICT', statusCode: 400 },
-          );
-        }
-        if (!recorded) {
-          branchDynamicNames.set(branchKey, { name: seg.name, file: relFile });
-        }
-      }
-    }
+    assertConsistentBranchDynamicNames(segments, branchLimit, relFile);
 
     const paramNames = segments
       .filter((s): s is Extract<RouteSegment, { kind: 'dynamic' | 'catch-all' }> => {
@@ -431,14 +497,65 @@ export async function scanRoutes(routesDir: string): Promise<RouteManifest> {
       layoutIds,
       errorId,
       notFoundId,
+      middlewareIds: collectMiddlewareIds(ancestors),
       isIndex,
     });
   }
+
+  for (const relFile of apiRouteFiles) {
+    const dirName = path.posix.dirname(relFile);
+    const normalizedDir = dirName === '.' ? '' : dirName;
+
+    const existingApi = apiByDir.get(normalizedDir);
+    if (existingApi !== undefined) {
+      throw new CairnError(
+        `Conflicting API route files in "${normalizedDir || '/'}": "${existingApi}" and "${relFile}".`,
+        { code: 'CAIRN_ROUTE_CONFLICT', statusCode: 400 },
+      );
+    }
+    apiByDir.set(normalizedDir, relFile);
+
+    const dirSegments = normalizedDir === '' ? [] : normalizedDir.split('/');
+    const { segments } = parseRouteSegments(dirSegments, undefined, relFile, true);
+    const canonicalPattern = formatCanonicalPattern(segments);
+
+    const existingFile = seenCanonicalPatterns.get(canonicalPattern);
+    if (existingFile !== undefined) {
+      throw new CairnError(
+        `Conflicting page and API route pattern "${canonicalPattern}" defined by "${existingFile}" and "${relFile}".`,
+        { code: 'CAIRN_ROUTE_CONFLICT', statusCode: 400 },
+      );
+    }
+    seenCanonicalPatterns.set(canonicalPattern, relFile);
+
+    assertConsistentBranchDynamicNames(segments, segments.length, relFile);
+
+    const paramNames = segments
+      .filter((s): s is Extract<RouteSegment, { kind: 'dynamic' | 'catch-all' }> => {
+        return s.kind === 'dynamic' || s.kind === 'catch-all';
+      })
+      .map((s) => s.name);
+
+    const ancestors = getAncestorDirs(normalizedDir);
+
+    discoveredApiRoutes.push({
+      id: toRouteId(relFile),
+      path: formatRoutePath(segments),
+      file: relFile,
+      segments,
+      paramNames,
+      middlewareIds: collectMiddlewareIds(ancestors),
+    });
+  }
+
+  const middlewares = [...middlewareByDir.values()].sort((a, b) => a.id.localeCompare(b.id, 'en'));
 
   return {
     routes: sortRoutes(discoveredRoutes),
     layouts,
     errors,
     notFounds,
+    apiRoutes: sortRoutes(discoveredApiRoutes),
+    middlewares,
   };
 }

@@ -31,7 +31,30 @@ export interface RouteDefinition {
   readonly layoutIds: readonly string[];
   readonly errorId: string | undefined;
   readonly notFoundId: string | undefined;
+  readonly middlewareIds?: readonly string[] | undefined;
   readonly isIndex: boolean;
+}
+
+/**
+ * Route metadata for a standalone API endpoint (`route.ts` / `route.js`).
+ */
+export interface ApiRouteDefinition {
+  readonly id: string;
+  readonly path: string;
+  readonly file: string;
+  readonly segments: readonly RouteSegment[];
+  readonly paramNames: readonly string[];
+  readonly middlewareIds: readonly string[];
+}
+
+/**
+ * Metadata for a directory-scoped request middleware file (`_middleware.ts` / `_middleware.js`).
+ */
+export interface MiddlewareDefinition {
+  readonly id: string;
+  readonly scopePath: string;
+  readonly dir: string;
+  readonly file: string;
 }
 
 /**
@@ -54,6 +77,8 @@ export interface RouteManifest {
   readonly layouts: readonly SpecialRouteDefinition[];
   readonly errors: readonly SpecialRouteDefinition[];
   readonly notFounds: readonly SpecialRouteDefinition[];
+  readonly apiRoutes?: readonly ApiRouteDefinition[] | undefined;
+  readonly middlewares?: readonly MiddlewareDefinition[] | undefined;
 }
 
 /**
@@ -86,16 +111,66 @@ export interface NavigateOptions {
 }
 
 /**
- * Request-scoped context shape shared between route loaders/actions and `@cairn/server`.
+ * Augmentable application-specific `locals` interface.
+ *
+ * Applications extend this via `declare module '@cairn/router' { interface CairnAppLocals { ... } }`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface CairnAppLocals {}
+
+/**
+ * Effective `locals` map type: `CairnAppLocals` when augmented, otherwise `Record<string, unknown>`.
+ */
+export type CairnLocals = keyof CairnAppLocals extends never
+  ? Record<string, unknown>
+  : CairnAppLocals;
+
+/**
+ * Request-scoped context shape shared between route loaders/actions, middleware, API handlers, and `@cairn/server`.
  */
 export interface RouteDataContext {
   readonly request: Request;
   readonly url: URL;
   readonly headers: Headers;
   readonly params: Readonly<Record<string, string>>;
-  readonly locals: Record<string, unknown>;
+  readonly locals: CairnLocals;
   readonly platformContext?: unknown;
 }
+
+/**
+ * Arguments passed to an API route method handler (`GET`, `POST`, etc.).
+ */
+export interface ApiHandlerArgs<
+  TParams extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+> {
+  readonly request: Request;
+  readonly url: URL;
+  readonly headers: Headers;
+  readonly params: TParams;
+  readonly locals: CairnLocals;
+  readonly platformContext?: unknown;
+  readonly context: RouteDataContext;
+}
+
+/**
+ * Standalone API route HTTP method handler signature.
+ */
+export type ApiHandler<
+  TParams extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+> = (args: ApiHandlerArgs<TParams>) => Response | Promise<Response>;
+
+/**
+ * Request-scoped context passed to `_middleware.ts` handlers.
+ */
+export type MiddlewareContext = RouteDataContext;
+
+/**
+ * Composable `_middleware.ts` handler signature.
+ */
+export type CairnMiddleware = (
+  context: MiddlewareContext,
+  next: () => Promise<Response>,
+) => Response | Promise<Response>;
 
 /**
  * Raw URL search parameter map passed to a route `validateSearch` function.

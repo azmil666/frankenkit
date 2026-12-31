@@ -52,7 +52,9 @@ export function normalizePathname(rawUrl: string): string {
  * Deterministic comparator implementing Cairn's route specificity ranking:
  * static (4) > dynamic (3) > catch-all (2), with lexicographic and `id` tie-breaking.
  */
-export function compareRoutes(a: RouteDefinition, b: RouteDefinition): number {
+export function compareRoutes<
+  T extends { readonly id: string; readonly segments: readonly RouteSegment[] },
+>(a: T, b: T): number {
   const minLen = Math.min(a.segments.length, b.segments.length);
 
   for (let i = 0; i < minLen; i++) {
@@ -82,7 +84,9 @@ export function compareRoutes(a: RouteDefinition, b: RouteDefinition): number {
 /**
  * Returns a new deterministically sorted copy of `routes`.
  */
-export function sortRoutes(routes: readonly RouteDefinition[]): RouteDefinition[] {
+export function sortRoutes<
+  T extends { readonly id: string; readonly segments: readonly RouteSegment[] },
+>(routes: readonly T[]): T[] {
   return [...routes].sort(compareRoutes);
 }
 

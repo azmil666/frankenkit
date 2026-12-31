@@ -268,4 +268,84 @@ describe('@cairn/router/scanner', () => {
       scanRoutes(await createRoutesFixture(['_layout.tsx', '_layout.ts'])),
     ).rejects.toThrow('Conflicting "layout" special files');
   });
+
+  it('discovers root, nested, dynamic, and catch-all API routes separately from page routes', async () => {
+    const rootApiDir = await createRoutesFixture(['route.ts']);
+    const rootManifest = await scanRoutes(rootApiDir);
+    expect(rootManifest.routes).toEqual([]);
+    expect(rootManifest.apiRoutes?.map((r) => ({ id: r.id, path: r.path }))).toEqual([
+      { id: 'routes/route', path: '/' },
+    ]);
+
+    const apiDir = await createRoutesFixture([
+      'index.tsx',
+      'api/health/route.js',
+      'api/users/[id]/route.ts',
+      'api/files/[...path]/route.ts',
+      '(v1)/api/ping/route.ts',
+    ]);
+    const manifest = await scanRoutes(apiDir);
+
+    expect(manifest.routes.map((r) => r.path)).toEqual(['/']);
+    expect(manifest.apiRoutes?.map((r) => ({ path: r.path, params: r.paramNames }))).toEqual([
+      { path: '/api/files/*path', params: ['path'] },
+      { path: '/api/health', params: [] },
+      { path: '/api/ping', params: [] },
+      { path: '/api/users/:id', params: ['id'] },
+    ]);
+  });
+
+  it('discovers _middleware.ts/.js and records outer-to-inner middlewareIds on pages and API routes', async () => {
+    const dir = await createRoutesFixture([
+      '_middleware.ts',
+      'index.tsx',
+      'api/_middleware.js',
+      'api/users/[id]/_middleware.ts',
+      'api/users/[id]/route.ts',
+      'dashboard/_middleware.ts',
+      'dashboard/settings.tsx',
+    ]);
+    const manifest = await scanRoutes(dir);
+
+    expect(manifest.routes.map((r) => r.path)).toEqual(['/dashboard/settings', '/']);
+    expect(manifest.middlewares?.map((m) => ({ id: m.id, scopePath: m.scopePath }))).toEqual([
+      { id: 'routes/_middleware', scopePath: '/' },
+      { id: 'routes/api/_middleware', scopePath: '/api' },
+      { id: 'routes/api/users/[id]/_middleware', scopePath: '/api/users/:id' },
+      { id: 'routes/dashboard/_middleware', scopePath: '/dashboard' },
+    ]);
+
+    const home = manifest.routes.find((r) => r.path === '/');
+    const settings = manifest.routes.find((r) => r.path === '/dashboard/settings');
+    const userApi = manifest.apiRoutes?.find((r) => r.path === '/api/users/:id');
+
+    expect(home?.middlewareIds).toEqual(['routes/_middleware']);
+    expect(settings?.middlewareIds).toEqual(['routes/_middleware', 'routes/dashboard/_middleware']);
+    expect(userApi?.middlewareIds).toEqual([
+      'routes/_middleware',
+      'routes/api/_middleware',
+      'routes/api/users/[id]/_middleware',
+    ]);
+  });
+
+  it('rejects page/API conflicts, duplicate API/middleware files, and unsupported .tsx/.jsx extensions', async () => {
+    await expect(scanRoutes(await createRoutesFixture(['index.tsx', 'route.ts']))).rejects.toThrow(
+      'Conflicting page and API route pattern',
+    );
+    await expect(
+      scanRoutes(await createRoutesFixture(['users.tsx', 'users/route.ts'])),
+    ).rejects.toThrow('Conflicting page and API route pattern');
+    await expect(
+      scanRoutes(await createRoutesFixture(['api/route.ts', 'api/route.js'])),
+    ).rejects.toThrow('Conflicting API route files');
+    await expect(
+      scanRoutes(await createRoutesFixture(['_middleware.ts', '_middleware.js'])),
+    ).rejects.toThrow('Conflicting middleware files');
+    await expect(scanRoutes(await createRoutesFixture(['api/route.tsx']))).rejects.toThrow(
+      'only ".ts" and ".js" extensions are supported',
+    );
+    await expect(scanRoutes(await createRoutesFixture(['_middleware.jsx']))).rejects.toThrow(
+      'only ".ts" and ".js" extensions are supported',
+    );
+  });
 });
