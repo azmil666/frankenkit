@@ -131,12 +131,12 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
 
   let resolvedMeta:
     | {
-      readonly root: string;
-      readonly outDir: string;
-      readonly outDirAbsolute: string;
-      readonly base: string;
-      readonly mode: string;
-    }
+        readonly root: string;
+        readonly outDir: string;
+        readonly outDirAbsolute: string;
+        readonly base: string;
+        readonly mode: string;
+      }
     | undefined;
 
   const observerPlugin: Plugin = {
@@ -203,13 +203,13 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
       const diagnostics =
         options?.diagnostics === true
           ? await computeBundleDiagnostics({
-            output: clientOutput,
-            root: resolvedRoot,
-            routesDirAbsolute: loaded.routesDirAbsolute,
-            ssr: true,
-            mode: builder.config.mode,
-            base: builder.config.base,
-          })
+              output: clientOutput,
+              root: resolvedRoot,
+              routesDirAbsolute: loaded.routesDirAbsolute,
+              ssr: true,
+              mode: builder.config.mode,
+              base: builder.config.base,
+            })
           : undefined;
 
       return {
@@ -269,13 +269,13 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
   const diagnostics =
     options?.diagnostics === true
       ? await computeBundleDiagnostics({
-        output: rawOutput,
-        root: resolvedMeta.root,
-        routesDirAbsolute: loaded.routesDirAbsolute,
-        ssr: false,
-        mode: resolvedMeta.mode,
-        base: resolvedMeta.base,
-      })
+          output: rawOutput,
+          root: resolvedMeta.root,
+          routesDirAbsolute: loaded.routesDirAbsolute,
+          ssr: false,
+          mode: resolvedMeta.mode,
+          base: resolvedMeta.base,
+        })
       : undefined;
 
   return {
