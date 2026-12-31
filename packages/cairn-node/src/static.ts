@@ -1,5 +1,5 @@
-import { createReadStream, type Stats } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
+import type { ReadStream } from 'node:fs';
+import { open, realpath, type FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -108,7 +108,8 @@ export async function tryServeStaticAsset(options: ServeStaticAssetOptions): Pro
     return true;
   }
 
-  let fileStat: Stats;
+  let handle: FileHandle | undefined;
+  let stream: ReadStream | undefined;
   try {
     const [realRoot, realCandidate] = await Promise.all([
       realpath(clientDirAbsolute),
@@ -120,49 +121,62 @@ export async function tryServeStaticAsset(options: ServeStaticAssetOptions): Pro
       res.end('Forbidden');
       return true;
     }
-    fileStat = await stat(realCandidate);
-  } catch {
-    if (relativePath.startsWith('assets/')) {
-      res.statusCode = 404;
-      res.setHeader('content-type', 'text/plain; charset=utf-8');
-      res.end('Not Found');
+
+    handle = await open(realCandidate, 'r');
+    const fileStat = await handle.stat();
+    if (!fileStat.isFile()) {
+      return false;
+    }
+
+    const isFingerprinted = relativePath.startsWith('assets/');
+    const cacheControl = isFingerprinted
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=3600';
+
+    res.statusCode = 200;
+    res.setHeader('content-type', getMimeType(realCandidate));
+    res.setHeader('content-length', String(fileStat.size));
+    res.setHeader('cache-control', cacheControl);
+
+    if (method === 'HEAD') {
+      res.end();
       return true;
     }
-    return false;
-  }
 
-  if (!fileStat.isFile()) {
-    return false;
-  }
-
-  const isFingerprinted = relativePath.startsWith('assets/');
-  const cacheControl = isFingerprinted
-    ? 'public, max-age=31536000, immutable'
-    : 'public, max-age=3600';
-
-  res.statusCode = 200;
-  res.setHeader('content-type', getMimeType(candidatePath));
-  res.setHeader('content-length', String(fileStat.size));
-  res.setHeader('cache-control', cacheControl);
-
-  if (method === 'HEAD') {
-    res.end();
-    return true;
-  }
-
-  const stream = createReadStream(candidatePath);
-  try {
+    stream = handle.createReadStream({ autoClose: false });
     await pipeline(stream, res);
+    return true;
   } catch (error: unknown) {
     const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
-    if (code !== 'ERR_STREAM_PREMATURE_CLOSE' && code !== 'ECONNRESET' && code !== 'EPIPE') {
-      throw error;
+    if (code === 'EACCES' || code === 'ELOOP') {
+      if (!res.headersSent && !res.writableEnded) {
+        res.statusCode = 403;
+        res.setHeader('content-type', 'text/plain; charset=utf-8');
+        res.end('Forbidden');
+      }
+      return true;
     }
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      if (relativePath.startsWith('assets/')) {
+        if (!res.headersSent && !res.writableEnded) {
+          res.statusCode = 404;
+          res.setHeader('content-type', 'text/plain; charset=utf-8');
+          res.end('Not Found');
+        }
+        return true;
+      }
+      return false;
+    }
+    if (code === 'ERR_STREAM_PREMATURE_CLOSE' || code === 'ECONNRESET' || code === 'EPIPE') {
+      return true;
+    }
+    throw error;
   } finally {
-    if (!stream.destroyed) {
+    if (stream && !stream.destroyed) {
       stream.destroy();
     }
+    if (handle) {
+      await handle.close().catch(() => undefined);
+    }
   }
-
-  return true;
 }

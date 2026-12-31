@@ -1,7 +1,8 @@
-import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { Duplex } from 'node:stream';
 import { buildProject } from '../../cairn-vite/src/index.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -11,6 +12,7 @@ import {
   startNodeServer,
   type CairnNodeServer,
 } from './index.js';
+import { tryServeStaticAsset } from './static.js';
 
 const tempDirs: string[] = [];
 const activeNodeServers: CairnNodeServer[] = [];
@@ -663,5 +665,391 @@ describe('@cairn/node production server & static assets', () => {
       message: 'Internal Server Error',
       status: 500,
     });
+  });
+
+  it('hardens static file serving with descriptor open(), EACCES 403 sanitization, and HEAD/GET cleanup', async () => {
+    const clientDir = await makeTempDir('cairn-static-hardening-');
+    const assetsDir = path.join(clientDir, 'assets');
+    await mkdir(assetsDir, { recursive: true });
+    const okFile = path.join(assetsDir, 'app.js');
+    const secretFile = path.join(assetsDir, 'locked.txt');
+    await writeFile(okFile, 'console.log("ok");', 'utf8');
+    await writeFile(secretFile, 'secret', 'utf8');
+    await chmod(secretFile, 0o000);
+
+    const { url } = await listenRawServer((req, res) => {
+      void (async () => {
+        const handled = await tryServeStaticAsset({
+          clientDirAbsolute: clientDir,
+          base: '/',
+          req,
+          res,
+        });
+        if (!handled && !res.writableEnded) {
+          res.statusCode = 404;
+          res.end('Fallthrough');
+        }
+      })();
+    });
+
+    try {
+      const getRes = await fetch(`${url}/assets/app.js`);
+      expect(getRes.status).toBe(200);
+      expect(getRes.headers.get('content-type')).toBe('application/javascript; charset=utf-8');
+      expect(await getRes.text()).toBe('console.log("ok");');
+
+      const headRes = await fetch(`${url}/assets/app.js`, { method: 'HEAD' });
+      expect(headRes.status).toBe(200);
+      expect(headRes.headers.get('content-length')).toBe('18');
+      expect(await headRes.text()).toBe('');
+
+      const lockedRes = await fetch(`${url}/assets/locked.txt`);
+      expect(lockedRes.status).toBe(403);
+      const lockedBody = await lockedRes.text();
+      expect(lockedBody).toBe('Forbidden');
+      expect(lockedBody).not.toContain(secretFile);
+    } finally {
+      await chmod(secretFile, 0o644).catch(() => undefined);
+    }
+  });
+
+  it('validates shutdownTimeoutMs, ensures idempotent close(), and handles active streams on graceful and forced shutdown', async () => {
+    const { appDir, outDir } = await createAndBuildSsrApp('/');
+
+    for (const badTimeout of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(
+        startNodeServer({
+          root: appDir,
+          outDir,
+          port: 0,
+          shutdownTimeoutMs: badTimeout,
+          log: () => undefined,
+          logError: () => undefined,
+        }),
+      ).rejects.toMatchObject({ code: 'CAIRN_INVALID_CONFIG', statusCode: 400 });
+    }
+
+    // 1. Graceful completion of active stream before shutdownTimeoutMs
+    const streamDir1 = await makeTempDir('cairn-stream-graceful-');
+    const serverEntry1 = path.join(streamDir1, 'server.js');
+    await writeFile(
+      serverEntry1,
+      `export default {
+        manifest: { routes: [], layouts: [], errors: [], notFounds: [] },
+        modules: { routes: {}, layouts: {}, errors: {}, notFounds: {} },
+        clientManifest: { entryScript: '/assets/main.js', entryStyles: [], routes: {} },
+        base: '/',
+        serverRoutes: {
+          apiRoutes: [{
+            id: 'routes/stream/route',
+            path: '/stream',
+            file: 'stream/route.ts',
+            segments: [{ kind: 'static', value: 'stream' }],
+            paramNames: [],
+            middlewareIds: [],
+          }],
+          middlewares: [],
+          modules: {
+            apiRoutes: {
+              'routes/stream/route': async () => ({
+                GET: () => new Response(new ReadableStream({
+                  start(c) {
+                    globalThis.__cairnStreamController1 = c;
+                    c.enqueue(new TextEncoder().encode('chunk-1\\n'));
+                  }
+                }), { headers: { 'content-type': 'text/plain' } })
+              })
+            },
+            middlewares: {},
+          },
+        },
+      };`,
+      'utf8',
+    );
+    const clientDir1 = path.join(streamDir1, 'client');
+    await mkdir(clientDir1, { recursive: true });
+
+    const server1 = await startNodeServer({
+      root: streamDir1,
+      clientDir: clientDir1,
+      serverEntry: serverEntry1,
+      port: 0,
+      shutdownTimeoutMs: 2000,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(server1);
+
+    const res1 = await fetch(`${server1.url}stream`);
+    const reader1 = res1.body?.getReader();
+    if (!reader1) {
+      throw new Error('Expected response body reader');
+    }
+    const first1 = await reader1.read();
+    expect(new TextDecoder().decode(first1.value)).toBe('chunk-1\n');
+
+    const close1a = server1.close();
+    const close1b = server1.close();
+    expect(close1a).toBe(close1b);
+
+    // Concurrent request while shutting down gets 503 + Connection: close
+    const duringShutdown = await fetch(`${server1.url}stream`).catch(() => undefined);
+    if (duringShutdown) {
+      expect(duringShutdown.status).toBe(503);
+      expect(duringShutdown.headers.get('connection')?.toLowerCase()).toBe('close');
+    }
+
+    const controller1 = (
+      globalThis as unknown as {
+        __cairnStreamController1: ReadableStreamDefaultController<Uint8Array>;
+      }
+    ).__cairnStreamController1;
+    controller1.enqueue(new TextEncoder().encode('chunk-2\n'));
+    controller1.close();
+
+    const second1 = await reader1.read();
+    expect(new TextDecoder().decode(second1.value)).toBe('chunk-2\n');
+    await close1a;
+    expect(server1.server.listening).toBe(false);
+
+    // 2. Forced shutdown after shutdownTimeoutMs destroys active stream and resolves after server.close()
+    const streamDir2 = await makeTempDir('cairn-stream-forced-');
+    const serverEntry2 = path.join(streamDir2, 'server.js');
+    await writeFile(
+      serverEntry2,
+      `export default {
+        manifest: { routes: [], layouts: [], errors: [], notFounds: [] },
+        modules: { routes: {}, layouts: {}, errors: {}, notFounds: {} },
+        clientManifest: { entryScript: '/assets/main.js', entryStyles: [], routes: {} },
+        base: '/',
+        serverRoutes: {
+          apiRoutes: [{
+            id: 'routes/stream/route',
+            path: '/stream',
+            file: 'stream/route.ts',
+            segments: [{ kind: 'static', value: 'stream' }],
+            paramNames: [],
+            middlewareIds: [],
+          }],
+          middlewares: [],
+          modules: {
+            apiRoutes: {
+              'routes/stream/route': async () => ({
+                GET: () => new Response(new ReadableStream({
+                  start(c) {
+                    c.enqueue(new TextEncoder().encode('chunk-1\\n'));
+                  }
+                }), { headers: { 'content-type': 'text/plain' } })
+              })
+            },
+            middlewares: {},
+          },
+        },
+      };`,
+      'utf8',
+    );
+    const clientDir2 = path.join(streamDir2, 'client');
+    await mkdir(clientDir2, { recursive: true });
+
+    const server2 = await startNodeServer({
+      root: streamDir2,
+      clientDir: clientDir2,
+      serverEntry: serverEntry2,
+      port: 0,
+      shutdownTimeoutMs: 100,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(server2);
+
+    const res2 = await fetch(`${server2.url}stream`);
+    const reader2 = res2.body?.getReader();
+    if (!reader2) {
+      throw new Error('Expected response body reader');
+    }
+    const first2 = await reader2.read();
+    expect(new TextDecoder().decode(first2.value)).toBe('chunk-1\n');
+
+    const close2 = server2.close();
+    const nextReadPromise = reader2.read().catch((err: unknown) => err);
+    await close2;
+    expect(server2.server.listening).toBe(false);
+    await nextReadPromise;
+  });
+
+  it('tracks upgraded sockets, keeps them open during grace period, and destroys them on forced shutdown timeout', async () => {
+    const { appDir, outDir } = await createAndBuildSsrApp('/');
+    const server = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      shutdownTimeoutMs: 120,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(server);
+
+    server.server.on('upgrade', (_req, socket) => {
+      socket.write(
+        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n',
+      );
+    });
+
+    const parsed = new URL(server.url);
+    const clientSocket = await new Promise<Duplex>((resolve, reject) => {
+      const req = http.request({
+        hostname: parsed.hostname,
+        port: Number(parsed.port),
+        path: '/ws',
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+        },
+      });
+      req.once('upgrade', (_res, socket) => {
+        resolve(socket);
+      });
+      req.once('error', reject);
+      req.end();
+    });
+
+    const socketClosedPromise = new Promise<void>((resolve) => {
+      clientSocket.once('close', () => {
+        resolve();
+      });
+    });
+
+    const close1 = server.close();
+    const close2 = server.close();
+    expect(close1).toBe(close2);
+
+    // During grace period before timeout expires, upgraded socket remains open.
+    expect(clientSocket.destroyed).toBe(false);
+
+    await close1;
+    await socketClosedPromise;
+    expect(server.server.listening).toBe(false);
+  });
+
+  it('tracks prependListener, once, prependOnceListener, multiple sockets, and preserves unhandled upgrade rejection', async () => {
+    const { appDir, outDir } = await createAndBuildSsrApp('/');
+
+    const openUpgrade = (url: string, pathName: string): Promise<Duplex> => {
+      const parsed = new URL(url);
+      return new Promise<Duplex>((resolve, reject) => {
+        const req = http.request({
+          hostname: parsed.hostname,
+          port: Number(parsed.port),
+          path: pathName,
+          headers: {
+            Connection: 'Upgrade',
+            Upgrade: 'websocket',
+          },
+        });
+        req.once('upgrade', (_res, socket) => {
+          resolve(socket);
+        });
+        req.once('response', (res) => {
+          res.resume();
+          reject(new Error(`Not upgraded: HTTP ${String(res.statusCode)}`));
+        });
+        req.once('error', reject);
+        req.end();
+      });
+    };
+
+    const write101 = (_req: http.IncomingMessage, socket: Duplex): void => {
+      socket.write(
+        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n',
+      );
+    };
+
+    // 1. No consumer upgrade listener -> preserves Node's unhandled-upgrade rejection
+    const noUpgradeServer = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      shutdownTimeoutMs: 200,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(noUpgradeServer);
+
+    await expect(openUpgrade(noUpgradeServer.url, '/ws')).rejects.toThrow();
+    await noUpgradeServer.close();
+
+    // 2. prependOnceListener + once followed by a second unhandled upgrade after removal
+    const onceServer = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      shutdownTimeoutMs: 100,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(onceServer);
+
+    onceServer.server.prependOnceListener('upgrade', write101);
+    const prependOnceSocket = await openUpgrade(onceServer.url, '/ws-prepend-once');
+    expect(prependOnceSocket.destroyed).toBe(false);
+
+    // After one-shot removal, a second upgrade without listeners is rejected natively
+    await expect(openUpgrade(onceServer.url, '/ws-after-prepend-once')).rejects.toThrow();
+
+    onceServer.server.once('upgrade', write101);
+    const onceSocket = await openUpgrade(onceServer.url, '/ws-once');
+    expect(onceSocket.destroyed).toBe(false);
+
+    await expect(openUpgrade(onceServer.url, '/ws-after-once')).rejects.toThrow();
+
+    const onceClosed1 = new Promise<void>((r) => {
+      prependOnceSocket.once('close', () => {
+        r();
+      });
+    });
+    const onceClosed2 = new Promise<void>((r) => {
+      onceSocket.once('close', () => {
+        r();
+      });
+    });
+    await onceServer.close();
+    await Promise.all([onceClosed1, onceClosed2]);
+    expect(onceServer.server.listening).toBe(false);
+
+    // 3. prependListener + multiple simultaneous upgraded sockets destroyed on forced shutdown
+    const multiServer = await startNodeServer({
+      root: appDir,
+      outDir,
+      port: 0,
+      shutdownTimeoutMs: 100,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(multiServer);
+
+    multiServer.server.prependListener('upgrade', write101);
+    const [sockA, sockB] = await Promise.all([
+      openUpgrade(multiServer.url, '/ws-a'),
+      openUpgrade(multiServer.url, '/ws-b'),
+    ]);
+
+    const closedA = new Promise<void>((r) => {
+      sockA.once('close', () => {
+        r();
+      });
+    });
+    const closedB = new Promise<void>((r) => {
+      sockB.once('close', () => {
+        r();
+      });
+    });
+
+    const closePromise = multiServer.close();
+    expect(sockA.destroyed).toBe(false);
+    expect(sockB.destroyed).toBe(false);
+
+    await closePromise;
+    await Promise.all([closedA, closedB]);
+    expect(multiServer.server.listening).toBe(false);
   });
 });

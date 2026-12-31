@@ -8,6 +8,7 @@ Usage:
   create-cairn [directory] [options]
 
 Options:
+  --ssr           Scaffold an SSR-enabled Cairn application
   -f, --force     Scaffold into a non-empty directory
   -h, --help      Show this help message
   -v, --version   Show version number
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
     args: process.argv.slice(2),
     allowPositionals: true,
     options: {
+      ssr: { type: 'boolean', default: false },
       force: { type: 'boolean', short: 'f', default: false },
       help: { type: 'boolean', short: 'h', default: false },
       version: { type: 'boolean', short: 'v', default: false },
@@ -38,6 +40,7 @@ async function main(): Promise<void> {
   const result = await scaffoldProject({
     targetDir,
     force: values.force,
+    ssr: values.ssr,
   });
 
   process.stdout.write(`Created Cairn app "${result.projectName}" in ${result.targetDir}\n`);

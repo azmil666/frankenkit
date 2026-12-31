@@ -8,8 +8,9 @@ export const CREATE_CAIRN_VERSION = '0.1.0';
  */
 export interface CreateProjectOptions {
   readonly targetDir: string;
-  readonly projectName?: string;
-  readonly force?: boolean;
+  readonly projectName?: string | undefined;
+  readonly force?: boolean | undefined;
+  readonly ssr?: boolean | undefined;
 }
 
 /**
@@ -49,34 +50,65 @@ async function ensureTargetDirectory(targetDir: string, force: boolean): Promise
   }
 }
 
-function renderPackageJson(projectName: string): string {
-  const pkg = {
-    name: projectName,
-    private: true,
-    version: '0.1.0',
-    type: 'module',
-    scripts: {
-      dev: 'cairn dev',
-      typegen: 'cairn typegen',
-      typecheck: 'tsc --noEmit',
-      build: 'cairn typegen && tsc --noEmit && cairn build',
-      preview: 'vite preview',
-    },
-    dependencies: {
-      '@cairn/core': '^0.1.0',
-      '@cairn/router': '^0.1.0',
-      react: '^19.3.1',
-      'react-dom': '^19.3.1',
-    },
-    devDependencies: {
-      '@cairn/cli': '^0.1.0',
-      '@cairn/vite': '^0.1.0',
-      '@types/react': '^19.3.4',
-      '@types/react-dom': '^19.3.0',
-      typescript: '~6.0.3',
-      vite: '^8.4.6',
-    },
-  };
+function renderPackageJson(projectName: string, ssr: boolean): string {
+  const pkg = ssr
+    ? {
+        name: projectName,
+        private: true,
+        version: '0.1.0',
+        type: 'module',
+        scripts: {
+          dev: 'cairn dev',
+          typegen: 'cairn typegen',
+          typecheck: 'tsc --noEmit',
+          build: 'cairn typegen && tsc --noEmit && cairn build',
+          start: 'cairn start',
+        },
+        dependencies: {
+          '@cairn/core': '^0.1.0',
+          '@cairn/react': '^0.1.0',
+          '@cairn/router': '^0.1.0',
+          '@cairn/server': '^0.1.0',
+          react: '^19.3.1',
+          'react-dom': '^19.3.1',
+        },
+        devDependencies: {
+          '@cairn/cli': '^0.1.0',
+          '@cairn/node': '^0.1.0',
+          '@cairn/vite': '^0.1.0',
+          '@types/react': '^19.3.4',
+          '@types/react-dom': '^19.3.0',
+          typescript: '~6.0.3',
+          vite: '^8.4.6',
+        },
+      }
+    : {
+        name: projectName,
+        private: true,
+        version: '0.1.0',
+        type: 'module',
+        scripts: {
+          dev: 'cairn dev',
+          typegen: 'cairn typegen',
+          typecheck: 'tsc --noEmit',
+          build: 'cairn typegen && tsc --noEmit && cairn build',
+          preview: 'vite preview',
+        },
+        dependencies: {
+          '@cairn/core': '^0.1.0',
+          '@cairn/router': '^0.1.0',
+          react: '^19.3.1',
+          'react-dom': '^19.3.1',
+        },
+        devDependencies: {
+          '@cairn/cli': '^0.1.0',
+          '@cairn/vite': '^0.1.0',
+          '@types/react': '^19.3.4',
+          '@types/react-dom': '^19.3.0',
+          typescript: '~6.0.3',
+          vite: '^8.4.6',
+        },
+      };
 
   return `${JSON.stringify(pkg, null, 2)}\n`;
 }
@@ -104,7 +136,17 @@ function renderTsconfig(): string {
   return `${JSON.stringify(tsconfig, null, 2)}\n`;
 }
 
-function renderCairnConfig(): string {
+function renderCairnConfig(ssr: boolean): string {
+  if (ssr) {
+    return `import { defineConfig } from '@cairn/core';
+
+export default defineConfig({
+  routesDir: 'app/routes',
+  outDir: 'dist',
+  ssr: true,
+});
+`;
+  }
   return `import { defineConfig } from '@cairn/core';
 
 export default defineConfig({
@@ -167,6 +209,34 @@ import routes from 'virtual:cairn/routes';
 
 export function App(): ReactElement {
   return <CairnRouter manifest={routes.manifest} modules={routes.modules} />;
+}
+`;
+}
+
+function renderSsrMainTsx(): string {
+  return `import { hydrateCairn } from '@cairn/react/client';
+import routes from 'virtual:cairn/routes';
+import './index.css';
+
+void hydrateCairn({
+  manifest: routes.manifest,
+  modules: routes.modules,
+});
+`;
+}
+
+function renderNotFoundRouteTsx(): string {
+  return `import type { ReactElement } from 'react';
+import { Link } from '@cairn/router';
+
+export default function NotFoundPage(): ReactElement {
+  return (
+    <section>
+      <h1>404 — Page Not Found</h1>
+      <p>The requested route does not exist.</p>
+      <Link to="/">Return Home</Link>
+    </section>
+  );
 }
 `;
 }
@@ -251,25 +321,41 @@ body {
 export async function scaffoldProject(options: CreateProjectOptions): Promise<CreateProjectResult> {
   const resolvedDir = path.resolve(options.targetDir);
   const projectName = toValidPackageName(options.projectName ?? path.basename(resolvedDir));
+  const ssr = options.ssr ?? false;
 
   await ensureTargetDirectory(resolvedDir, options.force ?? false);
   await mkdir(path.join(resolvedDir, 'src'), { recursive: true });
   await mkdir(path.join(resolvedDir, 'app', 'routes'), { recursive: true });
 
-  const files: ReadonlyArray<readonly [string, string]> = [
-    ['package.json', renderPackageJson(projectName)],
-    ['tsconfig.json', renderTsconfig()],
-    ['cairn.config.ts', renderCairnConfig()],
-    ['vite.config.ts', renderViteConfig()],
-    ['index.html', renderIndexHtml(projectName)],
-    ['src/main.tsx', renderMainTsx()],
-    ['src/App.tsx', renderAppTsx()],
-    ['src/index.css', renderIndexCss()],
-    ['app/routes/_layout.tsx', renderRootLayoutTsx()],
-    ['app/routes/index.tsx', renderIndexRouteTsx(projectName)],
-    ['app/routes/about.tsx', renderAboutRouteTsx()],
-    ['.gitignore', renderGitignore()],
-  ];
+  const files: ReadonlyArray<readonly [string, string]> = ssr
+    ? [
+        ['package.json', renderPackageJson(projectName, true)],
+        ['tsconfig.json', renderTsconfig()],
+        ['cairn.config.ts', renderCairnConfig(true)],
+        ['vite.config.ts', renderViteConfig()],
+        ['index.html', renderIndexHtml(projectName)],
+        ['src/main.tsx', renderSsrMainTsx()],
+        ['src/index.css', renderIndexCss()],
+        ['app/routes/_layout.tsx', renderRootLayoutTsx()],
+        ['app/routes/_not-found.tsx', renderNotFoundRouteTsx()],
+        ['app/routes/index.tsx', renderIndexRouteTsx(projectName)],
+        ['app/routes/about.tsx', renderAboutRouteTsx()],
+        ['.gitignore', renderGitignore()],
+      ]
+    : [
+        ['package.json', renderPackageJson(projectName, false)],
+        ['tsconfig.json', renderTsconfig()],
+        ['cairn.config.ts', renderCairnConfig(false)],
+        ['vite.config.ts', renderViteConfig()],
+        ['index.html', renderIndexHtml(projectName)],
+        ['src/main.tsx', renderMainTsx()],
+        ['src/App.tsx', renderAppTsx()],
+        ['src/index.css', renderIndexCss()],
+        ['app/routes/_layout.tsx', renderRootLayoutTsx()],
+        ['app/routes/index.tsx', renderIndexRouteTsx(projectName)],
+        ['app/routes/about.tsx', renderAboutRouteTsx()],
+        ['.gitignore', renderGitignore()],
+      ];
 
   await Promise.all(
     files.map(([relativePath, content]) =>

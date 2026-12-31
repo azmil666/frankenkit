@@ -95,13 +95,14 @@ async function handleCreate(args: readonly string[], io: CliIO): Promise<number>
     args: [...args],
     allowPositionals: true,
     options: {
+      ssr: { type: 'boolean', default: false },
       force: { type: 'boolean', short: 'f', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
 
   if (values.help) {
-    io.stdout(`Usage: cairn create [directory] [--force]\n`);
+    io.stdout(`Usage: cairn create [directory] [--ssr] [--force]\n`);
     return 0;
   }
 
@@ -109,6 +110,7 @@ async function handleCreate(args: readonly string[], io: CliIO): Promise<number>
   const result = await scaffoldProject({
     targetDir,
     force: values.force,
+    ssr: values.ssr,
   });
 
   io.stdout(`Created Cairn app "${result.projectName}" in ${result.targetDir}\n`);
@@ -353,7 +355,7 @@ export async function runCli(
     return 1;
   }
 
-  const [command, ...rest] = parsed.positionals;
+  const [command] = parsed.positionals;
 
   if (!command) {
     if (parsed.values['version'] === true) {
@@ -386,7 +388,8 @@ export async function runCli(
 
   if (command === 'create') {
     try {
-      return await handleCreate(rest, io);
+      const rawCreateArgs = argv.slice(argv.indexOf('create') + 1);
+      return await handleCreate(rawCreateArgs, io);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);

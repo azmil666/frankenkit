@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import type { Duplex } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { CairnError, resolveSecurityConfig, type CairnSecurityConfig } from '@cairn/core';
 import { createCairnHandler, type CairnServerBuild, type CairnServerMode } from '@cairn/server';
@@ -87,6 +88,16 @@ export async function startNodeServer(options?: StartNodeServerOptions): Promise
   const host = options?.host ?? DEFAULT_HOST;
   const requestedPort = options?.port ?? DEFAULT_PORT;
   const shutdownTimeoutMs = options?.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
+  if (
+    typeof shutdownTimeoutMs !== 'number' ||
+    !Number.isFinite(shutdownTimeoutMs) ||
+    shutdownTimeoutMs < 0
+  ) {
+    throw new CairnError(
+      `Invalid shutdownTimeoutMs (${String(shutdownTimeoutMs)}): expected a finite non-negative number.`,
+      { code: 'CAIRN_INVALID_CONFIG', statusCode: 400 },
+    );
+  }
   const log = options?.log ?? ((msg: string) => process.stdout.write(`${msg}\n`));
   const logError = options?.logError ?? ((msg: string) => process.stderr.write(`${msg}\n`));
 
@@ -182,6 +193,56 @@ export async function startNodeServer(options?: StartNodeServerOptions): Promise
   };
 
   const server = http.createServer(requestListener);
+  const upgradedSockets = new Set<Duplex>();
+  let isTrackerInstalled = false;
+  let isUpdatingTracker = false;
+  let cleanupScheduled = false;
+
+  const onUpgrade = (_req: IncomingMessage, socket: Duplex): void => {
+    upgradedSockets.add(socket);
+    socket.once('close', () => {
+      upgradedSockets.delete(socket);
+    });
+  };
+
+  const onNewListener = (eventName: string | symbol): void => {
+    if (eventName !== 'upgrade' || isUpdatingTracker || isTrackerInstalled) {
+      return;
+    }
+    isUpdatingTracker = true;
+    try {
+      server.on('upgrade', onUpgrade);
+      isTrackerInstalled = true;
+    } finally {
+      isUpdatingTracker = false;
+    }
+  };
+
+  const onRemoveListener = (eventName: string | symbol): void => {
+    if (eventName !== 'upgrade' || isUpdatingTracker || !isTrackerInstalled || cleanupScheduled) {
+      return;
+    }
+    cleanupScheduled = true;
+    queueMicrotask(() => {
+      cleanupScheduled = false;
+      if (!isTrackerInstalled) {
+        return;
+      }
+      const upgradeListeners = server.rawListeners('upgrade');
+      if (upgradeListeners.length === 1 && upgradeListeners[0] === onUpgrade) {
+        isUpdatingTracker = true;
+        try {
+          server.off('upgrade', onUpgrade);
+          isTrackerInstalled = false;
+        } finally {
+          isUpdatingTracker = false;
+        }
+      }
+    });
+  };
+
+  server.on('newListener', onNewListener);
+  server.on('removeListener', onRemoveListener);
 
   await new Promise<void>((resolve, reject) => {
     const onError = (err: Error): void => {
@@ -223,12 +284,28 @@ export async function startNodeServer(options?: StartNodeServerOptions): Promise
 
       const timer = setTimeout(() => {
         server.closeAllConnections();
-        resolve();
+        for (const socket of upgradedSockets) {
+          if (!socket.destroyed) {
+            socket.destroy();
+          }
+        }
+        upgradedSockets.clear();
       }, shutdownTimeoutMs);
       timer.unref();
 
       server.close(() => {
         clearTimeout(timer);
+        server.off('newListener', onNewListener);
+        server.off('removeListener', onRemoveListener);
+        if (isTrackerInstalled) {
+          isUpdatingTracker = true;
+          try {
+            server.off('upgrade', onUpgrade);
+            isTrackerInstalled = false;
+          } finally {
+            isUpdatingTracker = false;
+          }
+        }
         resolve();
       });
       server.closeIdleConnections();

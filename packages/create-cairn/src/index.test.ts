@@ -100,4 +100,58 @@ describe('create-cairn', () => {
       targetDir: dir,
     });
   });
+
+  it('scaffolds an SSR application with --ssr that runs typegen, tsc, and cairn build', async () => {
+    const dir = await makeTempDir();
+    const targetDir = path.join(dir, 'my-ssr-app');
+
+    const result = await scaffoldProject({ targetDir, ssr: true });
+
+    expect(result.projectName).toBe('my-ssr-app');
+    expect(result.createdFiles).toContain('package.json');
+    expect(result.createdFiles).toContain('cairn.config.ts');
+    expect(result.createdFiles).toContain('src/main.tsx');
+    expect(result.createdFiles).toContain('app/routes/_layout.tsx');
+    expect(result.createdFiles).toContain('app/routes/_not-found.tsx');
+    expect(result.createdFiles).not.toContain('src/App.tsx');
+
+    const pkgRaw = await readFile(path.join(targetDir, 'package.json'), 'utf8');
+    const pkg = JSON.parse(pkgRaw) as {
+      scripts: Record<string, string>;
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    expect(pkg.scripts['start']).toBe('cairn start');
+    expect(pkg.scripts['preview']).toBeUndefined();
+    expect(pkg.dependencies['@cairn/react']).toBe('^0.1.0');
+    expect(pkg.dependencies['@cairn/server']).toBe('^0.1.0');
+    expect(pkg.devDependencies['@cairn/node']).toBe('^0.1.0');
+
+    const cairnConfig = await readFile(path.join(targetDir, 'cairn.config.ts'), 'utf8');
+    expect(cairnConfig).toContain('ssr: true');
+
+    const mainTsx = await readFile(path.join(targetDir, 'src/main.tsx'), 'utf8');
+    expect(mainTsx).toContain("import { hydrateCairn } from '@cairn/react/client';");
+
+    const layoutTsx = await readFile(path.join(targetDir, 'app/routes/_layout.tsx'), 'utf8');
+    expect(layoutTsx).toContain("from '@cairn/router'");
+    expect(layoutTsx).not.toContain('@cairn/react/server');
+
+    const ssrExampleNodeModules = path.resolve(
+      import.meta.dirname,
+      '../../../examples/ssr/node_modules',
+    );
+    await symlink(ssrExampleNodeModules, path.join(targetDir, 'node_modules'));
+
+    const cairnBin = path.join(targetDir, 'node_modules/.bin/cairn');
+    const tscBin = path.join(targetDir, 'node_modules/.bin/tsc');
+
+    await execFileAsync(cairnBin, ['typegen'], { cwd: targetDir });
+    await execFileAsync(tscBin, ['--noEmit'], { cwd: targetDir });
+    await execFileAsync(cairnBin, ['build'], { cwd: targetDir });
+
+    await access(path.join(targetDir, 'dist/client/index.html'));
+    await access(path.join(targetDir, 'dist/client/.vite/manifest.json'));
+    await access(path.join(targetDir, 'dist/server/index.js'));
+  });
 });

@@ -53,7 +53,7 @@ describe('@cairn/cli', () => {
     expect(badBuf.err.join('')).toContain('Unknown command');
   });
 
-  it('scaffolds a project with cairn create', async () => {
+  it('scaffolds a project with cairn create and cairn create --ssr', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'cairn-cli-create-'));
     tempDirs.push(dir);
     const target = path.join(dir, 'app');
@@ -61,6 +61,13 @@ describe('@cairn/cli', () => {
     const buf = createBufferedIO();
     expect(await runCli(['create', target], buf.io)).toBe(0);
     expect(buf.out.join('')).toContain('Created Cairn app "app"');
+
+    const ssrTarget = path.join(dir, 'ssr-app');
+    const ssrBuf = createBufferedIO();
+    expect(await runCli(['create', ssrTarget, '--ssr'], ssrBuf.io)).toBe(0);
+    expect(ssrBuf.out.join('')).toContain('Created Cairn app "ssr-app"');
+    const ssrConfig = await readFile(path.join(ssrTarget, 'cairn.config.ts'), 'utf8');
+    expect(ssrConfig).toContain('ssr: true');
   });
 
   it('invokes startDevServer on cairn dev and handles startup failures', async () => {
