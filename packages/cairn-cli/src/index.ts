@@ -5,6 +5,7 @@ import { startNodeServer } from '@cairn/node';
 import { generateRouteTypes } from '@cairn/router/typegen';
 import {
   buildProject,
+  formatBundleDiagnostics,
   loadCairnConfig,
   startDevServer,
   type StartDevServerOptions,
@@ -71,13 +72,15 @@ Options:
 const BUILD_HELP_TEXT = `Usage: cairn build [options]
 
 Options:
-  --root <dir>       Project root directory (defaults to cwd)
-  --out-dir <dir>    Override output directory
-  --base <path>      Override Vite public base path
-  --mode <mode>      Build mode (defaults to 'production')
-  --sourcemap        Enable source maps
-  --no-minify        Disable output minification
-  -h, --help         Show this help message
+  --root <dir>         Project root directory (defaults to cwd)
+  --out-dir <dir>      Override output directory
+  --base <path>        Override Vite public base path
+  --mode <mode>        Build mode (defaults to 'production')
+  --sourcemap          Enable source maps
+  --no-minify          Disable output minification
+  --diagnostics        Print route-level bundle diagnostics summary
+  --diagnostics-json   Print bundle diagnostics as JSON to stdout
+  -h, --help           Show this help message
 `;
 
 const START_HELP_TEXT = `Usage: cairn start [options]
@@ -232,6 +235,8 @@ async function handleBuild(
       mode: { type: 'string' },
       sourcemap: { type: 'boolean' },
       'no-minify': { type: 'boolean' },
+      diagnostics: { type: 'boolean' },
+      'diagnostics-json': { type: 'boolean' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -245,6 +250,8 @@ async function handleBuild(
   const outDir = assertNonEmptyFlag(values['out-dir'], '--out-dir');
   const base = assertNonEmptyFlag(values.base, '--base');
   const mode = assertNonEmptyFlag(values.mode, '--mode');
+  const diagnosticsJson = values['diagnostics-json'] === true;
+  const diagnosticsEnabled = diagnosticsJson || values.diagnostics === true;
 
   const root = rootArg !== undefined ? path.resolve(rootArg) : process.cwd();
   const runBuild = deps?.buildProject ?? buildProject;
@@ -257,10 +264,30 @@ async function handleBuild(
     ...(mode !== undefined ? { mode } : {}),
     ...(values.sourcemap === true ? { sourcemap: true } : {}),
     ...(values['no-minify'] === true ? { minify: false } : {}),
+    ...(diagnosticsEnabled ? { diagnostics: true } : {}),
+    ...(diagnosticsJson ? { logLevel: 'silent' } : {}),
   });
   const elapsedMs = Math.round(performance.now() - startTime);
 
+  if (diagnosticsJson) {
+    if (!result.diagnostics) {
+      throw new CairnError(
+        'Bundle diagnostics were requested but not returned by buildProject().',
+        {
+          code: 'CAIRN_DIAGNOSTICS_UNAVAILABLE',
+          statusCode: 500,
+        },
+      );
+    }
+    io.stderr(`Built Cairn app in ${String(elapsedMs)}ms -> ${result.outDirAbsolute}\n`);
+    io.stdout(`${JSON.stringify(result.diagnostics, null, 2)}\n`);
+    return 0;
+  }
+
   io.stdout(`Built Cairn app in ${String(elapsedMs)}ms -> ${result.outDirAbsolute}\n`);
+  if (values.diagnostics === true && result.diagnostics) {
+    io.stdout(`\n${formatBundleDiagnostics(result.diagnostics)}`);
+  }
   return 0;
 }
 

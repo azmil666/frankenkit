@@ -280,3 +280,24 @@ dist/
 - **Base path 404s**: Ensure `base` in `cairn.config.ts` (wired via `cairn({ config: cairnConfig })` in `vite.config.ts`, or `base` in `createCairnHandler()`) matches the URL prefix you request (e.g. `base: '/app/'` requires requesting `/app/`), and rebuild after changing `base`. `hydrateCairn({ manifest, modules })` reads `data.base` automatically from the SSR `#__CAIRN_DATA__` payload.
 - **Missing static assets**: Verify `dist/client/assets/` exists and that `base` was not changed after `cairn build` without rebuilding.
 - **500 on SSR route render**: Check server stderr for the React/route error stack trace; add an `app/routes/_error.tsx` boundary to render a custom fallback UI.
+
+---
+
+## 8. Bundle Diagnostics
+
+Cairn supports opt-in route-level client bundle diagnostics directly from Vite/Rolldown's in-memory build output (for both SPA `ssr: false` and SSR `ssr: true` client builds, without requiring `.vite/manifest.json` on disk and excluding SSR server chunks):
+
+- **CLI summary**: `cairn build --diagnostics` prints a human-readable report.
+- **CLI JSON output**: `cairn build --diagnostics-json` writes machine-readable `CairnBundleDiagnostics` JSON to `stdout` (progress logs are sent to `stderr` so `stdout` remains valid JSON, e.g. `cairn build --diagnostics-json > bundle-diagnostics.json`).
+- **Programmatic API**: Pass `diagnostics: true` to `buildProject({ diagnostics: true })` from `@cairn/vite` to receive `result.diagnostics`.
+
+### Reported Metrics & Attribution Notes
+
+1. **Initial entry payload (`initialEntry` / `entries[]`)**: `entries[]` reports each `isEntry` chunk's eager and lazy assets independently, while `initialEntry` is the deduplicated union of eager JS/CSS assets across all `isEntry` chunks.
+2. **Route-exclusive payload**: Eager assets (including matched `layoutIds` chunks and CSS) reached by only one route and not already in its serving entry's eager graph.
+3. **Shared payload**: Eager assets reached by two or more routes (excluding their serving entry's eager assets), listed once with `referencedBy`.
+4. **Route-reachable eager payload**: Deduplicated union of the route's serving entry eager graph (`servingEntries`), route shared assets, and route-exclusive assets (excluding `dynamicImports`-only assets). In multi-entry builds, entry ownership is determined strictly by reachability of the mapped route chunk (layout chunks contribute to route payloads and shared classification, but do not independently establish entry ownership); routes whose mapped chunk is reachable from multiple entries report a conservative union with a warning, and missing or unreachable route mappings report `entryAssociation: 'none'` with a warning rather than guessing from shared layouts.
+5. **Lazy / dynamic payload**: Assets reachable only via `dynamicImports` from the route or its serving entry (assets reachable both eagerly and dynamically are classified as eager).
+
+- **`totals.uniqueClientAssets`** sums every unique emitted client JS/CSS asset once (non-JS/CSS files such as `.html` and `.map` are reported separately in `otherAssets`).
+- **Compression vs. module attribution**: `rawBytes`, `gzipBytes`, and `brotliBytes` are measured on actual emitted assets via `node:zlib`, whereas `attribution.packages[].renderedLength` reflects pre-compression JS length from `OutputChunk.modules`. Virtual modules (`\0...`) and unrecognized IDs are reported in `attribution.unknownModules`, and missing or ambiguous route-to-chunk mappings are flagged in `warnings` rather than guessed.

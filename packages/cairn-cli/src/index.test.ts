@@ -305,4 +305,50 @@ describe('@cairn/cli', () => {
     expect(await runCli(['build', '--root', appDir], badConfigBuf.io)).toBe(1);
     expect(badConfigBuf.err.join('')).toContain('unknown option "unknownBuildOption"');
   });
+
+  it('supports cairn build --diagnostics and --diagnostics-json with clean JSON stdout', async () => {
+    const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-cli-diag-'));
+    tempDirs.push(appDir);
+    const exampleDir = path.resolve(import.meta.dirname, '../../../examples/basic');
+    await cp(exampleDir, appDir, {
+      recursive: true,
+      filter: (src) =>
+        !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+    });
+    await symlink(
+      path.join(exampleDir, 'node_modules'),
+      path.join(appDir, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+
+    const textBuf = createBufferedIO();
+    expect(await runCli(['build', '--root', appDir, '--diagnostics'], textBuf.io)).toBe(0);
+    const textOut = textBuf.out.join('');
+    expect(textOut).toContain('Built Cairn app in');
+    expect(textOut).toContain('Cairn Bundle Diagnostics');
+    expect(textOut).toContain('Initial Entry Payload:');
+
+    const jsonBuf = createBufferedIO();
+    expect(await runCli(['build', '--root', appDir, '--diagnostics-json'], jsonBuf.io)).toBe(0);
+    const parsed = JSON.parse(jsonBuf.out.join('')) as {
+      ssr: boolean;
+      initialEntry: { sizes: { rawBytes: number } };
+      totals: { uniqueClientAssets: { assets: unknown[] } };
+    };
+    expect(parsed.ssr).toBe(false);
+    expect(parsed.initialEntry.sizes.rawBytes).toBeGreaterThan(0);
+    expect(parsed.totals.uniqueClientAssets.assets.length).toBeGreaterThan(0);
+    expect(jsonBuf.err.join('')).toContain('Built Cairn app in');
+
+    // Failure in --diagnostics-json mode exits 1 and writes error to stderr, not stdout
+    await writeFile(
+      path.join(appDir, 'app/routes/[bad-param].tsx'),
+      'export default function Bad() { return null; }\n',
+      'utf8',
+    );
+    const failBuf = createBufferedIO();
+    expect(await runCli(['build', '--root', appDir, '--diagnostics-json'], failBuf.io)).toBe(1);
+    expect(failBuf.out.join('')).toBe('');
+    expect(failBuf.err.join('')).toContain('Error:');
+  });
 });

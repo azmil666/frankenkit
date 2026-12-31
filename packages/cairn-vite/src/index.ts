@@ -27,6 +27,28 @@ export {
   createDevSsrMiddleware,
   type DevSsrMiddlewareOptions,
 } from './dev-ssr.js';
+export {
+  computeBundleDiagnostics,
+  formatBundleDiagnostics,
+  type BundleByteSizes,
+  type CairnBundleDiagnostics,
+  type ComputeBundleDiagnosticsOptions,
+  type DiagnosticsAssetInfo,
+  type DiagnosticsAssetKind,
+  type DiagnosticsDuplicatePackage,
+  type DiagnosticsEntryInfo,
+  type DiagnosticsOtherAssetInfo,
+  type DiagnosticsPackageAttribution,
+  type DiagnosticsPayloadMetric,
+  type DiagnosticsRouteInfo,
+  type DiagnosticsRuntimeMetadata,
+  type DiagnosticsSharedAsset,
+  type DiagnosticsSharedPayloadMetric,
+  type DiagnosticsSpecialModuleInfo,
+  type DiagnosticsUnknownModule,
+  type RouteChunkMappingStatus,
+  type RouteEntryAssociation,
+} from './diagnostics.js';
 export { startDevServer, type CairnDevServer, type StartDevServerOptions } from './dev-server.js';
 export {
   buildClientAssetManifest,

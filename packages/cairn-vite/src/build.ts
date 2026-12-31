@@ -9,6 +9,7 @@ import {
   type Plugin,
 } from 'vite';
 import { assertSafeOutDir, findConfigFile, loadCairnConfig, VITE_CONFIG_FILES } from './config.js';
+import { computeBundleDiagnostics, type CairnBundleDiagnostics } from './diagnostics.js';
 import { cairn, runWithBuildSsrOverride } from './plugin.js';
 
 /**
@@ -25,6 +26,7 @@ export interface BuildProjectOptions {
   readonly manifest?: boolean;
   readonly emptyOutDir?: boolean;
   readonly logLevel?: LogLevel;
+  readonly diagnostics?: boolean;
 }
 
 /**
@@ -48,6 +50,7 @@ export interface BuildProjectResult {
   readonly ssr: boolean;
   readonly clientOutDir?: string;
   readonly serverEntry?: string;
+  readonly diagnostics?: CairnBundleDiagnostics;
 }
 
 function findCairnError(error: unknown, seen = new Set<unknown>()): CairnError | undefined {
@@ -75,41 +78,20 @@ function findCairnError(error: unknown, seen = new Set<unknown>()): CairnError |
   return undefined;
 }
 
-function collectErrorText(error: unknown, seen = new Set<unknown>()): string {
-  if (!error || typeof error !== 'object' || seen.has(error)) {
-    return typeof error === 'string' ? error : '';
-  }
-  seen.add(error);
-  const parts: string[] = [];
-  if (error instanceof Error && error.message) {
-    parts.push(error.message);
-  }
-  if ('cause' in error) {
-    parts.push(collectErrorText(error.cause, seen));
-  }
-  if ('errors' in error && Array.isArray(error.errors)) {
-    for (const item of error.errors) {
-      parts.push(collectErrorText(item, seen));
-    }
-  }
-  return parts.filter(Boolean).join('\n');
-}
-
 function rethrowBuildError(error: unknown, root: string, ssr: boolean): never {
   const cairnError = findCairnError(error);
   if (cairnError) {
     throw cairnError;
   }
   const message = error instanceof Error ? error.message : String(error);
-  const fullText = collectErrorText(error);
   const isBoundary =
-    fullText.includes('cannot be imported in the client environment') ||
-    fullText.includes('cannot be imported in the SSR environment') ||
-    fullText.includes(
+    message.includes('cannot be imported in the client environment') ||
+    message.includes('cannot be imported in the SSR environment') ||
+    message.includes(
       'Server-only environment variable access ("process.env") is not allowed in client module',
     );
-  const isSsrRequired = fullText.includes('require "ssr: true" in cairn.config.ts');
-  const isInvalidRouteConfig = fullText.includes('Invalid "csrf" export in API route');
+  const isSsrRequired = message.includes('require "ssr: true" in cairn.config.ts');
+  const isInvalidRouteConfig = message.includes('Invalid "csrf" export in API route');
   const code = isBoundary
     ? 'CAIRN_BOUNDARY_VIOLATION'
     : isSsrRequired
@@ -118,7 +100,7 @@ function rethrowBuildError(error: unknown, root: string, ssr: boolean): never {
         ? 'CAIRN_INVALID_ROUTE_CONFIG'
         : 'CAIRN_BUILD_ERROR';
   const label = ssr ? 'Cairn SSR production build failed' : 'Cairn production build failed';
-  throw new CairnError(`${label} in "${root}": ${fullText || message}`, {
+  throw new CairnError(`${label} in "${root}": ${message}`, {
     code,
     statusCode: 500,
     cause: error,
@@ -218,6 +200,18 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
         });
       }
 
+      const diagnostics =
+        options?.diagnostics === true
+          ? await computeBundleDiagnostics({
+              output: clientOutput,
+              root: resolvedRoot,
+              routesDirAbsolute: loaded.routesDirAbsolute,
+              ssr: true,
+              mode: builder.config.mode,
+              base: builder.config.base,
+            })
+          : undefined;
+
       return {
         root: resolvedRoot,
         outDir: resolvedOutDir,
@@ -228,6 +222,7 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
         ssr: true,
         clientOutDir: clientOutDirAbsolute,
         serverEntry: path.join(ssrOutDirAbsolute, 'index.js'),
+        ...(diagnostics !== undefined ? { diagnostics } : {}),
       };
     } catch (error: unknown) {
       rethrowBuildError(error, root, true);
@@ -271,6 +266,18 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
     );
   }
 
+  const diagnostics =
+    options?.diagnostics === true
+      ? await computeBundleDiagnostics({
+          output: rawOutput,
+          root: resolvedMeta.root,
+          routesDirAbsolute: loaded.routesDirAbsolute,
+          ssr: false,
+          mode: resolvedMeta.mode,
+          base: resolvedMeta.base,
+        })
+      : undefined;
+
   return {
     root: resolvedMeta.root,
     outDir: resolvedMeta.outDir,
@@ -279,5 +286,6 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
     mode: resolvedMeta.mode,
     output: rawOutput,
     ssr: false,
+    ...(diagnostics !== undefined ? { diagnostics } : {}),
   };
 }
