@@ -10,6 +10,7 @@ WORKDIR /workspace
 # Copy workspace manifests first for deterministic dependency caching
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json tsconfig.base.json ./
 COPY packages/cairn-cli/package.json packages/cairn-cli/package.json
+COPY packages/cairn-cli/bin packages/cairn-cli/bin
 COPY packages/cairn-core/package.json packages/cairn-core/package.json
 COPY packages/cairn-node/package.json packages/cairn-node/package.json
 COPY packages/cairn-react/package.json packages/cairn-react/package.json
