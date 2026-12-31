@@ -1,0 +1,29 @@
+{
+  "name": "cairn-react-compat-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "typegen": "node ../packages/cairn-cli/bin/cairn.js typegen",
+    "build": "node ../packages/cairn-cli/bin/cairn.js build",
+    "dev": "node ../packages/cairn-cli/bin/cairn.js dev",
+    "start": "node ../packages/cairn-cli/bin/cairn.js start"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@tanstack/react-query": "^5.90.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.511.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.56.4",
+    "vite": "8.4.6",
+    "zustand": "^5.0.5"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "~6.0.3"
+  }
+}

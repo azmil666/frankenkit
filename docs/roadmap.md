@@ -130,7 +130,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility _(In Progress: M8.1–M8.3 Complete)_
+## M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility _(In Progress: M8.1–M8.4 Complete)_
 
 - **Objective**: Measure Cairn against reference frameworks with reproducible benchmarks and verify React ecosystem, cross-platform CI compatibility, and npm package publishing.
 - **User Problem**: Performance claims, bundle efficiency, Windows compatibility, and published package distribution are currently unmeasured or unverified.
@@ -138,7 +138,8 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
   - **M8.1 (Complete)**: Windows portability fixes and `windows-latest` CI verification.
   - **M8.2 (Complete)**: Route-level bundle size reporting and dependency diagnostics in `cairn build` (`--diagnostics`, `--diagnostics-json`, `buildProject({ diagnostics: true })`).
   - **M8.3 (Complete)**: Automated 4-framework parity benchmark suite (`benchmarks/`), CI bundle-budget gate (`pnpm bench:budgets`), and published baseline (`docs/benchmarks/m8-baseline.{json,md}`).
-  - **M8.4–M8.6 (Remaining)**: Third-party React library compatibility smoke tests (state, UI primitives, query clients), Docker deployment verification, and npm package publishing for `@cairn/*` and `create-cairn`.
+  - **M8.4 (Complete)**: Third-party React library compatibility smoke tests (`compat/`, `e2e/compat.spec.ts`, `docs/react-compatibility.md`) covering `zustand`, `@radix-ui/react-dialog`, `@tanstack/react-query`, `react-hook-form`, `lucide-react`, CSS Modules, and `clsx`.
+  - **M8.5–M8.6 (Remaining)**: Docker deployment verification and npm package publishing for `@cairn/*` and `create-cairn`.
 - **Dependencies**: M6–M7.
 - **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks, third-party library smoke tests, and Windows verification; packages publish cleanly.
 - **Explicit Non-Goals**: Speculative AI optimization rewrites or silent rendering-mode mutations.

@@ -12,4 +12,5 @@ research/
 references/
 pnpm-lock.yaml
 benchmarks/pnpm-lock.yaml
+compat/pnpm-lock.yaml
 *.tsbuildinfo

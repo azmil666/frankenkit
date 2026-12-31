@@ -12,6 +12,7 @@
     "clean": "tsc --build --clean tsconfig.json",
     "typecheck": "tsc --build --emitDeclarationOnly tsconfig.json",
     "test": "vitest run",
+    "test:compat": "vitest run --config compat/vitest.config.ts",
     "test:e2e": "playwright test",
     "lint": "eslint .",
     "format": "prettier --write .",
