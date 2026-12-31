@@ -2,6 +2,19 @@
   "name": "create-cairn",
   "version": "0.1.0",
   "description": "Project scaffolding CLI for Cairn applications",
+  "license": "MIT",
+  "homepage": "https://github.com/azmil666/cairn#readme",
+  "bugs": {
+    "url": "https://github.com/azmil666/cairn/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azmil666/cairn.git",
+    "directory": "packages/create-cairn"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "create-cairn": "./dist/bin.js"

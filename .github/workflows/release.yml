@@ -1,0 +1,148 @@
+name: Release Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run release validation and dry-run publish without uploading to npm'
+        required: true
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  release:
+    name: Coordinated npm Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
+        run: |
+          npm install -g npm@^11.5.1
+          node --version
+          npm --version
+          node -e '
+            const [nMaj, nMin] = process.versions.node.split(".").map(Number);
+            if (nMaj < 22 || (nMaj === 22 && nMin < 14)) {
+              throw new Error(`Node >= 22.14.0 required for OIDC, got ${process.versions.node}`);
+            }
+          '
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { isNpmVersionSupported } from "./scripts/verify-packaging.mjs";
+            const ver = execFileSync("npm", ["--version"], { encoding: "utf8" }).trim();
+            if (!isNpmVersionSupported(ver)) {
+              throw new Error(`npm >= 11.5.1 required for OIDC, got ${ver}`);
+            }
+          '
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run full verification suite
+        run: |
+          pnpm format:check
+          pnpm typecheck
+          pnpm build
+          pnpm lint
+          CI=true pnpm test
+
+      - name: Verify tarballs and standalone SPA/SSR consumers
+        run: pnpm verify:packages
+
+      - name: Validate release tag matches lockstep version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tagVersion = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            const dirs = ["cairn-core","cairn-router","cairn-server","cairn-react","cairn-node","cairn-vite","cairn-cli","create-cairn"];
+            for (const d of dirs) {
+              const pkg = JSON.parse(fs.readFileSync(`packages/${d}/package.json`, "utf8"));
+              if (pkg.version !== tagVersion) {
+                throw new Error(`${pkg.name} version ${pkg.version} !== tag ${tagVersion}`);
+              }
+            }
+            console.log(`All 8 packages match release tag v${tagVersion}`);
+          '
+
+      - name: Pack and publish packages in topological order (or dry-run)
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          TARBALL_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TARBALL_DIR}"' EXIT
+          PACKAGES=(
+            "cairn-core"
+            "create-cairn"
+            "cairn-router"
+            "cairn-server"
+            "cairn-react"
+            "cairn-node"
+            "cairn-vite"
+            "cairn-cli"
+          )
+          for dir in "${PACKAGES[@]}"; do
+            name=$(node -e "console.log(require('./packages/${dir}/package.json').name)")
+            version=$(node -e "console.log(require('./packages/${dir}/package.json').version)")
+
+            pnpm --dir "packages/${dir}" pack --pack-destination "${TARBALL_DIR}"
+            safe_prefix="${name#@}"
+            safe_prefix="${safe_prefix/\//-}"
+            tgz="${TARBALL_DIR}/${safe_prefix}-${version}.tgz"
+            test -f "${tgz}"
+
+            action=$(node --input-type=module -e '
+              import { spawnSync } from "node:child_process";
+              import { readFileSync } from "node:fs";
+              import { classifyRegistryVersion, computeSha512Integrity } from "./scripts/verify-packaging.mjs";
+
+              const [name, version, tgz] = process.argv.slice(1);
+              const localIntegrity = computeSha512Integrity(readFileSync(tgz));
+              const view = spawnSync(
+                "npm",
+                ["view", `${name}@${version}`, "dist.integrity", "--registry", "https://registry.npmjs.org", "--json"],
+                { encoding: "utf8" },
+              );
+              const decision = classifyRegistryVersion({
+                name,
+                version,
+                localIntegrity,
+                viewExitCode: view.status ?? 1,
+                viewStdout: view.stdout ?? "",
+                viewStderr: view.stderr ?? "",
+              });
+              process.stdout.write(decision);
+            ' "${name}" "${version}" "${tgz}")
+
+            if [ "${action}" = "skip" ]; then
+              echo "Skipping ${name}@${version} (already published with matching SHA-512 integrity)"
+              continue
+            fi
+
+            if [ "${DRY_RUN}" = "true" ]; then
+              echo "Dry-run publishing ${name}@${version} from ${tgz}..."
+              npm publish "${tgz}" --access public --registry https://registry.npmjs.org --dry-run
+            else
+              echo "Publishing ${name}@${version} with OIDC provenance from ${tgz}..."
+              npm publish "${tgz}" --provenance --access public --registry https://registry.npmjs.org
+            fi
+          done

@@ -2,8 +2,8 @@
 
 - **Updated Date**: 2026-12-31
 - **Current Commit**: `00da2bc` (`main`)
-- **Completed Milestones**: M0 (Research & ADRs), M1 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`), M6 (Route Data Contracts, AST Stripping, Loaders, Actions, Forms, Security Hardening & E2E Coverage), M7 (M7.1–M7.4 API Routes, Middleware, Static `open()` Hardening, Shutdown & SSR Scaffolding), and M8.1–M8.5 (Windows CI Portability, Route-Level Bundle Diagnostics, Performance Benchmarking Suite + Bundle Budgets, Third-Party React Compatibility Suite, and Docker SSR Deployment Configuration). M8.6 remains.
-- **Maturity**: Milestone-complete through M7 / pre-beta (not production-ready or 1.0).
+- **Completed Milestones**: M0 (Research & ADRs), M1 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@cairn/node` & `cairn start`, SSR Docs & `examples/ssr`), M6 (Route Data Contracts, AST Stripping, Loaders, Actions, Forms, Security Hardening & E2E Coverage), M7 (M7.1–M7.4 API Routes, Middleware, Static `open()` Hardening, Shutdown & SSR Scaffolding), and M8 (M8.1–M8.6: Windows CI Portability, Route-Level Bundle Diagnostics, Performance Benchmarking Suite + Bundle Budgets, Third-Party React Compatibility Suite, Docker SSR Deployment, and npm Packaging, Standalone Consumer Verification & OIDC Release Workflow).
+- **Maturity**: Milestone-complete through M8 / pre-beta (packages are release-ready locally and in CI, not yet published to public npm).
 
 ---
 

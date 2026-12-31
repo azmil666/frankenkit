@@ -2,6 +2,19 @@
   "name": "@cairn/router",
   "version": "0.1.0",
   "description": "File-based routing primitives, URL matcher, and React router runtime for Cairn",
+  "license": "MIT",
+  "homepage": "https://github.com/azmil666/cairn#readme",
+  "bugs": {
+    "url": "https://github.com/azmil666/cairn/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azmil666/cairn.git",
+    "directory": "packages/cairn-router"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": {

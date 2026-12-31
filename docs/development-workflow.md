@@ -10,17 +10,19 @@
 
 Run all commands from the repository root:
 
-| Command             | Purpose                                                                       |
-| :------------------ | :---------------------------------------------------------------------------- |
-| `pnpm install`      | Install workspace dependencies                                                |
-| `pnpm typecheck`    | Run incremental TypeScript typechecking (`tsc --build --emitDeclarationOnly`) |
-| `pnpm build`        | Compile all packages to `dist/` (`.js`, `.d.ts`, `.d.ts.map`)                 |
-| `pnpm clean`        | Remove `tsc --build` outputs and `.tsbuildinfo` caches                        |
-| `pnpm test`         | Run Vitest unit and integration tests                                         |
-| `pnpm test:e2e`     | Run Playwright end-to-end browser tests                                       |
-| `pnpm lint`         | Run ESLint across the workspace                                               |
-| `pnpm format`       | Format files with Prettier                                                    |
-| `pnpm format:check` | Verify formatting without modifying files                                     |
+| Command                | Purpose                                                                       |
+| :--------------------- | :---------------------------------------------------------------------------- |
+| `pnpm install`         | Install workspace dependencies                                                |
+| `pnpm typecheck`       | Run incremental TypeScript typechecking (`tsc --build --emitDeclarationOnly`) |
+| `pnpm build`           | Compile all packages to `dist/` (`.js`, `.d.ts`, `.d.ts.map`)                 |
+| `pnpm clean`           | Remove `tsc --build` outputs and `.tsbuildinfo` caches                        |
+| `pnpm test`            | Run Vitest unit and integration tests                                         |
+| `pnpm test:e2e`        | Run Playwright end-to-end browser tests                                       |
+| `pnpm lint`            | Run ESLint across the workspace                                               |
+| `pnpm format`          | Format files with Prettier                                                    |
+| `pnpm format:check`    | Verify formatting without modifying files                                     |
+| `pnpm verify:packages` | Pack all 8 tarballs, inspect contents, and verify standalone SPA/SSR apps     |
+| `pnpm verify:packages` | Pack all 8 tarballs, inspect contents, and verify standalone SPA/SSR apps     |
 
 ## Milestone Execution Workflow
 

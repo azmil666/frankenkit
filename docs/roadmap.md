@@ -130,7 +130,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility _(In Progress: M8.1–M8.5 Complete)_
+## M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility _(Complete)_
 
 - **Objective**: Measure Cairn against reference frameworks with reproducible benchmarks and verify React ecosystem, cross-platform CI compatibility, and npm package publishing.
 - **User Problem**: Performance claims, bundle efficiency, Windows compatibility, and published package distribution are currently unmeasured or unverified.
@@ -140,7 +140,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
   - **M8.3 (Complete)**: Automated 4-framework parity benchmark suite (`benchmarks/`), CI bundle-budget gate (`pnpm bench:budgets`), and published baseline (`docs/benchmarks/m8-baseline.{json,md}`).
   - **M8.4 (Complete)**: Third-party React library compatibility smoke tests (`compat/`, `e2e/compat.spec.ts`, `docs/react-compatibility.md`) covering `zustand`, `@radix-ui/react-dialog`, `@tanstack/react-query`, `react-hook-form`, `lucide-react`, CSS Modules, and `clsx`.
   - **M8.5 (Complete)**: Multi-stage `node:22-slim` Docker SSR deployment (`docker/ssr.Dockerfile`, `.dockerignore`, `docker/verify.mjs`, `docs/docker.md`, and Ubuntu CI `docker` job).
-  - **M8.6 (Remaining)**: npm package publishing for `@cairn/*` and `create-cairn`.
+  - **M8.6 (Complete — Release-Ready, Unpublished)**: Coordinated npm metadata across all 8 packages, reproducible tarball & standalone SPA/SSR consumer verification (`pnpm verify:packages`), OIDC trusted-publishing workflow (`.github/workflows/release.yml`), and `docs/publishing.md` (actual public npm publication awaits maintainer tag/trigger).
 - **Dependencies**: M6–M7.
 - **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks, third-party library smoke tests, and Windows verification; packages publish cleanly.
 - **Explicit Non-Goals**: Speculative AI optimization rewrites or silent rendering-mode mutations.

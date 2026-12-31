@@ -17,7 +17,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "bench:budgets": "node benchmarks/check-budgets.mjs"
+    "bench:budgets": "node benchmarks/check-budgets.mjs",
+    "verify:packages": "node scripts/verify-packaging.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
