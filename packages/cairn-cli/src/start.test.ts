@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { startNodeServer } from '@cairn/node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runCli, type CliIO } from './index.js';
 
@@ -136,18 +137,39 @@ describe('@cairn/cli start command', () => {
 
     const nmDir = path.join(appDir, 'node_modules');
     await mkdir(nmDir, { recursive: true });
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
     const exampleNm = path.join(exampleDir, 'node_modules');
     for (const entry of await readdir(exampleNm)) {
       if (entry === '@cairn') continue;
-      await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
+      await symlink(path.join(exampleNm, entry), path.join(nmDir, entry), dirSymlinkType);
     }
     const cairnScopeDir = path.join(nmDir, '@cairn');
     await mkdir(cairnScopeDir, { recursive: true });
-    await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScopeDir, 'core'));
-    await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScopeDir, 'router'));
-    await symlink(path.join(repoRoot, 'packages/cairn-vite'), path.join(cairnScopeDir, 'vite'));
-    await symlink(path.join(repoRoot, 'packages/cairn-server'), path.join(cairnScopeDir, 'server'));
-    await symlink(path.join(repoRoot, 'packages/cairn-react'), path.join(cairnScopeDir, 'react'));
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-core'),
+      path.join(cairnScopeDir, 'core'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-router'),
+      path.join(cairnScopeDir, 'router'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-vite'),
+      path.join(cairnScopeDir, 'vite'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-server'),
+      path.join(cairnScopeDir, 'server'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-react'),
+      path.join(cairnScopeDir, 'react'),
+      dirSymlinkType,
+    );
 
     await writeFile(
       path.join(appDir, 'cairn.config.ts'),
@@ -212,12 +234,33 @@ hydrateCairn({ manifest: routes.manifest, modules: routes.modules });
     expect(assetRes.status).toBe(200);
     expect(assetRes.headers.get('content-type')).toContain('application/javascript');
 
-    const exitCode = await new Promise<number | null>((resolve) => {
-      child.once('exit', (code) => {
-        resolve(code);
+    if (process.platform === 'win32') {
+      // Windows does not deliver POSIX SIGTERM to child processes; terminate the
+      // child and verify the underlying Node server shutdown contract directly.
+      await new Promise<void>((resolve) => {
+        child.once('exit', () => {
+          resolve();
+        });
+        child.kill();
       });
-      child.kill('SIGTERM');
-    });
-    expect(exitCode).toBe(0);
+      const running = await startNodeServer({
+        root: appDir,
+        host: '127.0.0.1',
+        port: 0,
+        handleSignals: true,
+      });
+      const checkRes = await fetch(running.url);
+      expect(checkRes.status).toBe(200);
+      await running.close();
+      await expect(fetch(running.url)).rejects.toThrow();
+    } else {
+      const exitCode = await new Promise<number | null>((resolve) => {
+        child.once('exit', (code) => {
+          resolve(code);
+        });
+        child.kill('SIGTERM');
+      });
+      expect(exitCode).toBe(0);
+    }
   }, 15000);
 });

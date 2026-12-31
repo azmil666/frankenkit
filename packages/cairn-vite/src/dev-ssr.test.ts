@@ -1,6 +1,7 @@
 import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startDevServer, type CairnDevServer } from './index.js';
 
@@ -28,22 +29,43 @@ async function createDevSsrFixtureApp(
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
+  const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
   const exampleNm = path.join(exampleDir, 'node_modules');
   const entries = await readdir(exampleNm);
   for (const entry of entries) {
     if (entry === '@cairn' || entry === '.vite') {
       continue;
     }
-    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
+    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry), dirSymlinkType);
   }
 
   const cairnScopeDir = path.join(nmDir, '@cairn');
   await mkdir(cairnScopeDir, { recursive: true });
-  await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScopeDir, 'core'));
-  await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScopeDir, 'router'));
-  await symlink(path.join(repoRoot, 'packages/cairn-vite'), path.join(cairnScopeDir, 'vite'));
-  await symlink(path.join(repoRoot, 'packages/cairn-server'), path.join(cairnScopeDir, 'server'));
-  await symlink(path.join(repoRoot, 'packages/cairn-react'), path.join(cairnScopeDir, 'react'));
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-core'),
+    path.join(cairnScopeDir, 'core'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-router'),
+    path.join(cairnScopeDir, 'router'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-vite'),
+    path.join(cairnScopeDir, 'vite'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-server'),
+    path.join(cairnScopeDir, 'server'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-react'),
+    path.join(cairnScopeDir, 'react'),
+    dirSymlinkType,
+  );
 
   const ssr = options.ssr ?? true;
   const base = options.base ?? '/';
@@ -769,7 +791,7 @@ export default middleware;
     const { buildProject } = await import('./build.js');
     const { createCairnHandler } = await import('@cairn/server');
     const prod = await buildProject({ root: appDir, logLevel: 'silent' });
-    const serverMod = (await import(prod.serverEntry ?? '')) as {
+    const serverMod = (await import(pathToFileURL(prod.serverEntry ?? '').href)) as {
       default: Parameters<typeof createCairnHandler>[0];
     };
     const handler = createCairnHandler(serverMod.default);

@@ -178,21 +178,26 @@ describe('@cairn/router/typegen', () => {
     const fixtureNodeModules = path.join(fixtureRoot, 'node_modules');
     await mkdir(path.join(fixtureNodeModules, '@cairn'), { recursive: true });
     await mkdir(path.join(fixtureNodeModules, '@types'), { recursive: true });
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
     await symlink(
       path.join(repoRoot, 'packages/cairn-router'),
       path.join(fixtureNodeModules, '@cairn/router'),
+      dirSymlinkType,
     );
     await symlink(
       path.join(repoRoot, 'packages/cairn-core'),
       path.join(fixtureNodeModules, '@cairn/core'),
+      dirSymlinkType,
     );
     await symlink(
       path.join(repoRoot, 'node_modules/react'),
       path.join(fixtureNodeModules, 'react'),
+      dirSymlinkType,
     );
     await symlink(
       path.join(repoRoot, 'node_modules/@types/react'),
       path.join(fixtureNodeModules, '@types/react'),
+      dirSymlinkType,
     );
 
     await writeFile(
@@ -320,17 +325,32 @@ export default function UserPage({ params }: Route.ComponentProps): ReactElement
     const nmDir = path.join(fixtureRoot, 'node_modules');
     const cairnScope = path.join(nmDir, '@cairn');
     await mkdir(cairnScope, { recursive: true });
-    await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScope, 'core'));
-    await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScope, 'router'));
-    await symlink(path.join(repoRoot, 'node_modules/react'), path.join(nmDir, 'react'));
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-core'),
+      path.join(cairnScope, 'core'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-router'),
+      path.join(cairnScope, 'router'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'node_modules/react'),
+      path.join(nmDir, 'react'),
+      dirSymlinkType,
+    );
     await symlink(
       path.join(repoRoot, 'node_modules/@types/react'),
       path.join(nmDir, '@types-react-link'),
+      dirSymlinkType,
     );
     await mkdir(path.join(nmDir, '@types'), { recursive: true });
     await symlink(
       path.join(repoRoot, 'node_modules/@types/react'),
       path.join(nmDir, '@types/react'),
+      dirSymlinkType,
     );
 
     await writeFile(
@@ -476,17 +496,32 @@ export function NavCheck() {
     const nmDir = path.join(fixtureRoot, 'node_modules');
     const cairnScope = path.join(nmDir, '@cairn');
     await mkdir(cairnScope, { recursive: true });
-    await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScope, 'core'));
-    await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScope, 'router'));
-    await symlink(path.join(repoRoot, 'node_modules/react'), path.join(nmDir, 'react'));
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-core'),
+      path.join(cairnScope, 'core'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/cairn-router'),
+      path.join(cairnScope, 'router'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'node_modules/react'),
+      path.join(nmDir, 'react'),
+      dirSymlinkType,
+    );
     await symlink(
       path.join(repoRoot, 'node_modules/@types/react'),
       path.join(nmDir, '@types-react-link'),
+      dirSymlinkType,
     );
     await mkdir(path.join(nmDir, '@types'), { recursive: true });
     await symlink(
       path.join(repoRoot, 'node_modules/@types/react'),
       path.join(nmDir, '@types/react'),
+      dirSymlinkType,
     );
 
     await mkdir(path.join(routesDir, 'api/users/[id]'), { recursive: true });

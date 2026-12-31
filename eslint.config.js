@@ -31,6 +31,7 @@ export default tseslint.config(
             'packages/cairn-vite/src/test-utils.ts',
             'packages/cairn-vite/client.d.ts',
             'packages/cairn-cli/bin/cairn.js',
+            'scripts/*.mjs',
           ],
           defaultProject: 'tsconfig.test.json',
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 32,

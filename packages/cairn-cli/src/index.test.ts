@@ -249,7 +249,11 @@ describe('@cairn/cli', () => {
       filter: (src) =>
         !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
     });
-    await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
+    await symlink(
+      path.join(exampleDir, 'node_modules'),
+      path.join(appDir, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
 
     const buildBuf = createBufferedIO();
     const code = await runCli(

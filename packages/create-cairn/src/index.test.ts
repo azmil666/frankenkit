@@ -76,14 +76,20 @@ describe('create-cairn', () => {
       import.meta.dirname,
       '../../../examples/basic/node_modules',
     );
-    await symlink(exampleNodeModules, path.join(targetDir, 'node_modules'));
+    await symlink(
+      exampleNodeModules,
+      path.join(targetDir, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
 
-    const cairnBin = path.join(targetDir, 'node_modules/.bin/cairn');
-    const tscBin = path.join(targetDir, 'node_modules/.bin/tsc');
+    const binExt = process.platform === 'win32' ? '.cmd' : '';
+    const execOpts = { cwd: targetDir, shell: process.platform === 'win32' };
+    const cairnBin = path.join(targetDir, `node_modules/.bin/cairn${binExt}`);
+    const tscBin = path.join(targetDir, `node_modules/.bin/tsc${binExt}`);
 
-    await execFileAsync(cairnBin, ['typegen'], { cwd: targetDir });
-    await execFileAsync(tscBin, ['--noEmit'], { cwd: targetDir });
-    await execFileAsync(cairnBin, ['build'], { cwd: targetDir });
+    await execFileAsync(cairnBin, ['typegen'], execOpts);
+    await execFileAsync(tscBin, ['--noEmit'], execOpts);
+    await execFileAsync(cairnBin, ['build'], execOpts);
 
     await access(path.join(targetDir, 'dist/index.html'));
     const assets = await readdir(path.join(targetDir, 'dist/assets'));
@@ -141,14 +147,20 @@ describe('create-cairn', () => {
       import.meta.dirname,
       '../../../examples/ssr/node_modules',
     );
-    await symlink(ssrExampleNodeModules, path.join(targetDir, 'node_modules'));
+    await symlink(
+      ssrExampleNodeModules,
+      path.join(targetDir, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
 
-    const cairnBin = path.join(targetDir, 'node_modules/.bin/cairn');
-    const tscBin = path.join(targetDir, 'node_modules/.bin/tsc');
+    const binExt = process.platform === 'win32' ? '.cmd' : '';
+    const execOpts = { cwd: targetDir, shell: process.platform === 'win32' };
+    const cairnBin = path.join(targetDir, `node_modules/.bin/cairn${binExt}`);
+    const tscBin = path.join(targetDir, `node_modules/.bin/tsc${binExt}`);
 
-    await execFileAsync(cairnBin, ['typegen'], { cwd: targetDir });
-    await execFileAsync(tscBin, ['--noEmit'], { cwd: targetDir });
-    await execFileAsync(cairnBin, ['build'], { cwd: targetDir });
+    await execFileAsync(cairnBin, ['typegen'], execOpts);
+    await execFileAsync(tscBin, ['--noEmit'], execOpts);
+    await execFileAsync(cairnBin, ['build'], execOpts);
 
     await access(path.join(targetDir, 'dist/client/index.html'));
     await access(path.join(targetDir, 'dist/client/.vite/manifest.json'));

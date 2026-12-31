@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { CairnError } from '@cairn/core';
 import { createCairnHandler } from '@cairn/server';
 import type { Manifest } from 'vite';
@@ -56,22 +57,43 @@ async function createSsrFixtureApp(prefix = 'cairn-ssr-app-'): Promise<string> {
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
+  const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
   const exampleNm = path.join(exampleDir, 'node_modules');
   const entries = await readdir(exampleNm);
   for (const entry of entries) {
     if (entry === '@cairn') {
       continue;
     }
-    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
+    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry), dirSymlinkType);
   }
 
   const cairnScopeDir = path.join(nmDir, '@cairn');
   await mkdir(cairnScopeDir, { recursive: true });
-  await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScopeDir, 'core'));
-  await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScopeDir, 'router'));
-  await symlink(path.join(repoRoot, 'packages/cairn-vite'), path.join(cairnScopeDir, 'vite'));
-  await symlink(path.join(repoRoot, 'packages/cairn-server'), path.join(cairnScopeDir, 'server'));
-  await symlink(path.join(repoRoot, 'packages/cairn-react'), path.join(cairnScopeDir, 'react'));
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-core'),
+    path.join(cairnScopeDir, 'core'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-router'),
+    path.join(cairnScopeDir, 'router'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-vite'),
+    path.join(cairnScopeDir, 'vite'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-server'),
+    path.join(cairnScopeDir, 'server'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-react'),
+    path.join(cairnScopeDir, 'react'),
+    dirSymlinkType,
+  );
 
   await writeFile(
     path.join(appDir, 'cairn.config.ts'),
@@ -157,7 +179,7 @@ export default function UserPage() {
     expect(await fileExists(serverEntry)).toBe(true);
 
     // Dynamically import the built server entry and run createCairnHandler
-    const serverMod = (await import(serverEntry)) as {
+    const serverMod = (await import(pathToFileURL(serverEntry).href)) as {
       default: Parameters<typeof createCairnHandler>[0];
     };
     const serverBuild = serverMod.default;
@@ -348,7 +370,7 @@ export default defineConfig({
     const okResult = await buildProject({ root: okApp, logLevel: 'silent' });
     expect(okResult.ssr).toBe(true);
     const okServerEntry = okResult.serverEntry ?? '';
-    const okServerMod = (await import(okServerEntry)) as { dbOk: string };
+    const okServerMod = (await import(pathToFileURL(okServerEntry).href)) as { dbOk: string };
     expect(okServerMod.dbOk).toBe('ok');
 
     // Negative 1: *.client.ts blocked in SSR
@@ -588,7 +610,7 @@ export default function DashboardLayout() { return <section><Outlet /></section>
     expect(dashboardServerCode).toContain('DashboardPage');
 
     // Real generated ClientAssetManifest contains nested layouts and boundaries
-    const serverMod = (await import(result.serverEntry ?? '')) as {
+    const serverMod = (await import(pathToFileURL(result.serverEntry ?? '').href)) as {
       default: Parameters<typeof createCairnHandler>[0];
     };
     const { routes } = serverMod.default.clientManifest;
@@ -722,7 +744,7 @@ export default function HomePage() {
     const result = await buildProject({ root: appDir, logLevel: 'silent' });
     expect(result.ssr).toBe(true);
 
-    const serverMod = (await import(result.serverEntry ?? '')) as {
+    const serverMod = (await import(pathToFileURL(result.serverEntry ?? '').href)) as {
       default: {
         serverRoutes?: {
           apiRoutes: ReadonlyArray<{ readonly id: string; readonly path: string }>;

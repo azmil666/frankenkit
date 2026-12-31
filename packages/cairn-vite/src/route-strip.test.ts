@@ -37,18 +37,39 @@ async function createSsrRouteApp(prefix = 'cairn-strip-app-'): Promise<string> {
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
+  const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
   const exampleNm = path.join(exampleDir, 'node_modules');
   for (const entry of await readdir(exampleNm)) {
     if (entry === '@cairn') continue;
-    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
+    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry), dirSymlinkType);
   }
   const cairnScope = path.join(nmDir, '@cairn');
   await mkdir(cairnScope, { recursive: true });
-  await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScope, 'core'));
-  await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScope, 'router'));
-  await symlink(path.join(repoRoot, 'packages/cairn-vite'), path.join(cairnScope, 'vite'));
-  await symlink(path.join(repoRoot, 'packages/cairn-server'), path.join(cairnScope, 'server'));
-  await symlink(path.join(repoRoot, 'packages/cairn-react'), path.join(cairnScope, 'react'));
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-core'),
+    path.join(cairnScope, 'core'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-router'),
+    path.join(cairnScope, 'router'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-vite'),
+    path.join(cairnScope, 'vite'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-server'),
+    path.join(cairnScope, 'server'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-react'),
+    path.join(cairnScope, 'react'),
+    dirSymlinkType,
+  );
 
   await writeFile(
     path.join(appDir, 'cairn.config.ts'),

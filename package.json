@@ -8,7 +8,7 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "build": "tsc --build tsconfig.json && chmod +x packages/cairn-cli/dist/bin.js packages/create-cairn/dist/bin.js",
+    "build": "tsc --build tsconfig.json && node scripts/postbuild.mjs",
     "clean": "tsc --build --clean tsconfig.json",
     "typecheck": "tsc --build --emitDeclarationOnly tsconfig.json",
     "test": "vitest run",

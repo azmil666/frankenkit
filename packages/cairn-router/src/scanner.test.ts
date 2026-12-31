@@ -197,8 +197,27 @@ describe('@cairn/router/scanner', () => {
     const outsideDir = await createRoutesFixture(['secret.tsx']);
     const routesDir = await createRoutesFixture(['index.tsx']);
 
-    await symlink(outsideDir, path.join(routesDir, 'linked-dir'));
-    await symlink(path.join(outsideDir, 'secret.tsx'), path.join(routesDir, 'linked-file.tsx'));
+    await symlink(
+      outsideDir,
+      path.join(routesDir, 'linked-dir'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    try {
+      await symlink(
+        path.join(outsideDir, 'secret.tsx'),
+        path.join(routesDir, 'linked-file.tsx'),
+        'file',
+      );
+    } catch (error) {
+      if (!(
+        process.platform === 'win32' &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'EPERM'
+      )) {
+        throw error;
+      }
+    }
 
     const manifest = await scanRoutes(routesDir);
     expect(manifest.routes.map((r) => r.id)).toEqual(['routes/index']);

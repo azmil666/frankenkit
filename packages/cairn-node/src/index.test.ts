@@ -3,6 +3,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
+import { pathToFileURL } from 'node:url';
 import { buildProject } from '../../cairn-vite/src/index.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -59,22 +60,43 @@ async function createAndBuildSsrApp(
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
+  const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
   const exampleNm = path.join(exampleDir, 'node_modules');
   const entries = await readdir(exampleNm);
   for (const entry of entries) {
     if (entry === '@cairn') {
       continue;
     }
-    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
+    await symlink(path.join(exampleNm, entry), path.join(nmDir, entry), dirSymlinkType);
   }
 
   const cairnScopeDir = path.join(nmDir, '@cairn');
   await mkdir(cairnScopeDir, { recursive: true });
-  await symlink(path.join(repoRoot, 'packages/cairn-core'), path.join(cairnScopeDir, 'core'));
-  await symlink(path.join(repoRoot, 'packages/cairn-router'), path.join(cairnScopeDir, 'router'));
-  await symlink(path.join(repoRoot, 'packages/cairn-vite'), path.join(cairnScopeDir, 'vite'));
-  await symlink(path.join(repoRoot, 'packages/cairn-server'), path.join(cairnScopeDir, 'server'));
-  await symlink(path.join(repoRoot, 'packages/cairn-react'), path.join(cairnScopeDir, 'react'));
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-core'),
+    path.join(cairnScopeDir, 'core'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-router'),
+    path.join(cairnScopeDir, 'router'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-vite'),
+    path.join(cairnScopeDir, 'vite'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-server'),
+    path.join(cairnScopeDir, 'server'),
+    dirSymlinkType,
+  );
+  await symlink(
+    path.join(repoRoot, 'packages/cairn-react'),
+    path.join(cairnScopeDir, 'react'),
+    dirSymlinkType,
+  );
 
   await writeFile(
     path.join(appDir, 'cairn.config.ts'),
@@ -132,7 +154,7 @@ export default function Boom() { return <h1>Never</h1>; }\n`,
   );
 
   const built = await buildProject({ root: appDir, logLevel: 'silent' });
-  const serverMod = (await import(built.serverEntry ?? '')) as {
+  const serverMod = (await import(pathToFileURL(built.serverEntry ?? '').href)) as {
     default: { readonly clientManifest: { readonly entryScript: string } };
   };
 
@@ -703,11 +725,13 @@ describe('@cairn/node production server & static assets', () => {
       expect(headRes.headers.get('content-length')).toBe('18');
       expect(await headRes.text()).toBe('');
 
-      const lockedRes = await fetch(`${url}/assets/locked.txt`);
-      expect(lockedRes.status).toBe(403);
-      const lockedBody = await lockedRes.text();
-      expect(lockedBody).toBe('Forbidden');
-      expect(lockedBody).not.toContain(secretFile);
+      if (process.platform !== 'win32') {
+        const lockedRes = await fetch(`${url}/assets/locked.txt`);
+        expect(lockedRes.status).toBe(403);
+        const lockedBody = await lockedRes.text();
+        expect(lockedBody).toBe('Forbidden');
+        expect(lockedBody).not.toContain(secretFile);
+      }
     } finally {
       await chmod(secretFile, 0o644).catch(() => undefined);
     }

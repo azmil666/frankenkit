@@ -11,11 +11,16 @@ export async function linkIsolatedNodeModules(
 ): Promise<void> {
   await mkdir(targetNodeModules, { recursive: true });
   const entries = await readdir(sourceNodeModules);
+  const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
   await Promise.all(
     entries
       .filter((entry) => entry !== '.vite')
       .map((entry) =>
-        symlink(path.join(sourceNodeModules, entry), path.join(targetNodeModules, entry)),
+        symlink(
+          path.join(sourceNodeModules, entry),
+          path.join(targetNodeModules, entry),
+          dirSymlinkType,
+        ),
       ),
   );
 }
