@@ -26,8 +26,8 @@ By default (`ssr: false`), Cairn builds a client-rendered Single Page Applicatio
 
 ### Currently Supported vs. Deferred
 
-- **Supported**: Opt-in `ssr: true`, streaming SSR (`renderToPipeableStream`), client hydration (`hydrateCairn`), `<Html>` / `<Head>` / `<Meta>` / `<Links>` / `<Scripts>`, co-located route `loader` / `action` / `validateSearch` with client AST export stripping (`cairn:route-strip`), `${base}__cairn/data` client navigation & parallel active-tree revalidation, native & enhanced `<Form>` / `useSubmit()` / `useActionData()` / `useNavigation()`, `getRequestContext()`, `redirect()`, 404/405/5xx boundaries, `base` path parity, `cairn/server-only` / `cairn/client-only` / `*.server.*` / `*.client.*` guards, dev CSS FOUC prevention, CSRF / origin / body-limit / production 5xx sanitization (`security`), and `@cairn/node` + `cairn start`.
-- **Deferred (not yet implemented)**: Fetcher-style `<Form navigate={false}>`, `defineServerFn` RPC, `route.ts` API endpoints, static site generation (SSG), React Server Components (RSC), middleware framework, and non-Node adapters.
+- **Supported**: Opt-in `ssr: true`, streaming SSR (`renderToPipeableStream`), client hydration (`hydrateCairn`), `<Html>` / `<Head>` / `<Meta>` / `<Links>` / `<Scripts>`, co-located route `loader` / `action` / `validateSearch` with client AST export stripping (`cairn:route-strip`), `${base}__cairn/data` client navigation & parallel active-tree revalidation, native & enhanced `<Form>` / `useSubmit()` / `useActionData()` / `useNavigation()`, standalone `route.ts` / `route.js` API endpoints, directory-scoped `_middleware.ts` / `_middleware.js` with `CairnAppLocals`, `getRequestContext()`, `redirect()`, 404/405/5xx boundaries, `base` path parity, `cairn/server-only` / `cairn/client-only` / `*.server.*` / `*.client.*` / `process.env.*` client guards, dev CSS FOUC prevention, CSRF (with `export const csrf = false` API opt-out) / origin / body-limit / production 5xx sanitization (`security`), `create-cairn --ssr` / `cairn create --ssr` scaffolding, and `@cairn/node` + `cairn start`.
+- **Deferred (not yet implemented)**: Fetcher-style `<Form navigate={false}>`, `defineServerFn` RPC, static site generation (SSG / `prerender`), selective/island hydration, React Server Components (RSC), CORS header configuration, and non-Node adapters.
 
 ---
 
@@ -209,6 +209,12 @@ Routes in `app/routes/` can export:
 - `loader(args: Route.LoaderArgs)`: Runs on the server during SSR and client navigations (`${base}__cairn/data`). Ancestor layout loaders and leaf route loaders run in parallel, with outermost-to-innermost precedence for redirects and errors. Loader data is read via `useLoaderData()` / `useRouteLoaderData(routeId)` and must be JSON-serializable (`CAIRN_SERIALIZATION_ERROR`).
 - `action(args: Route.ActionArgs)`: Handles leaf-route `POST`, `PUT`, `PATCH`, and `DELETE` requests (returning `405` with `Allow` when a matched route has no `action`). Supports native no-JS `<form method="post">` submissions (including `400`/`422` validation HTML rendering and `303` redirects) as well as enhanced `<Form>` / `useSubmit()` / `useActionData()` / `useNavigation()` with parallel active-tree loader revalidation and newest-wins concurrency.
 
+### API Routes (`route.ts`) & Middleware (`_middleware.ts`)
+
+- **API endpoints**: Place `route.ts` or `route.js` in `app/routes/` (for example, `app/routes/api/health/route.ts`) and export named HTTP handlers (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`). `HEAD` falls back to `GET` with an empty body; unexported `OPTIONS` returns `204` with `Allow` (without implicit CORS headers); unsupported methods return `405` with `Allow`. Non-cookie endpoints (bearer tokens, signed webhooks) may opt out of CSRF checks via `export const csrf = false;`.
+- **Middleware**: Place `_middleware.ts` or `_middleware.js` in any directory under `app/routes/` to run `(context, next) => Response | Promise<Response>` root-to-leaf once per HTTP request across SSR pages, API routes, and `__cairn/data`. Share typed state via `context.locals` (extensible globally via `declare module '@cairn/router' { interface CairnAppLocals { ... } }`).
+- **Scaffolding**: Run `create-cairn my-app --ssr` (or `cairn create my-app --ssr`) to scaffold an SSR starter matching this layout. _(Until packages are published to npm, standalone installs outside the monorepo require local tarball overrides per `docs/development-workflow.md`.)_
+
 ---
 
 ## 5. Server / Client Module Boundaries
@@ -228,8 +234,9 @@ Cairn enforces module boundaries in `@cairn/vite` across both `client` and `ssr`
 - Keep route components and `validateSearch` isomorphic (safe to execute in both Node and browser).
 - Place server-only imports (`cairn/server-only`, `*.server.*`) in modules imported exclusively by `loader`/`action` (or server-only entry modules), not in component render paths.
 - Place browser-only imports (`cairn/client-only`, `*.client.*`) in `src/main.tsx` or client-only modules rather than top-level imports in `app/routes/`.
+- **Environment variables**: Browser-exposed variables use the `VITE_` prefix via `import.meta.env.VITE_*` (inlined at build time). Server-only secrets are read at runtime via `process.env` inside `loader`, `action`, `route.ts`, `_middleware.ts`, or `*.server.*`; direct `process.env.*` reads in client modules (except `process.env.NODE_ENV`) fail the build with `CAIRN_BOUNDARY_VIOLATION`.
 - Route files do not support `export * from '...'` or destructured `loader`/`action` exports (`export const { loader } = ...`), which fail compilation with `CAIRN_UNSUPPORTED_ROUTE_EXPORT`.
-- Non-navigating `<Form navigate={false}>` and `create-cairn --ssr` are not yet implemented.
+- Non-navigating `<Form navigate={false}>` and `export const csrf` dynamic/non-boolean values (`CAIRN_INVALID_ROUTE_CONFIG`) are not supported; `route.ts` and `_middleware.ts` require `ssr: true` (`CAIRN_SSR_REQUIRED`).
 
 ---
 

@@ -12,7 +12,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 ---
 
 > [!NOTE]
-> **Current Position**: Post-M6 (pre-beta). Milestones M1–M6 are implemented and verified; M7–M9 below remain unstarted future work.
+> **Current Position**: Post-M7 (pre-beta). Milestones M0–M7 are implemented and verified; M8 is the next planned phase and M9 remains deferred.
 
 ## M1 — Repository Foundation _(Completed)_
 
@@ -114,30 +114,33 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 
 ---
 
-## M7 — API Routes, Request Middleware & Production Hardening
+## M7 — API Routes, Request Middleware & Production Hardening _(Completed)_
 
 - **Objective**: Support standalone HTTP endpoints and composable request middleware while hardening static serving, scaffolding, and environment-variable separation.
 - **User Problem**: Applications need JSON/webhook endpoints, auth/session middleware, SSR project scaffolding, and stricter filesystem/env boundaries.
 - **Scope**:
-  - `route.ts` API endpoints (`GET`, `POST`, etc.) and request middleware in `@cairn/server`.
-  - `@cairn/node` static file `open()`/`realCandidate` hardening, active-stream shutdown-timeout test, and documented `VITE_*` vs. server env separation.
-  - `create-cairn --ssr` scaffolding template.
+  - **M7.1** _(Done)_: `route.ts`/`route.js` and `_middleware.ts`/`_middleware.js` discovery, `CAIRN_ROUTE_CONFLICT`/`CAIRN_INVALID_ROUTE` diagnostics, `.cairn/types/` API route typegen (`Route.ApiArgs`/`Route.ApiHandler`), and global `CairnAppLocals` augmentation on `@cairn/router`.
+  - **M7.2** _(Done)_: `virtual:cairn/server-routes` lazy server module isolation, `CAIRN_SSR_REQUIRED` on `ssr: false` with server routes, `CAIRN_BOUNDARY_VIOLATION` on client imports of `route.*`/`_middleware.*` and `process.env.*` (excluding `NODE_ENV`), and static `CAIRN_INVALID_ROUTE_CONFIG` validation for `export const csrf = false`.
+  - **M7.3** _(Done)_: `createCairnHandler()` API dispatch (`GET`, `HEAD` fallback, automatic `OPTIONS` `204` + `Allow`, explicit `OPTIONS`, `405` + `Allow`, `build.render`-optional, no-renderer `404` fallback), root-to-leaf `_middleware.ts` execution once per HTTP request (across SSR, API routes, and `__cairn/data`), `next()` Promise lifecycle + `CAIRN_MIDDLEWARE_ERROR` on duplicate calls, and production 5xx sanitization for middleware-returned responses.
+  - **M7.4** _(Done)_: `@cairn/node` descriptor-based `open()` + `handle.stat()` + `createReadStream({ autoClose: false })` static serving, `shutdownTimeoutMs` validation, `server.close()`-awaited shutdown with `EventEmitter`-tracked upgraded-socket cleanup, `VITE_*` vs. server-only `process.env` separation, and `create-cairn --ssr` / `cairn create --ssr` SSR scaffolding.
+- **Architecture & ADRs**: `research/architecture/m7-api-routes-and-middleware-specification.md`, `research/architecture/m7-production-hardening-and-environment-specification.md`, `ADR-017`, `ADR-018`.
 - **Dependencies**: M6 (`@cairn/server`, `@cairn/router`, `@cairn/vite`, `@cairn/node`).
 - **Acceptance Criteria**: API routes and middleware execute in dev SSR and `@cairn/node`; security tests cover untrusted input, env separation, and shutdown under load.
-- **Explicit Non-Goals**: Hosting-provider-specific plugins or built-in ORM/database adapters.
+- **Explicit Non-Goals**: Hosting-provider-specific plugins, CORS headers, or built-in ORM/database adapters.
 
 ---
 
-## M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility
+## M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility _(Next)_
 
-- **Objective**: Measure Cairn against reference frameworks with reproducible benchmarks and verify React ecosystem and cross-platform CI compatibility.
-- **User Problem**: Performance claims, bundle efficiency, and Windows compatibility are currently unmeasured or unverified.
+- **Objective**: Measure Cairn against reference frameworks with reproducible benchmarks and verify React ecosystem, cross-platform CI compatibility, and npm package publishing.
+- **User Problem**: Performance claims, bundle efficiency, Windows compatibility, and published package distribution are currently unmeasured or unverified.
 - **Scope**:
   - Automated benchmark suite (dev startup, HMR latency, build time, initial JS payload, SSR throughput, memory).
   - Route-level bundle size reporting and dependency diagnostics in `cairn build`.
   - Third-party React library compatibility smoke tests (state, UI primitives, query clients), Windows CI, and Docker deployment verification.
+  - npm package publishing for `@cairn/*` and `create-cairn` so standalone scaffolded projects install directly from npm without local tarball overrides.
 - **Dependencies**: M6–M7.
-- **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks, third-party library smoke tests, and Windows verification.
+- **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks, third-party library smoke tests, and Windows verification; packages publish cleanly.
 - **Explicit Non-Goals**: Speculative AI optimization rewrites or silent rendering-mode mutations.
 
 ---
