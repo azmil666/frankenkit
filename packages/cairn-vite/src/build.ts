@@ -50,6 +50,81 @@ export interface BuildProjectResult {
   readonly serverEntry?: string;
 }
 
+function findCairnError(error: unknown, seen = new Set<unknown>()): CairnError | undefined {
+  if (!error || typeof error !== 'object' || seen.has(error)) {
+    return undefined;
+  }
+  seen.add(error);
+  if (error instanceof CairnError) {
+    return error;
+  }
+  if ('cause' in error) {
+    const nested = findCairnError(error.cause, seen);
+    if (nested) {
+      return nested;
+    }
+  }
+  if ('errors' in error && Array.isArray(error.errors)) {
+    for (const item of error.errors) {
+      const nested = findCairnError(item, seen);
+      if (nested) {
+        return nested;
+      }
+    }
+  }
+  return undefined;
+}
+
+function collectErrorText(error: unknown, seen = new Set<unknown>()): string {
+  if (!error || typeof error !== 'object' || seen.has(error)) {
+    return typeof error === 'string' ? error : '';
+  }
+  seen.add(error);
+  const parts: string[] = [];
+  if (error instanceof Error && error.message) {
+    parts.push(error.message);
+  }
+  if ('cause' in error) {
+    parts.push(collectErrorText(error.cause, seen));
+  }
+  if ('errors' in error && Array.isArray(error.errors)) {
+    for (const item of error.errors) {
+      parts.push(collectErrorText(item, seen));
+    }
+  }
+  return parts.filter(Boolean).join('\n');
+}
+
+function rethrowBuildError(error: unknown, root: string, ssr: boolean): never {
+  const cairnError = findCairnError(error);
+  if (cairnError) {
+    throw cairnError;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  const fullText = collectErrorText(error);
+  const isBoundary =
+    fullText.includes('cannot be imported in the client environment') ||
+    fullText.includes('cannot be imported in the SSR environment') ||
+    fullText.includes(
+      'Server-only environment variable access ("process.env") is not allowed in client module',
+    );
+  const isSsrRequired = fullText.includes('require "ssr: true" in cairn.config.ts');
+  const isInvalidRouteConfig = fullText.includes('Invalid "csrf" export in API route');
+  const code = isBoundary
+    ? 'CAIRN_BOUNDARY_VIOLATION'
+    : isSsrRequired
+      ? 'CAIRN_SSR_REQUIRED'
+      : isInvalidRouteConfig
+        ? 'CAIRN_INVALID_ROUTE_CONFIG'
+        : 'CAIRN_BUILD_ERROR';
+  const label = ssr ? 'Cairn SSR production build failed' : 'Cairn production build failed';
+  throw new CairnError(`${label} in "${root}": ${fullText || message}`, {
+    code,
+    statusCode: 500,
+    cause: error,
+  });
+}
+
 /**
  * Runs a production client build for a Cairn project using Vite 8 `build()`.
  */
@@ -155,21 +230,7 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
         serverEntry: path.join(ssrOutDirAbsolute, 'index.js'),
       };
     } catch (error: unknown) {
-      if (error instanceof CairnError) {
-        throw error;
-      }
-      if (error instanceof Error && error.cause instanceof CairnError) {
-        throw error.cause;
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      const isBoundary =
-        message.includes('cannot be imported in the client environment') ||
-        message.includes('cannot be imported in the SSR environment');
-      throw new CairnError(`Cairn SSR production build failed in "${root}": ${message}`, {
-        code: isBoundary ? 'CAIRN_BOUNDARY_VIOLATION' : 'CAIRN_BUILD_ERROR',
-        statusCode: 500,
-        cause: error,
-      });
+      rethrowBuildError(error, root, true);
     } finally {
       if (prevNodeEnv === undefined) {
         delete process.env['NODE_ENV'];
@@ -184,21 +245,7 @@ export async function buildProject(options?: BuildProjectOptions): Promise<Build
   try {
     rawOutput = await runWithBuildSsrOverride(options?.ssr, () => build(inlineConfig));
   } catch (error: unknown) {
-    if (error instanceof CairnError) {
-      throw error;
-    }
-    if (error instanceof Error && error.cause instanceof CairnError) {
-      throw error.cause;
-    }
-    const message = error instanceof Error ? error.message : String(error);
-    const isBoundary =
-      message.includes('cannot be imported in the client environment') ||
-      message.includes('cannot be imported in the SSR environment');
-    throw new CairnError(`Cairn production build failed in "${root}": ${message}`, {
-      code: isBoundary ? 'CAIRN_BOUNDARY_VIOLATION' : 'CAIRN_BUILD_ERROR',
-      statusCode: 500,
-      cause: error,
-    });
+    rethrowBuildError(error, root, false);
   } finally {
     if (prevNodeEnv === undefined) {
       delete process.env['NODE_ENV'];

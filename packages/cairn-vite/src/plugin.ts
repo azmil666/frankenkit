@@ -2,13 +2,18 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile } from 'node:fs/promises';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
-import { resolveConfig, validateConfig, type CairnConfig } from '@cairn/core';
+import { CairnError, resolveConfig, validateConfig, type CairnConfig } from '@cairn/core';
 import type { RouteManifest } from '@cairn/router';
 import { generateRouteTypes } from '@cairn/router/typegen';
 import type { CairnServerMode } from '@cairn/server';
 import react, { type Options as ReactPluginOptions } from '@vitejs/plugin-react';
 import type { Manifest, Plugin, ViteDevServer } from 'vite';
-import { createBoundaryPlugin } from './boundary.js';
+import {
+  assertNoClientProcessEnv,
+  createBoundaryPlugin,
+  isServerRouteFile,
+  validateApiRouteCsrfExport,
+} from './boundary.js';
 import { assertSafeOutDir } from './config.js';
 import { createDevSsrMiddleware } from './dev-ssr.js';
 import { buildClientAssetManifest, resolveAssetUrl } from './manifest.js';
@@ -16,8 +21,11 @@ import { stripClientRouteModule, type AstNode } from './route-strip.js';
 import {
   EMPTY_ROUTE_MANIFEST,
   generateVirtualRoutesModule,
+  generateVirtualServerRoutesModule,
   RESOLVED_VIRTUAL_ROUTES_ID,
+  RESOLVED_VIRTUAL_SERVER_ROUTES_ID,
   VIRTUAL_ROUTES_ID,
+  VIRTUAL_SERVER_ROUTES_ID,
 } from './virtual-routes.js';
 import {
   generateVirtualClientManifestModule,
@@ -30,7 +38,7 @@ import {
 
 const DEFAULT_ROUTE_DEBOUNCE_MS = 50;
 const SUPPORTED_ROUTE_EXTENSIONS = new Set(['.tsx', '.ts', '.jsx', '.js']);
-const SPECIAL_ROUTE_BASES = new Set(['_layout', '_error', '_not-found']);
+const SPECIAL_ROUTE_BASES = new Set(['_layout', '_error', '_not-found', '_middleware']);
 
 /**
  * Options accepted by the `cairn()` Vite plugin.
@@ -148,10 +156,12 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
   let routesDirAbsolute = path.resolve(projectRoot, resolved.routesDir);
   let resolvedBase = resolved.base;
   let resolvedServerMode: CairnServerMode = 'production';
+  let activeSsr = resolved.ssr;
   let clientOutDirAbsolute = path.resolve(projectRoot, resolved.outDir, 'client');
   let clientManifestRelPath = '.vite/manifest.json';
   let currentManifest: RouteManifest = EMPTY_ROUTE_MANIFEST;
   let currentVirtualCode: string | undefined;
+  let currentServerRoutesCode: string | undefined;
   let activeServer: ViteDevServer | undefined;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   let syncChain: Promise<void> = Promise.resolve();
@@ -168,8 +178,14 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
       routesDirWatched = false;
       currentManifest = EMPTY_ROUTE_MANIFEST;
       const nextCode = generateVirtualRoutesModule(currentManifest, routesDirAbsolute);
-      const changed = nextCode !== currentVirtualCode;
+      const nextServerRoutesCode = generateVirtualServerRoutesModule(
+        currentManifest,
+        routesDirAbsolute,
+      );
+      const changed =
+        nextCode !== currentVirtualCode || nextServerRoutesCode !== currentServerRoutesCode;
       currentVirtualCode = nextCode;
+      currentServerRoutesCode = nextServerRoutesCode;
       if (triggerHmr && changed && activeServer) {
         await invalidateVirtualRoutes(activeServer);
       }
@@ -186,10 +202,24 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
         root: projectRoot,
         routesDir: routesDirAbsolute,
       });
+      const firstServerRouteFile =
+        result.manifest.apiRoutes?.[0]?.file ?? result.manifest.middlewares?.[0]?.file;
+      if (!activeSsr && firstServerRouteFile !== undefined) {
+        throw new CairnError(
+          `[cairn] API routes and middleware ("${firstServerRouteFile}") require "ssr: true" in cairn.config.ts and cannot be used in an SPA-only build.`,
+          { code: 'CAIRN_SSR_REQUIRED', statusCode: 400 },
+        );
+      }
       currentManifest = result.manifest;
       const nextCode = generateVirtualRoutesModule(currentManifest, routesDirAbsolute);
-      const changed = nextCode !== currentVirtualCode;
+      const nextServerRoutesCode = generateVirtualServerRoutesModule(
+        currentManifest,
+        routesDirAbsolute,
+      );
+      const changed =
+        nextCode !== currentVirtualCode || nextServerRoutesCode !== currentServerRoutesCode;
       currentVirtualCode = nextCode;
+      currentServerRoutesCode = nextServerRoutesCode;
 
       if (triggerHmr && changed && activeServer) {
         await invalidateVirtualRoutes(activeServer);
@@ -210,6 +240,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
     const ssrEnv = server.environments.ssr;
     for (const virtId of [
       RESOLVED_VIRTUAL_ROUTES_ID,
+      RESOLVED_VIRTUAL_SERVER_ROUTES_ID,
       RESOLVED_VIRTUAL_SERVER_ENTRY_ID,
       RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID,
     ]) {
@@ -257,6 +288,7 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
     name: 'cairn:foundation',
     config(userConfig, env) {
       const effectiveSsr = getBuildSsrOverrideStorage().getStore() ?? resolved.ssr;
+      activeSsr = effectiveSsr;
       const emptyOutDir =
         userConfig.build?.emptyOutDir !== undefined
           ? userConfig.build.emptyOutDir
@@ -347,6 +379,9 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
       if (id === VIRTUAL_ROUTES_ID) {
         return RESOLVED_VIRTUAL_ROUTES_ID;
       }
+      if (id === VIRTUAL_SERVER_ROUTES_ID) {
+        return RESOLVED_VIRTUAL_SERVER_ROUTES_ID;
+      }
       if (id === VIRTUAL_SERVER_ENTRY_ID) {
         return RESOLVED_VIRTUAL_SERVER_ENTRY_ID;
       }
@@ -356,6 +391,18 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
       return undefined;
     },
     async load(id) {
+      if (id === RESOLVED_VIRTUAL_SERVER_ROUTES_ID) {
+        if (this.environment.name !== 'ssr') {
+          throw new CairnError(
+            `[cairn] Server-only module "${VIRTUAL_SERVER_ROUTES_ID}" cannot be imported in the client environment.`,
+            { code: 'CAIRN_BOUNDARY_VIOLATION', statusCode: 500 },
+          );
+        }
+        if (currentServerRoutesCode === undefined) {
+          await enqueueSync(false);
+        }
+        return currentServerRoutesCode;
+      }
       if (id === RESOLVED_VIRTUAL_SERVER_ENTRY_ID) {
         return generateVirtualServerEntryModule(
           resolvedBase,
@@ -454,19 +501,45 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
     },
   };
 
-  const boundaryPlugin = createBoundaryPlugin();
+  const boundaryPlugin = createBoundaryPlugin({
+    getRoutesDirAbsolute: () => routesDirAbsolute,
+  });
   const routeStripPlugin: Plugin = {
     name: 'cairn:route-strip',
     enforce: 'post',
     transform(code, id) {
+      const cleanId = id.split(/[?#]/, 1)[0] ?? id;
+      const parse = (src: string) => this.parse(src) as unknown as AstNode;
+
+      if (this.environment.name === 'ssr') {
+        if (
+          isServerRouteFile(cleanId, routesDirAbsolute) &&
+          /^route\.(?:ts|js)$/.test(path.posix.basename(cleanId.replace(/\\/g, '/')))
+        ) {
+          validateApiRouteCsrfExport(code, cleanId, parse);
+        }
+        return undefined;
+      }
+
       if (this.environment.name !== 'client') {
         return undefined;
       }
-      const cleanId = id.split(/[?#]/, 1)[0] ?? id;
-      if (!isRelevantRouteFile(cleanId, routesDirAbsolute)) {
-        return undefined;
+
+      const stripped = isRelevantRouteFile(cleanId, routesDirAbsolute)
+        ? stripClientRouteModule(code, parse, cleanId)
+        : undefined;
+
+      const isProjectScript =
+        !id.startsWith('\0') &&
+        !cleanId.includes('/node_modules/') &&
+        !cleanId.includes('\\node_modules\\') &&
+        /\.(?:[cm]?[jt]sx?)$/.test(cleanId);
+
+      if (isProjectScript) {
+        assertNoClientProcessEnv(stripped?.code ?? code, cleanId, parse);
       }
-      return stripClientRouteModule(code, (src) => this.parse(src) as unknown as AstNode, cleanId);
+
+      return stripped;
     },
   };
 

@@ -682,4 +682,133 @@ export default defineConfig({
       await fileExists(path.join(forcedSpaResult.outDirAbsolute, 'client', 'index.html')),
     ).toBe(false);
   });
+
+  it('bundles API routes and middleware into SSR server output while keeping client output isolated', async () => {
+    const appDir = await createSsrFixtureApp('cairn-m7-2-isolation-');
+
+    await writeFile(
+      path.join(appDir, 'app/routes/_middleware.ts'),
+      `export default async function mw(_ctx: unknown, next: () => Promise<Response>) {
+  const marker = '__MIDDLEWARE_SECRET_ONLY__';
+  const res = await next();
+  res.headers.set('x-mw', marker);
+  return res;
+}
+`,
+    );
+    await mkdir(path.join(appDir, 'app/routes/api/items'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/api/items/route.ts'),
+      `export const csrf = false;
+export function GET() {
+  return Response.json({ token: '__API_SECRET_ONLY__' });
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      `export async function loader() {
+  const secret = process.env['LOADER_SECRET_KEY'] ?? 'fallback';
+  return { secret };
+}
+export default function HomePage() {
+  const pub = import.meta.env.VITE_PUBLIC_LABEL ?? 'cairn';
+  const mode = process.env.NODE_ENV;
+  return <main>{pub}:{mode}</main>;
+}
+`,
+    );
+
+    const result = await buildProject({ root: appDir, logLevel: 'silent' });
+    expect(result.ssr).toBe(true);
+
+    const serverMod = (await import(result.serverEntry ?? '')) as {
+      default: {
+        serverRoutes?: {
+          apiRoutes: ReadonlyArray<{ readonly id: string; readonly path: string }>;
+          middlewares: ReadonlyArray<{ readonly id: string; readonly scopePath: string }>;
+          modules: {
+            apiRoutes: Record<string, () => Promise<{ GET?: () => Response; csrf?: boolean }>>;
+            middlewares: Record<string, () => Promise<{ default?: unknown }>>;
+          };
+        };
+      };
+    };
+
+    const serverRoutes = serverMod.default.serverRoutes;
+    expect(serverRoutes?.apiRoutes.map((r) => r.path)).toEqual(['/api/items']);
+    expect(serverRoutes?.middlewares.map((m) => m.scopePath)).toEqual(['/']);
+
+    const apiMod = await serverRoutes?.modules.apiRoutes['routes/api/items/route']?.();
+    expect(apiMod?.csrf).toBe(false);
+    expect(typeof apiMod?.GET).toBe('function');
+
+    const mwMod = await serverRoutes?.modules.middlewares['routes/_middleware']?.();
+    expect(typeof mwMod?.default).toBe('function');
+
+    // Inspect every emitted client JS file to prove zero API/middleware/loader secret leakage
+    const clientAssetsDir = path.join(result.clientOutDir ?? '', 'assets');
+    const clientAssetFiles = await readdir(clientAssetsDir);
+    for (const file of clientAssetFiles) {
+      if (!file.endsWith('.js')) {
+        continue;
+      }
+      const code = await readFile(path.join(clientAssetsDir, file), 'utf8');
+      expect(code).not.toContain('__API_SECRET_ONLY__');
+      expect(code).not.toContain('__MIDDLEWARE_SECRET_ONLY__');
+      expect(code).not.toContain('LOADER_SECRET_KEY');
+    }
+  });
+
+  it('rejects server routes in ssr: false, client imports of route/middleware, invalid csrf exports, and client process.env secrets', async () => {
+    // 1. ssr: false with route.ts -> CAIRN_SSR_REQUIRED
+    const spaDir = await createSsrFixtureApp('cairn-m7-2-spa-err-');
+    await writeFile(
+      path.join(spaDir, 'cairn.config.ts'),
+      `import { defineConfig } from '@cairn/core';\nexport default defineConfig({ ssr: false });\n`,
+    );
+    await mkdir(path.join(spaDir, 'app/routes/api/ping'), { recursive: true });
+    await writeFile(
+      path.join(spaDir, 'app/routes/api/ping/route.ts'),
+      `export function GET() { return new Response('ok'); }\n`,
+    );
+    await expect(buildProject({ root: spaDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'CAIRN_SSR_REQUIRED',
+    });
+
+    // 2. Client import of _middleware.ts -> CAIRN_BOUNDARY_VIOLATION
+    const importMwDir = await createSsrFixtureApp('cairn-m7-2-import-mw-');
+    await writeFile(
+      path.join(importMwDir, 'app/routes/_middleware.ts'),
+      `export default async function mw(_ctx: unknown, next: () => Promise<Response>) { return next(); }\n`,
+    );
+    await writeFile(
+      path.join(importMwDir, 'app/routes/index.tsx'),
+      `import mw from './_middleware';\nexport default function Home() { return <div>{String(Boolean(mw))}</div>; }\n`,
+    );
+    await expect(buildProject({ root: importMwDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'CAIRN_BOUNDARY_VIOLATION',
+    });
+
+    // 3. Client process.env.SECRET -> CAIRN_BOUNDARY_VIOLATION
+    const envLeakDir = await createSsrFixtureApp('cairn-m7-2-env-leak-');
+    await writeFile(
+      path.join(envLeakDir, 'app/routes/index.tsx'),
+      `export default function Home() { return <div>{process.env.DATABASE_URL}</div>; }\n`,
+    );
+    await expect(buildProject({ root: envLeakDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'CAIRN_BOUNDARY_VIOLATION',
+    });
+
+    // 4. Non-boolean csrf export in route.ts -> CAIRN_INVALID_ROUTE_CONFIG
+    const badCsrfDir = await createSsrFixtureApp('cairn-m7-2-bad-csrf-');
+    await mkdir(path.join(badCsrfDir, 'app/routes/api/bad'), { recursive: true });
+    await writeFile(
+      path.join(badCsrfDir, 'app/routes/api/bad/route.ts'),
+      `export const csrf = 'false';\nexport function GET() { return new Response('ok'); }\n`,
+    );
+    await expect(buildProject({ root: badCsrfDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'CAIRN_INVALID_ROUTE_CONFIG',
+    });
+  });
 });

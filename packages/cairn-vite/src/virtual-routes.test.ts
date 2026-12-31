@@ -6,8 +6,10 @@ import type { RouteManifest } from '@cairn/router';
 import {
   EMPTY_ROUTE_MANIFEST,
   generateVirtualRoutesModule,
+  generateVirtualServerRoutesModule,
   startDevServer,
   VIRTUAL_ROUTES_ID,
+  VIRTUAL_SERVER_ROUTES_ID,
   type CairnDevServer,
 } from './index.js';
 import { linkIsolatedNodeModules } from './test-utils.js';
@@ -298,5 +300,110 @@ describe('virtual:cairn/routes & Vite route HMR', () => {
     expect(finalRes?.code).not.toContain('.DS_Store');
     expect(finalRes?.code).not.toContain('_helper');
     expect(finalRes?.code).not.toContain('styles.css');
+  });
+
+  it('generates virtual:cairn/server-routes and excludes API/middleware metadata from virtual:cairn/routes', async () => {
+    const manifest: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/index',
+          path: '/',
+          file: 'index.tsx',
+          segments: [],
+          paramNames: [],
+          parentId: undefined,
+          layoutIds: [],
+          errorId: undefined,
+          notFoundId: undefined,
+          middlewareIds: ['routes/_middleware'],
+          isIndex: true,
+        },
+      ],
+      layouts: [],
+      errors: [],
+      notFounds: [],
+      apiRoutes: [
+        {
+          id: 'routes/api/health/route',
+          path: '/api/health',
+          file: 'api/health/route.ts',
+          segments: [
+            { kind: 'static', value: 'api' },
+            { kind: 'static', value: 'health' },
+          ],
+          paramNames: [],
+          middlewareIds: ['routes/_middleware'],
+        },
+      ],
+      middlewares: [
+        {
+          id: 'routes/_middleware',
+          scopePath: '/',
+          dir: '',
+          file: '_middleware.ts',
+        },
+      ],
+    };
+
+    const routesCode = generateVirtualRoutesModule(manifest, '/tmp/app/routes');
+    expect(routesCode).not.toContain('apiRoutes');
+    expect(routesCode).not.toContain('middlewares');
+    expect(routesCode).not.toContain('middlewareIds');
+    expect(routesCode).not.toContain('api/health/route.ts');
+    expect(routesCode).not.toContain('_middleware.ts');
+
+    const serverRoutesCode = generateVirtualServerRoutesModule(manifest, '/tmp/app/routes');
+    expect(serverRoutesCode).toContain('"routes/api/health/route"');
+    expect(serverRoutesCode).toContain('"routes/_middleware"');
+    expect(serverRoutesCode).toContain('/tmp/app/routes/api/health/route.ts');
+    expect(serverRoutesCode).toContain('/tmp/app/routes/_middleware.ts');
+
+    const emptyServerRoutesCode = generateVirtualServerRoutesModule(
+      EMPTY_ROUTE_MANIFEST,
+      '/tmp/app/routes',
+    );
+    expect(emptyServerRoutesCode).toContain('export const apiRoutes = [];');
+    expect(emptyServerRoutesCode).toContain('export const middlewares = [];');
+
+    // Verify SSR dev environment loads virtual:cairn/server-routes while client environment blocks it
+    const appDir = await copyExampleApp('cairn-server-routes-dev-');
+    await writeFile(
+      path.join(appDir, 'cairn.config.ts'),
+      `import { defineConfig } from '@cairn/core';\nexport default defineConfig({ ssr: true });\n`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/_middleware.ts'),
+      `export default async function mw(_ctx: unknown, next: () => Promise<Response>) { return next(); }\n`,
+      'utf8',
+    );
+    await mkdir(path.join(appDir, 'app/routes/api/ping'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/api/ping/route.ts'),
+      `export function GET() { return Response.json({ ok: true }); }\n`,
+      'utf8',
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      port: 0,
+      log: vi.fn(),
+      logError: vi.fn(),
+    });
+    activeServers.push(devServer);
+
+    const ssrRes =
+      await devServer.viteServer.environments.ssr.transformRequest(VIRTUAL_SERVER_ROUTES_ID);
+    expect(ssrRes?.code).toContain('routes/api/ping/route');
+    expect(ssrRes?.code).toContain('routes/_middleware');
+
+    const clientRoutesRes =
+      await devServer.viteServer.environments.client.transformRequest(VIRTUAL_ROUTES_ID);
+    expect(clientRoutesRes?.code).not.toContain('api/ping/route');
+    expect(clientRoutesRes?.code).not.toContain('_middleware');
+
+    await expect(
+      devServer.viteServer.environments.client.transformRequest(VIRTUAL_SERVER_ROUTES_ID),
+    ).rejects.toThrow('cannot be imported in the client environment');
   });
 });

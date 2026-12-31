@@ -1,8 +1,15 @@
 import path from 'node:path';
-import type { RouteManifest, SpecialRouteDefinition } from '@cairn/router';
+import type {
+  ApiRouteDefinition,
+  MiddlewareDefinition,
+  RouteManifest,
+  SpecialRouteDefinition,
+} from '@cairn/router';
 
 export const VIRTUAL_ROUTES_ID = 'virtual:cairn/routes';
 export const RESOLVED_VIRTUAL_ROUTES_ID = '\0virtual:cairn/routes';
+export const VIRTUAL_SERVER_ROUTES_ID = 'virtual:cairn/server-routes';
+export const RESOLVED_VIRTUAL_SERVER_ROUTES_ID = '\0virtual:cairn/server-routes';
 
 export const EMPTY_ROUTE_MANIFEST: RouteManifest = {
   routes: [],
@@ -41,6 +48,23 @@ export function generateVirtualRoutesModule(
   manifest: RouteManifest,
   routesDirAbsolute: string,
 ): string {
+  const clientManifest: RouteManifest = {
+    routes: manifest.routes.map((route) => ({
+      id: route.id,
+      path: route.path,
+      file: route.file,
+      segments: route.segments,
+      paramNames: route.paramNames,
+      parentId: route.parentId,
+      layoutIds: route.layoutIds,
+      errorId: route.errorId,
+      notFoundId: route.notFoundId,
+      isIndex: route.isIndex,
+    })),
+    layouts: manifest.layouts,
+    errors: manifest.errors,
+    notFounds: manifest.notFounds,
+  };
   const routesMap = renderLoaderMap(sortById(manifest.routes), routesDirAbsolute);
   const layoutsMap = renderLoaderMap(
     sortById<SpecialRouteDefinition>(manifest.layouts),
@@ -56,7 +80,7 @@ export function generateVirtualRoutesModule(
   );
 
   return [
-    `export const manifest = ${JSON.stringify(manifest, null, 2)};`,
+    `export const manifest = ${JSON.stringify(clientManifest, null, 2)};`,
     '',
     'export const modules = {',
     `  routes: ${routesMap},`,
@@ -66,6 +90,33 @@ export function generateVirtualRoutesModule(
     '};',
     '',
     'export default { manifest, modules };',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Generates deterministic ESM code for `virtual:cairn/server-routes` from a `RouteManifest`.
+ * Exposes API route and middleware metadata and lazy `() => import(...)` loaders for SSR/server only.
+ */
+export function generateVirtualServerRoutesModule(
+  manifest: RouteManifest,
+  routesDirAbsolute: string,
+): string {
+  const apiRoutes: readonly ApiRouteDefinition[] = manifest.apiRoutes ?? [];
+  const middlewares: readonly MiddlewareDefinition[] = manifest.middlewares ?? [];
+  const apiRoutesMap = renderLoaderMap(sortById(apiRoutes), routesDirAbsolute);
+  const middlewaresMap = renderLoaderMap(sortById(middlewares), routesDirAbsolute);
+
+  return [
+    `export const apiRoutes = ${JSON.stringify(apiRoutes, null, 2)};`,
+    `export const middlewares = ${JSON.stringify(middlewares, null, 2)};`,
+    '',
+    'export const modules = {',
+    `  apiRoutes: ${apiRoutesMap},`,
+    `  middlewares: ${middlewaresMap},`,
+    '};',
+    '',
+    'export default { apiRoutes, middlewares, modules };',
     '',
   ].join('\n');
 }

@@ -43,8 +43,11 @@ export {
 export {
   EMPTY_ROUTE_MANIFEST,
   RESOLVED_VIRTUAL_ROUTES_ID,
+  RESOLVED_VIRTUAL_SERVER_ROUTES_ID,
   VIRTUAL_ROUTES_ID,
+  VIRTUAL_SERVER_ROUTES_ID,
   generateVirtualRoutesModule,
+  generateVirtualServerRoutesModule,
 } from './virtual-routes.js';
 export {
   RESOLVED_VIRTUAL_CLIENT_MANIFEST_ID,

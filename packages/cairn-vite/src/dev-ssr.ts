@@ -6,7 +6,14 @@ import {
   resolveSecurityConfig,
   type CairnSecurityConfig,
 } from '@cairn/core';
-import { matchRoutes, normalizeBase, stripBase, type RouteMatchResult } from '@cairn/router';
+import {
+  matchRoutes,
+  normalizeBase,
+  normalizePathname,
+  stripBase,
+  type ApiRouteDefinition,
+  type RouteMatchResult,
+} from '@cairn/router';
 import {
   createCairnHandler,
   createLimitedNodeBodyStream,
@@ -118,6 +125,52 @@ function getMatchedRouteFiles(
     files.push(path.resolve(routesDirAbsolute, match.notFoundRoute.file));
   }
   return files;
+}
+
+function hasMatchingApiRoute(
+  apiRoutes: readonly ApiRouteDefinition[] | undefined,
+  pathname: string,
+): boolean {
+  if (!apiRoutes || apiRoutes.length === 0) {
+    return false;
+  }
+  const normalized = normalizePathname(pathname);
+  const rawSegments = normalized === '/' ? [] : normalized.slice(1).split('/');
+  for (const apiRoute of apiRoutes) {
+    let i = 0;
+    let matched = true;
+    for (const seg of apiRoute.segments) {
+      if (seg.kind === 'catch-all') {
+        if (i >= rawSegments.length) {
+          matched = false;
+        } else {
+          i = rawSegments.length;
+        }
+        break;
+      }
+      const raw = rawSegments[i];
+      if (raw === undefined) {
+        matched = false;
+        break;
+      }
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(raw);
+      } catch {
+        matched = false;
+        break;
+      }
+      if (seg.kind === 'static' && decoded !== seg.value) {
+        matched = false;
+        break;
+      }
+      i++;
+    }
+    if (matched && i === rawSegments.length) {
+      return true;
+    }
+  }
+  return false;
 }
 
 async function warmupSsrModules(match: RouteMatchResult, build: CairnServerBuild): Promise<void> {
@@ -253,6 +306,7 @@ export function createDevSsrMiddleware(
 
         const serverEntryMod = await ssrEnv.runner.import<{
           default?: CairnServerBuild;
+          serverRoutes?: { readonly apiRoutes?: readonly ApiRouteDefinition[] };
         }>(VIRTUAL_SERVER_ENTRY_ID);
         const baseBuild = serverEntryMod.default;
         if (!baseBuild) {
@@ -272,7 +326,11 @@ export function createDevSsrMiddleware(
         let routesAssets: Record<string, ClientRouteAssetEntry> = {};
         let mergedEntryStyles = entryStyles;
 
-        if (strippedPathname !== undefined) {
+        const isApiRequest =
+          strippedPathname !== undefined &&
+          hasMatchingApiRoute(serverEntryMod.serverRoutes?.apiRoutes, strippedPathname);
+
+        if (strippedPathname !== undefined && !isApiRequest) {
           const match = matchRoutes(baseBuild.manifest, strippedPathname);
           await warmupSsrModules(match, baseBuild);
           const matchedFiles = getMatchedRouteFiles(match, baseBuild, options.routesDirAbsolute);

@@ -11,6 +11,31 @@ declare module 'virtual:cairn/routes' {
   export default routes;
 }
 
+declare module 'virtual:cairn/server-routes' {
+  import type { ApiRouteDefinition, CairnMiddleware, MiddlewareDefinition } from '@cairn/router';
+
+  export interface ServerRouteModuleRegistry {
+    readonly apiRoutes: Readonly<Record<string, () => Promise<Record<string, unknown>>>>;
+    readonly middlewares: Readonly<
+      Record<
+        string,
+        () => Promise<{ readonly default?: CairnMiddleware | readonly CairnMiddleware[] }>
+      >
+    >;
+  }
+
+  export const apiRoutes: readonly ApiRouteDefinition[];
+  export const middlewares: readonly MiddlewareDefinition[];
+  export const modules: ServerRouteModuleRegistry;
+
+  const serverRoutes: {
+    readonly apiRoutes: readonly ApiRouteDefinition[];
+    readonly middlewares: readonly MiddlewareDefinition[];
+    readonly modules: ServerRouteModuleRegistry;
+  };
+  export default serverRoutes;
+}
+
 declare module 'virtual:cairn/client-manifest' {
   import type { ClientAssetManifest } from '@cairn/server';
 
