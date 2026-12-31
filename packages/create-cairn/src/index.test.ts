@@ -17,8 +17,43 @@ async function makeTempDir(): Promise<string> {
 }
 
 afterEach(async () => {
-  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  await Promise.all(
+    tempDirs
+      .splice(0)
+      .map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })),
+  );
 });
+
+const CHILD_PROCESS_TIMEOUT_MS = 10_000;
+
+async function runNodeScript(
+  cwd: string,
+  scriptPath: string,
+  args: readonly string[],
+): Promise<void> {
+  try {
+    await execFileAsync(process.execPath, [scriptPath, ...args], {
+      cwd,
+      timeout: CHILD_PROCESS_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    });
+  } catch (error: unknown) {
+    const execErr = error as { stdout?: string; stderr?: string; message?: string };
+    throw new Error(
+      `Command "${scriptPath} ${args.join(' ')}" failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
+      { cause: error },
+    );
+  }
+}
+
+async function runScaffoldVerification(targetDir: string): Promise<void> {
+  const cairnEntry = path.join(targetDir, 'node_modules/@cairn/cli/bin/cairn.js');
+  const tscEntry = path.join(targetDir, 'node_modules/typescript/bin/tsc');
+
+  await runNodeScript(targetDir, cairnEntry, ['typegen']);
+  await runNodeScript(targetDir, tscEntry, ['--noEmit']);
+  await runNodeScript(targetDir, cairnEntry, ['build']);
+}
 
 describe('create-cairn', () => {
   it('scaffolds a minimal React + TypeScript + Vite 8 application', async () => {
@@ -82,20 +117,13 @@ describe('create-cairn', () => {
       process.platform === 'win32' ? 'junction' : 'dir',
     );
 
-    const binExt = process.platform === 'win32' ? '.cmd' : '';
-    const execOpts = { cwd: targetDir, shell: process.platform === 'win32' };
-    const cairnBin = path.join(targetDir, `node_modules/.bin/cairn${binExt}`);
-    const tscBin = path.join(targetDir, `node_modules/.bin/tsc${binExt}`);
-
-    await execFileAsync(cairnBin, ['typegen'], execOpts);
-    await execFileAsync(tscBin, ['--noEmit'], execOpts);
-    await execFileAsync(cairnBin, ['build'], execOpts);
+    await runScaffoldVerification(targetDir);
 
     await access(path.join(targetDir, 'dist/index.html'));
     const assets = await readdir(path.join(targetDir, 'dist/assets'));
     expect(assets.some((f) => f.endsWith('.js'))).toBe(true);
     expect(assets.some((f) => f.endsWith('.css'))).toBe(true);
-  });
+  }, 15_000);
 
   it('rejects non-empty directory unless force is true', async () => {
     const dir = await makeTempDir();
@@ -153,17 +181,10 @@ describe('create-cairn', () => {
       process.platform === 'win32' ? 'junction' : 'dir',
     );
 
-    const binExt = process.platform === 'win32' ? '.cmd' : '';
-    const execOpts = { cwd: targetDir, shell: process.platform === 'win32' };
-    const cairnBin = path.join(targetDir, `node_modules/.bin/cairn${binExt}`);
-    const tscBin = path.join(targetDir, `node_modules/.bin/tsc${binExt}`);
-
-    await execFileAsync(cairnBin, ['typegen'], execOpts);
-    await execFileAsync(tscBin, ['--noEmit'], execOpts);
-    await execFileAsync(cairnBin, ['build'], execOpts);
+    await runScaffoldVerification(targetDir);
 
     await access(path.join(targetDir, 'dist/client/index.html'));
     await access(path.join(targetDir, 'dist/client/.vite/manifest.json'));
     await access(path.join(targetDir, 'dist/server/index.js'));
-  });
+  }, 15_000);
 });
