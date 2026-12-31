@@ -9,6 +9,10 @@ import { computeBundleDiagnostics } from './diagnostics.js';
 
 const tempDirs: string[] = [];
 
+function resolveFixtureRoot(posixRoot: string): string {
+  return path.resolve(posixRoot).split(path.sep).join('/');
+}
+
 async function makeTempDir(prefix = 'cairn-diag-test-'): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
@@ -32,7 +36,7 @@ afterEach(async () => {
 
 describe('@cairn/vite bundle diagnostics', () => {
   it('computes all 5 metrics, layouts, shared/lazy deduplication, CSS, zlib sizes, and pnpm attribution', async () => {
-    const root = '/workspace/app';
+    const root = resolveFixtureRoot('/workspace/app');
     const routesDir = `${root}/app/routes`;
 
     const entryACode = 'console.log("entry-a");';
@@ -351,12 +355,13 @@ describe('@cairn/vite bundle diagnostics', () => {
       'react',
       '@tanstack/react-query',
     ]);
+    const normalizedRoot = process.platform === 'win32' ? root.toLowerCase() : root;
     expect(diag.attribution.duplicatePackages).toEqual([
       {
         packageName: 'react',
         locations: [
-          '/workspace/app/node_modules/.pnpm/react@19.3.1/node_modules/react',
-          '/workspace/app/packages/other/node_modules/react',
+          `${normalizedRoot}/node_modules/.pnpm/react@19.3.1/node_modules/react`,
+          `${normalizedRoot}/packages/other/node_modules/react`,
         ],
       },
     ]);
@@ -365,7 +370,7 @@ describe('@cairn/vite bundle diagnostics', () => {
   });
 
   it('flags ambiguous route-to-chunk mappings instead of guessing', async () => {
-    const root = '/workspace/ambiguous';
+    const root = resolveFixtureRoot('/workspace/ambiguous');
     const routesDir = `${root}/app/routes`;
     const diag = await computeBundleDiagnostics({
       output: {
@@ -423,7 +428,7 @@ describe('@cairn/vite bundle diagnostics', () => {
   });
 
   it('isolates per-entry eager and lazy payloads across independent entries and warns on multiple or zero entry associations', async () => {
-    const root = '/workspace/multi-entry';
+    const root = resolveFixtureRoot('/workspace/multi-entry');
     const routesDir = `${root}/app/routes`;
 
     const manifest: RouteManifest = {
@@ -798,7 +803,7 @@ hydrateCairn({ manifest: routes.manifest, modules: routes.modules });
   });
 
   it('prevents shared root and nested layouts from creating false entry associations or inferring missing route ownership', async () => {
-    const root = '/workspace/shared-layout-entries';
+    const root = resolveFixtureRoot('/workspace/shared-layout-entries');
     const routesDir = `${root}/app/routes`;
 
     const manifest: RouteManifest = {

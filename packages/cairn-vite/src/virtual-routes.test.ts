@@ -123,14 +123,16 @@ describe('virtual:cairn/routes & Vite route HMR', () => {
       ],
     };
 
-    const code = generateVirtualRoutesModule(manifest, '/tmp/my app/src/pages');
+    const routesDir = '/tmp/my app/src/pages';
+    const expectedRoutesDir = path.resolve(routesDir).split(path.sep).join('/');
+    const code = generateVirtualRoutesModule(manifest, routesDir);
     expect(code).toContain(
-      '"routes/(marketing)/pricing": () => import("/tmp/my app/src/pages/(marketing)/pricing.tsx")',
+      `"routes/(marketing)/pricing": () => import("${expectedRoutesDir}/(marketing)/pricing.tsx")`,
     );
-    expect(code).toContain('"routes/_layout": () => import("/tmp/my app/src/pages/_layout.tsx")');
-    expect(code).toContain('"routes/_error": () => import("/tmp/my app/src/pages/_error.tsx")');
+    expect(code).toContain(`"routes/_layout": () => import("${expectedRoutesDir}/_layout.tsx")`);
+    expect(code).toContain(`"routes/_error": () => import("${expectedRoutesDir}/_error.tsx")`);
     expect(code).toContain(
-      '"routes/_not-found": () => import("/tmp/my app/src/pages/_not-found.tsx")',
+      `"routes/_not-found": () => import("${expectedRoutesDir}/_not-found.tsx")`,
     );
   });
 

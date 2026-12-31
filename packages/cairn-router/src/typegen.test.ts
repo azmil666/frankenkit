@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -7,7 +8,28 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { generateRouteTypes } from './typegen.js';
 
 const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
+const tscEntry = require.resolve('typescript/bin/tsc');
 const tempDirs: string[] = [];
+
+async function runTscNoEmit(tsconfigPath: string): Promise<void> {
+  try {
+    const { stdout, stderr } = await execFileAsync(process.execPath, [
+      tscEntry,
+      '--noEmit',
+      '-p',
+      tsconfigPath,
+    ]);
+    expect(stdout).toBe('');
+    expect(stderr).toBe('');
+  } catch (error: unknown) {
+    const execErr = error as { stdout?: string; stderr?: string; message?: string };
+    throw new Error(
+      `tsc --noEmit failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
+      { cause: error },
+    );
+  }
+}
 
 async function makeTempDir(prefix = 'cairn-typegen-test-'): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
@@ -299,22 +321,7 @@ export default function UserPage({ params }: Route.ComponentProps): ReactElement
       'utf8',
     );
 
-    const tscBin = path.join(repoRoot, 'node_modules/.bin/tsc');
-    try {
-      const { stdout, stderr } = await execFileAsync(tscBin, [
-        '--noEmit',
-        '-p',
-        path.join(fixtureRoot, 'tsconfig.json'),
-      ]);
-      expect(stdout).toBe('');
-      expect(stderr).toBe('');
-    } catch (error: unknown) {
-      const execErr = error as { stdout?: string; stderr?: string; message?: string };
-      throw new Error(
-        `tsc --noEmit failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
-        { cause: error },
-      );
-    }
+    await runTscNoEmit(path.join(fixtureRoot, 'tsconfig.json'));
   });
 
   it('infers M6.1 LoaderArgs, ActionArgs, SearchValidator, LoaderData, ActionData, RegisteredRouteId, and Link search via tsc --noEmit', async () => {
@@ -470,22 +477,7 @@ export function NavCheck() {
       'utf8',
     );
 
-    const tscBin = path.join(repoRoot, 'node_modules/.bin/tsc');
-    try {
-      const { stdout, stderr } = await execFileAsync(tscBin, [
-        '--noEmit',
-        '-p',
-        path.join(fixtureRoot, 'tsconfig.json'),
-      ]);
-      expect(stdout).toBe('');
-      expect(stderr).toBe('');
-    } catch (error: unknown) {
-      const execErr = error as { stdout?: string; stderr?: string; message?: string };
-      throw new Error(
-        `tsc --noEmit failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
-        { cause: error },
-      );
-    }
+    await runTscNoEmit(path.join(fixtureRoot, 'tsconfig.json'));
   });
 
   it('generates API route +types/route.d.ts, excludes API routes from CairnRouteRegistry, and types CairnAppLocals via @cairn/router augmentation', async () => {
@@ -639,21 +631,6 @@ export function checkPageOnlyRegistry() {
       'utf8',
     );
 
-    const tscBin = path.join(repoRoot, 'node_modules/.bin/tsc');
-    try {
-      const { stdout, stderr } = await execFileAsync(tscBin, [
-        '--noEmit',
-        '-p',
-        path.join(fixtureRoot, 'tsconfig.json'),
-      ]);
-      expect(stdout).toBe('');
-      expect(stderr).toBe('');
-    } catch (error: unknown) {
-      const execErr = error as { stdout?: string; stderr?: string; message?: string };
-      throw new Error(
-        `tsc --noEmit failed:\n${execErr.stdout ?? ''}\n${execErr.stderr ?? ''}\n${execErr.message ?? ''}`,
-        { cause: error },
-      );
-    }
+    await runTscNoEmit(path.join(fixtureRoot, 'tsconfig.json'));
   });
 });
