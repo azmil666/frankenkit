@@ -7,12 +7,12 @@ const repoRoot = path.resolve(benchmarksDir, '..');
 const benchNodeModules = path.join(benchmarksDir, 'node_modules');
 const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
 
-async function linkFixtureNodeModules(fixtureDir, includeCairn) {
+async function linkFixtureNodeModules(fixtureDir, includeFrankenKit) {
   const targetNm = path.join(fixtureDir, 'node_modules');
   await mkdir(targetNm, { recursive: true });
 
   for (const entry of await readdir(benchNodeModules)) {
-    if (entry === '.vite' || entry === '.bin' || entry === '@cairn') {
+    if (entry === '.vite' || entry === '.bin' || entry === '@frankenkit') {
       continue;
     }
     const dest = path.join(targetNm, entry);
@@ -27,13 +27,13 @@ async function linkFixtureNodeModules(fixtureDir, includeCairn) {
     await symlink(binDir, targetBin, dirSymlinkType);
   }
 
-  if (includeCairn) {
-    const cairnScope = path.join(targetNm, '@cairn');
-    await mkdir(cairnScope, { recursive: true });
+  if (includeFrankenKit) {
+    const frankenkitScope = path.join(targetNm, '@frankenkit');
+    await mkdir(frankenkitScope, { recursive: true });
     for (const pkg of ['core', 'router', 'server', 'react', 'node', 'vite', 'cli']) {
-      const dest = path.join(cairnScope, pkg);
+      const dest = path.join(frankenkitScope, pkg);
       if (!existsSync(dest)) {
-        await symlink(path.join(repoRoot, `packages/cairn-${pkg}`), dest, dirSymlinkType);
+        await symlink(path.join(repoRoot, `packages/frankenkit-${pkg}`), dest, dirSymlinkType);
       }
     }
   }
@@ -45,7 +45,7 @@ export async function ensureBenchmarkFixturesLinked() {
       'Missing benchmarks/node_modules. Run: pnpm --dir benchmarks install --ignore-workspace',
     );
   }
-  await linkFixtureNodeModules(path.join(benchmarksDir, 'fixtures/cairn'), true);
+  await linkFixtureNodeModules(path.join(benchmarksDir, 'fixtures/frankenkit'), true);
   await linkFixtureNodeModules(path.join(benchmarksDir, 'fixtures/react-router'), false);
   await linkFixtureNodeModules(path.join(benchmarksDir, 'fixtures/tanstack-start'), false);
   await linkFixtureNodeModules(path.join(benchmarksDir, 'fixtures/vite-minimal'), false);

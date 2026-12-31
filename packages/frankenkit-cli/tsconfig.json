@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "references": [
+    { "path": "../frankenkit-core" },
+    { "path": "../frankenkit-node" },
+    { "path": "../frankenkit-router" },
+    { "path": "../frankenkit-vite" },
+    { "path": "../create-frankenkit" }
+  ],
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

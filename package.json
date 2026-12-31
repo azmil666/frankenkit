@@ -1,5 +1,5 @@
 {
-  "name": "cairn-monorepo",
+  "name": "frankenkit-monorepo",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.29.3",
@@ -18,7 +18,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "bench:budgets": "node benchmarks/check-budgets.mjs",
-    "verify:packages": "node scripts/verify-packaging.mjs"
+    "verify:packages": "node scripts/verify-packaging.mjs",
+    "verify:npm-consumer": "node scripts/verify-npm-consumer.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

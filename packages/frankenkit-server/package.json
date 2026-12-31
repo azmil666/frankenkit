@@ -1,0 +1,36 @@
+{
+  "name": "@frankenkit/server",
+  "version": "0.1.0",
+  "description": "Web Fetch SSR request runtime and context for FrankenKit",
+  "license": "MIT",
+  "homepage": "https://github.com/azmil666/frankenkit#readme",
+  "bugs": {
+    "url": "https://github.com/azmil666/frankenkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azmil666/frankenkit.git",
+    "directory": "packages/frankenkit-server"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@frankenkit/core": "workspace:*",
+    "@frankenkit/router": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

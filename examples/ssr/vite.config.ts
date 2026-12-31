@@ -1,7 +1,7 @@
-import { cairn } from '@cairn/vite';
+import { frankenkit } from '@frankenkit/vite';
 import { defineConfig } from 'vite';
-import cairnConfig from './cairn.config.js';
+import frankenkitConfig from './frankenkit.config.js';
 
 export default defineConfig({
-  plugins: [cairn({ config: cairnConfig })],
+  plugins: [frankenkit({ config: frankenkitConfig })],
 });

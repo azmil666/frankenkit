@@ -1,24 +1,24 @@
 {
-  "name": "cairn-example-basic",
+  "name": "frankenkit-example-basic",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "cairn dev",
-    "typegen": "cairn typegen",
+    "dev": "frankenkit dev",
+    "typegen": "frankenkit typegen",
     "typecheck": "tsc --noEmit",
-    "build": "cairn typegen && tsc --noEmit && cairn build",
+    "build": "frankenkit typegen && tsc --noEmit && frankenkit build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@cairn/core": "workspace:*",
-    "@cairn/router": "workspace:*",
+    "@frankenkit/core": "workspace:*",
+    "@frankenkit/router": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@cairn/cli": "workspace:*",
-    "@cairn/vite": "workspace:*",
+    "@frankenkit/cli": "workspace:*",
+    "@frankenkit/vite": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "~6.0.3",

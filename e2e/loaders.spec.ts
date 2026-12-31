@@ -7,37 +7,40 @@ import { expect, test } from '@playwright/test';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const ssrExampleDir = path.join(repoRoot, 'examples/ssr');
-const cliBin = path.join(repoRoot, 'packages/cairn-cli/dist/bin.js');
+const cliBin = path.join(repoRoot, 'packages/frankenkit-cli/dist/bin.js');
 
 const tempDirs: string[] = [];
 const spawnedChildren: ChildProcess[] = [];
 
 async function createLoaderApp(): Promise<string> {
-  const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-e2e-loaders-'));
+  const appDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-e2e-loaders-'));
   tempDirs.push(appDir);
 
   await cp(ssrExampleDir, appDir, {
     recursive: true,
     filter: (src) =>
-      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.frankenkit'),
   });
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
   const exampleNm = path.join(ssrExampleDir, 'node_modules');
   for (const entry of await readdir(exampleNm)) {
-    if (entry === '@cairn') continue;
+    if (entry === '@frankenkit') continue;
     await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
   }
-  const cairnScope = path.join(nmDir, '@cairn');
-  await mkdir(cairnScope, { recursive: true });
+  const frankenkitScope = path.join(nmDir, '@frankenkit');
+  await mkdir(frankenkitScope, { recursive: true });
   for (const pkg of ['core', 'router', 'vite', 'server', 'react', 'node', 'cli']) {
-    await symlink(path.join(repoRoot, `packages/cairn-${pkg}`), path.join(cairnScope, pkg));
+    await symlink(
+      path.join(repoRoot, `packages/frankenkit-${pkg}`),
+      path.join(frankenkitScope, pkg),
+    );
   }
 
   await writeFile(
     path.join(appDir, 'src/secret.server.ts'),
-    `import 'cairn/server-only';
+    `import 'frankenkit/server-only';
 export function getSecretGreeting(name: string): string {
   return 'ServerGreeting:' + name;
 }
@@ -46,10 +49,10 @@ export function getSecretGreeting(name: string): string {
 
   await writeFile(
     path.join(appDir, 'app/routes/_layout.tsx'),
-    `import { Outlet, useLoaderData, Link } from '@cairn/router';
+    `import { Outlet, useLoaderData, Link } from '@frankenkit/router';
 
 export function loader() {
-  return { appTitle: 'CairnLoaders' };
+  return { appTitle: 'FrankenKitLoaders' };
 }
 
 export default function RootLayout() {
@@ -74,7 +77,7 @@ export default function RootLayout() {
 
   await writeFile(
     path.join(appDir, 'app/routes/_error.tsx'),
-    `import type { ErrorBoundaryProps } from '@cairn/router';
+    `import type { ErrorBoundaryProps } from '@frankenkit/router';
 
 export default function ErrorPage({ error }: ErrorBoundaryProps) {
   return (
@@ -88,7 +91,7 @@ export default function ErrorPage({ error }: ErrorBoundaryProps) {
 
   await writeFile(
     path.join(appDir, 'app/routes/index.tsx'),
-    `import { useLoaderData } from '@cairn/router';
+    `import { useLoaderData } from '@frankenkit/router';
 import { getSecretGreeting } from '../../src/secret.server.js';
 
 export function loader() {
@@ -104,7 +107,7 @@ export default function HomePage() {
 
   await writeFile(
     path.join(appDir, 'app/routes/users/[id].tsx'),
-    `import { useLoaderData, useSearch, type LoaderArgs, type RawSearchParams } from '@cairn/router';
+    `import { useLoaderData, useSearch, type LoaderArgs, type RawSearchParams } from '@frankenkit/router';
 import { getSecretGreeting } from '../../../src/secret.server.js';
 
 export function validateSearch(raw: RawSearchParams) {
@@ -134,7 +137,7 @@ export default function UserPage() {
 
   await writeFile(
     path.join(appDir, 'app/routes/protected.tsx'),
-    `import { redirect } from '@cairn/server';
+    `import { redirect } from '@frankenkit/server';
 
 export function loader() {
   throw redirect('/login', 302);
@@ -148,7 +151,7 @@ export default function ProtectedPage() {
 
   await writeFile(
     path.join(appDir, 'app/routes/login.tsx'),
-    `import { useLoaderData } from '@cairn/router';
+    `import { useLoaderData } from '@frankenkit/router';
 
 export function loader() {
   return { prompt: 'PleaseLogIn' };
@@ -265,7 +268,7 @@ test.afterEach(async () => {
   );
 });
 
-test('SSR loaders, hydration without refetch, client __cairn/data navigation, redirects, errors, and back/forward', async ({
+test('SSR loaders, hydration without refetch, client __frankenkit/data navigation, redirects, errors, and back/forward', async ({
   page,
 }) => {
   const appDir = await createLoaderApp();
@@ -274,7 +277,7 @@ test('SSR loaders, hydration without refetch, client __cairn/data navigation, re
 
   const dataRequests: string[] = [];
   page.on('request', (req) => {
-    if (req.url().includes('__cairn/data')) {
+    if (req.url().includes('__frankenkit/data')) {
       dataRequests.push(req.url());
     }
   });
@@ -286,25 +289,27 @@ test('SSR loaders, hydration without refetch, client __cairn/data navigation, re
     }
   });
 
-  // 1. Initial SSR load renders loader data without issuing __cairn/data request
+  // 1. Initial SSR load renders loader data without issuing __frankenkit/data request
   await page.goto(url, { waitUntil: 'networkidle' });
-  await expect(page.getByTestId('layout-title')).toHaveText('CairnLoaders');
+  await expect(page.getByTestId('layout-title')).toHaveText('FrankenKitLoaders');
   await expect(page.getByTestId('home-greeting')).toHaveText('ServerGreeting:Home');
   expect(dataRequests).toHaveLength(0);
 
   // Mark window to verify client-side navigation does not full-reload
   await page.evaluate(() => {
-    (window as unknown as { __cairnNoReload?: boolean }).__cairnNoReload = true;
+    (window as unknown as { __frankenkitNoReload?: boolean }).__frankenkitNoReload = true;
   });
 
-  // 2. Client-side navigation fetches __cairn/data and renders dynamic + search data
+  // 2. Client-side navigation fetches __frankenkit/data and renders dynamic + search data
   await page.getByTestId('nav-ada').click();
   await expect(page.getByTestId('user-view')).toHaveText('ServerGreeting:ada|projects');
   expect(page.url()).toBe(`${url}/users/ada?tab=projects`);
   expect(dataRequests.length).toBe(1);
-  expect(dataRequests[0]).toContain('/__cairn/data?url=%2Fusers%2Fada%3Ftab%3Dprojects');
+  expect(dataRequests[0]).toContain('/__frankenkit/data?url=%2Fusers%2Fada%3Ftab%3Dprojects');
   expect(
-    await page.evaluate(() => (window as unknown as { __cairnNoReload?: boolean }).__cairnNoReload),
+    await page.evaluate(
+      () => (window as unknown as { __frankenkitNoReload?: boolean }).__frankenkitNoReload,
+    ),
   ).toBe(true);
 
   // 3. Browser back fetches data for '/'

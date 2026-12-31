@@ -13,11 +13,11 @@ test-results/
 *.tsbuildinfo
 
 # Framework-generated files
-.cairn/
+.frankenkit/
 .react-router/
 .tanstack/
 .output/
-*.cairn.local.*
+*.frankenkit.local.*
 
 # Environment variables
 .env

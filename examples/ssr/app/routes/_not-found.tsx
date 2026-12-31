@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Link } from '@cairn/router';
+import { Link } from '@frankenkit/router';
 
 export default function NotFoundPage(): ReactElement {
   return (

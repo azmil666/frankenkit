@@ -1,0 +1,45 @@
+{
+  "name": "@frankenkit/cli",
+  "version": "0.1.0",
+  "description": "Command-line interface for FrankenKit",
+  "license": "MIT",
+  "homepage": "https://github.com/azmil666/frankenkit#readme",
+  "bugs": {
+    "url": "https://github.com/azmil666/frankenkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azmil666/frankenkit.git",
+    "directory": "packages/frankenkit-cli"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "frankenkit": "./bin/frankenkit.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "dependencies": {
+    "@frankenkit/core": "workspace:*",
+    "@frankenkit/node": "workspace:*",
+    "@frankenkit/router": "workspace:*",
+    "@frankenkit/vite": "workspace:*",
+    "create-frankenkit": "workspace:*"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

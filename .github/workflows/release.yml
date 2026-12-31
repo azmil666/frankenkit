@@ -73,7 +73,7 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const tagVersion = process.env.GITHUB_REF_NAME.replace(/^v/, "");
-            const dirs = ["cairn-core","cairn-router","cairn-server","cairn-react","cairn-node","cairn-vite","cairn-cli","create-cairn"];
+            const dirs = ["frankenkit-core","frankenkit-router","frankenkit-server","frankenkit-react","frankenkit-node","frankenkit-vite","frankenkit-cli","create-frankenkit"];
             for (const d of dirs) {
               const pkg = JSON.parse(fs.readFileSync(`packages/${d}/package.json`, "utf8"));
               if (pkg.version !== tagVersion) {
@@ -91,14 +91,14 @@ jobs:
           TARBALL_DIR="$(mktemp -d)"
           trap 'rm -rf "${TARBALL_DIR}"' EXIT
           PACKAGES=(
-            "cairn-core"
-            "create-cairn"
-            "cairn-router"
-            "cairn-server"
-            "cairn-react"
-            "cairn-node"
-            "cairn-vite"
-            "cairn-cli"
+            "frankenkit-core"
+            "create-frankenkit"
+            "frankenkit-router"
+            "frankenkit-server"
+            "frankenkit-react"
+            "frankenkit-node"
+            "frankenkit-vite"
+            "frankenkit-cli"
           )
           for dir in "${PACKAGES[@]}"; do
             name=$(node -e "console.log(require('./packages/${dir}/package.json').name)")

@@ -142,35 +142,35 @@ async function cleanDirs(baseDir, relDirs) {
 }
 
 function getFrameworks() {
-  const cairnBin = path.join(repoRoot, 'packages/cairn-cli/bin/cairn.js');
+  const frankenkitBin = path.join(repoRoot, 'packages/frankenkit-cli/bin/frankenkit.js');
   const benchBin = path.join(benchmarksDir, 'node_modules/.bin');
 
   return [
     {
-      id: 'cairn',
-      name: 'Cairn (ssr: true)',
-      dir: path.join(benchmarksDir, 'fixtures/cairn'),
-      hmrFile: path.join(benchmarksDir, 'fixtures/cairn/app/routes/index.tsx'),
-      cleanOnCold: ['dist', 'node_modules/.vite', '.cairn'],
+      id: 'frankenkit',
+      name: 'FrankenKit (ssr: true)',
+      dir: path.join(benchmarksDir, 'fixtures/frankenkit'),
+      hmrFile: path.join(benchmarksDir, 'fixtures/frankenkit/app/routes/index.tsx'),
+      cleanOnCold: ['dist', 'node_modules/.vite', '.frankenkit'],
       supportsNativeFormPost: true,
       devCmd: (port) => ({
         cmd: 'node',
-        args: [cairnBin, 'dev', '--host', '127.0.0.1', '--port', String(port)],
+        args: [frankenkitBin, 'dev', '--host', '127.0.0.1', '--port', String(port)],
         env: {},
       }),
       buildFn: async (dir) => {
         const start = performance.now();
-        await execFileAsync('node', [cairnBin, 'typegen', '--root', dir], { cwd: dir });
-        await execFileAsync('node', [cairnBin, 'build', '--root', dir], { cwd: dir });
+        await execFileAsync('node', [frankenkitBin, 'typegen', '--root', dir], { cwd: dir });
+        await execFileAsync('node', [frankenkitBin, 'build', '--root', dir], { cwd: dir });
         return performance.now() - start;
       },
       startCmd: (port) => ({
         cmd: 'node',
-        args: [cairnBin, 'start', '--port', String(port)],
+        args: [frankenkitBin, 'start', '--port', String(port)],
         env: {},
       }),
       clientOutDir: 'dist/client',
-      notes: 'Uses Cairn M8.2 in-memory Rolldown diagnostics for bundle payload.',
+      notes: 'Uses FrankenKit M8.2 in-memory Rolldown diagnostics for bundle payload.',
     },
     {
       id: 'react-router',
@@ -539,14 +539,14 @@ async function collectFilesRecursive(dir, base = dir) {
 }
 
 async function measurePayload(fw) {
-  if (fw.id === 'cairn') {
+  if (fw.id === 'frankenkit') {
     const { buildProject } = await import(
-      pathToFileURL(path.join(repoRoot, 'packages/cairn-vite/dist/index.js')).href
+      pathToFileURL(path.join(repoRoot, 'packages/frankenkit-vite/dist/index.js')).href
     );
     const result = await buildProject({ root: fw.dir, diagnostics: true, logLevel: 'silent' });
     const d = result.diagnostics;
     return {
-      method: 'cairn-m8.2-diagnostics',
+      method: 'frankenkit-m8.2-diagnostics',
       initialEntry: d.initialEntry.sizes,
       shared: d.shared.sizes,
       lazy: d.lazy.sizes,
@@ -622,7 +622,7 @@ async function measurePayload(fw) {
 
 function formatMd(report) {
   const lines = [];
-  lines.push('# Cairn M8 Performance Baseline');
+  lines.push('# FrankenKit M8 Performance Baseline');
   lines.push('');
   lines.push(
     '> **Environment Notice**: Performance timing, throughput, and memory figures are hardware- and OS-specific informational measurements collected sequentially on a single machine. They should not be interpreted as universal framework rankings.',
@@ -685,8 +685,8 @@ async function main() {
     : { startup: 5, hmr: 20, build: 5, warmupMs: 5000, loadMs: 15000, trials: 3 };
 
   const benchPkg = JSON.parse(await readFile(path.join(benchmarksDir, 'package.json'), 'utf8'));
-  const cairnCorePkg = JSON.parse(
-    await readFile(path.join(repoRoot, 'packages/cairn-core/package.json'), 'utf8'),
+  const frankenkitCorePkg = JSON.parse(
+    await readFile(path.join(repoRoot, 'packages/frankenkit-core/package.json'), 'utf8'),
   );
 
   const allFrameworks = getFrameworks();
@@ -744,7 +744,7 @@ async function main() {
         brotli: process.versions.brotli,
       },
       packages: {
-        cairn: cairnCorePkg.version,
+        frankenkit: frankenkitCorePkg.version,
         ...benchPkg.dependencies,
       },
     },

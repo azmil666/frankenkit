@@ -1,0 +1,34 @@
+{
+  "name": "create-frankenkit",
+  "version": "0.1.0",
+  "description": "Project scaffolding CLI for FrankenKit applications",
+  "license": "MIT",
+  "homepage": "https://github.com/azmil666/frankenkit#readme",
+  "bugs": {
+    "url": "https://github.com/azmil666/frankenkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azmil666/frankenkit.git",
+    "directory": "packages/create-frankenkit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "create-frankenkit": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

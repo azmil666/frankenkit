@@ -6,7 +6,7 @@ export function Counter(): ReactElement {
   return (
     <button
       type="button"
-      className="cairn-counter"
+      className="frankenkit-counter"
       onClick={() => {
         setCount((prev) => prev + 1);
       }}

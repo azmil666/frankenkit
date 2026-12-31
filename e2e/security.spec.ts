@@ -7,37 +7,40 @@ import { expect, test } from '@playwright/test';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const ssrExampleDir = path.join(repoRoot, 'examples/ssr');
-const cliBin = path.join(repoRoot, 'packages/cairn-cli/dist/bin.js');
+const cliBin = path.join(repoRoot, 'packages/frankenkit-cli/dist/bin.js');
 
 const tempDirs: string[] = [];
 const spawnedChildren: ChildProcess[] = [];
 
 async function createSecurityApp(securityConfigLiteral: string): Promise<string> {
-  const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-e2e-security-'));
+  const appDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-e2e-security-'));
   tempDirs.push(appDir);
 
   await cp(ssrExampleDir, appDir, {
     recursive: true,
     filter: (src) =>
-      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.frankenkit'),
   });
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
   const exampleNm = path.join(ssrExampleDir, 'node_modules');
   for (const entry of await readdir(exampleNm)) {
-    if (entry === '@cairn') continue;
+    if (entry === '@frankenkit') continue;
     await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
   }
-  const cairnScope = path.join(nmDir, '@cairn');
-  await mkdir(cairnScope, { recursive: true });
+  const frankenkitScope = path.join(nmDir, '@frankenkit');
+  await mkdir(frankenkitScope, { recursive: true });
   for (const pkg of ['core', 'router', 'vite', 'server', 'react', 'node', 'cli']) {
-    await symlink(path.join(repoRoot, `packages/cairn-${pkg}`), path.join(cairnScope, pkg));
+    await symlink(
+      path.join(repoRoot, `packages/frankenkit-${pkg}`),
+      path.join(frankenkitScope, pkg),
+    );
   }
 
   await writeFile(
-    path.join(appDir, 'cairn.config.ts'),
-    `import { defineConfig } from '@cairn/core';
+    path.join(appDir, 'frankenkit.config.ts'),
+    `import { defineConfig } from '@frankenkit/core';
 
 export default defineConfig({
   routesDir: 'app/routes',
@@ -50,7 +53,7 @@ export default defineConfig({
 
   await writeFile(
     path.join(appDir, 'app/routes/_error.tsx'),
-    `import type { ErrorBoundaryProps } from '@cairn/router';
+    `import type { ErrorBoundaryProps } from '@frankenkit/router';
 
 export default function ErrorPage({ error }: ErrorBoundaryProps) {
   return (
@@ -64,7 +67,7 @@ export default function ErrorPage({ error }: ErrorBoundaryProps) {
 
   await writeFile(
     path.join(appDir, 'app/routes/index.tsx'),
-    `import { useLoaderData, type ActionArgs } from '@cairn/router';
+    `import { useLoaderData, type ActionArgs } from '@frankenkit/router';
 
 let actionCount = 0;
 
@@ -212,7 +215,7 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   const { url: baseUrl } = await startBuiltServer(appDir);
 
   async function readActionCount(): Promise<number> {
-    const res = await fetch(`${baseUrl}/__cairn/data?url=%2F`);
+    const res = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { loaderData: Record<string, { count: number }> };
     return body.loaderData['routes/index']?.count ?? -1;
@@ -234,8 +237,8 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   expect(crossOriginNative.status).toBe(403);
   expect(await readActionCount()).toBe(0);
 
-  // 2. Cross-origin __cairn/data POST -> 403, action not executed
-  const crossOriginData = await fetch(`${baseUrl}/__cairn/data?url=%2F`, {
+  // 2. Cross-origin __frankenkit/data POST -> 403, action not executed
+  const crossOriginData = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       origin: 'https://evil.example',
@@ -248,7 +251,7 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   expect(await readActionCount()).toBe(0);
 
   // 3. Missing origin signals -> 403 (fail-closed)
-  const missingOrigin = await fetch(`${baseUrl}/__cairn/data?url=%2F`, {
+  const missingOrigin = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: 'payload=1',
@@ -257,7 +260,7 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   expect(await readActionCount()).toBe(0);
 
   // 4. Sec-Fetch-Site: none -> 403
-  const secFetchNone = await fetch(`${baseUrl}/__cairn/data?url=%2F`, {
+  const secFetchNone = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       'sec-fetch-site': 'none',
@@ -269,7 +272,7 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   expect(await readActionCount()).toBe(0);
 
   // 5. Untrusted forwarded headers with trustProxy: false -> 403
-  const untrustedProxy = await fetch(`${baseUrl}/__cairn/data?url=%2F`, {
+  const untrustedProxy = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       'x-forwarded-proto': 'https',
@@ -283,7 +286,7 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   expect(await readActionCount()).toBe(0);
 
   // 6. Valid same-origin mutation -> 200 and increments count
-  const validSameOrigin = await fetch(`${baseUrl}/__cairn/data?url=%2F`, {
+  const validSameOrigin = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       origin: baseUrl,
@@ -301,7 +304,7 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
 
   // B. Body-size enforcement (maxBodyBytes: 128)
   // 1. Oversized declared Content-Length -> 413 response, action not executed
-  const oversizedDeclared = await fetch(`${baseUrl}/__cairn/data?url=%2F`, {
+  const oversizedDeclared = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       origin: baseUrl,
@@ -322,7 +325,7 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
       controller.close();
     },
   });
-  const oversizedStream = await fetch(`${baseUrl}/__cairn/data?url=%2F`, {
+  const oversizedStream = await fetch(`${baseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       origin: baseUrl,
@@ -346,10 +349,10 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   expect(pageRes?.status()).toBe(500);
   expect(await page.content()).not.toContain('SECRET_LOADER_TOKEN_12345');
 
-  const loaderDataRes = await fetch(`${baseUrl}/__cairn/data?url=%2Fboom-loader`);
+  const loaderDataRes = await fetch(`${baseUrl}/__frankenkit/data?url=%2Fboom-loader`);
   expect(loaderDataRes.status).toBe(500);
   expect(await loaderDataRes.json()).toEqual({
-    __cairnError: true,
+    __frankenkitError: true,
     message: 'Internal Server Error',
     status: 500,
   });
@@ -363,13 +366,13 @@ test('enforces CSRF, body-size limits, untrusted-proxy default, and production e
   expect(actionHtmlText).toContain('Internal Server Error');
   expect(actionHtmlText).not.toContain('SECRET_ACTION_TOKEN_67890');
 
-  const actionDataRes = await fetch(`${baseUrl}/__cairn/data?url=%2Fboom-action`, {
+  const actionDataRes = await fetch(`${baseUrl}/__frankenkit/data?url=%2Fboom-action`, {
     method: 'POST',
     headers: { origin: baseUrl },
   });
   expect(actionDataRes.status).toBe(500);
   expect(await actionDataRes.json()).toEqual({
-    __cairnError: true,
+    __frankenkitError: true,
     message: 'Internal Server Error',
     status: 500,
   });
@@ -380,7 +383,7 @@ test('enforces trustProxy forwarded origin and explicit security.origin preceden
   const proxyAppDir = await createSecurityApp('{ trustProxy: true, csrf: { enabled: true } }');
   const { url: proxyBaseUrl } = await startBuiltServer(proxyAppDir);
 
-  const validProxyRes = await fetch(`${proxyBaseUrl}/__cairn/data?url=%2F`, {
+  const validProxyRes = await fetch(`${proxyBaseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       'x-forwarded-proto': 'https',
@@ -395,7 +398,7 @@ test('enforces trustProxy forwarded origin and explicit security.origin preceden
   expect(validProxyJson.actionData.count).toBe(1);
 
   // Mismatched origin vs forwarded host -> 403
-  const mismatchedProxyRes = await fetch(`${proxyBaseUrl}/__cairn/data?url=%2F`, {
+  const mismatchedProxyRes = await fetch(`${proxyBaseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       'x-forwarded-proto': 'https',
@@ -406,7 +409,7 @@ test('enforces trustProxy forwarded origin and explicit security.origin preceden
   expect(mismatchedProxyRes.status).toBe(403);
 
   // Conflicting X-Forwarded-Host -> 400
-  const conflictingProxyRes = await fetch(`${proxyBaseUrl}/__cairn/data?url=%2F`, {
+  const conflictingProxyRes = await fetch(`${proxyBaseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       'x-forwarded-proto': 'https',
@@ -422,7 +425,7 @@ test('enforces trustProxy forwarded origin and explicit security.origin preceden
   );
   const { url: explicitBaseUrl } = await startBuiltServer(explicitOriginAppDir);
 
-  const spoofedForwardedRes = await fetch(`${explicitBaseUrl}/__cairn/data?url=%2F`, {
+  const spoofedForwardedRes = await fetch(`${explicitBaseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       'x-forwarded-proto': 'https',
@@ -432,7 +435,7 @@ test('enforces trustProxy forwarded origin and explicit security.origin preceden
   });
   expect(spoofedForwardedRes.status).toBe(403);
 
-  const canonicalOriginRes = await fetch(`${explicitBaseUrl}/__cairn/data?url=%2F`, {
+  const canonicalOriginRes = await fetch(`${explicitBaseUrl}/__frankenkit/data?url=%2F`, {
     method: 'POST',
     headers: {
       'x-forwarded-proto': 'https',

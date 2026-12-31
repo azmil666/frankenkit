@@ -1,4 +1,4 @@
-import { useLoaderData, type LoaderArgs } from '@cairn/router';
+import { useLoaderData, type LoaderArgs } from '@frankenkit/router';
 import {
   HydrationBoundary,
   QueryClient,
@@ -70,7 +70,7 @@ function CompatContent({ user }: { readonly user: string }) {
       data-testid="compat-panel"
       className={clsx(styles.panel, highlighted && styles.panelHighlighted)}
     >
-      <h1>Cairn Third-Party React Compatibility</h1>
+      <h1>FrankenKit Third-Party React Compatibility</h1>
       <p data-testid="query-greeting" className={styles.badge}>
         <ShieldCheck size={16} aria-hidden="true" data-testid="lucide-icon" />
         {profile?.greeting ?? 'Loading...'}

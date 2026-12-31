@@ -4,8 +4,8 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, '..');
-const imageTag = 'cairn-ssr-example:m85';
-const containerName = `cairn-ssr-verify-${String(process.pid)}`;
+const imageTag = 'frankenkit-ssr-example:m85';
+const containerName = `frankenkit-ssr-verify-${String(process.pid)}`;
 const hostPort = 43971;
 const baseUrl = `http://127.0.0.1:${String(hostPort)}`;
 
@@ -46,7 +46,10 @@ async function main() {
   const envList = imageInfo?.Config?.Env ?? [];
   const stopSignal = imageInfo?.Config?.StopSignal;
 
-  if (JSON.stringify(cmd) !== JSON.stringify(['node', '/opt/cairn-cli/bin/cairn.js', 'start'])) {
+  if (
+    JSON.stringify(cmd) !==
+    JSON.stringify(['node', '/opt/frankenkit-cli/bin/frankenkit.js', 'start'])
+  ) {
     throw new Error(`Unexpected image Config.Cmd: ${JSON.stringify(cmd)}`);
   }
   for (const requiredEnv of ['NODE_ENV=production', 'HOST=0.0.0.0', 'PORT=3000']) {
@@ -72,11 +75,11 @@ async function main() {
       imageTag,
     ]);
 
-    const homeHtml = await waitForHttpReady(`${baseUrl}/`, 'Cairn SSR');
+    const homeHtml = await waitForHttpReady(`${baseUrl}/`, 'FrankenKit SSR');
     console.log('Verified GET / -> 200 SSR HTML');
 
     const { stdout: bootLogs } = await docker(['logs', containerName]);
-    if (!bootLogs.includes('Cairn production server listening -> http://0.0.0.0:3000/')) {
+    if (!bootLogs.includes('FrankenKit production server listening -> http://0.0.0.0:3000/')) {
       throw new Error(`Expected listening log on 0.0.0.0:3000. Logs:\n${bootLogs}`);
     }
     console.log('Verified production server listening on http://0.0.0.0:3000/');

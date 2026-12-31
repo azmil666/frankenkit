@@ -1,6 +1,6 @@
-# Cairn M8.4 — Third-Party React Compatibility
+# FrankenKit M8.4 — Third-Party React Compatibility
 
-Cairn's Vite 8 + React 19 streaming SSR and `hydrateCairn()` runtime is verified against a representative isolated compatibility fixture in `compat/`.
+FrankenKit's Vite 8 + React 19 streaming SSR and `hydrateFrankenKit()` runtime is verified against a representative isolated compatibility fixture in `compat/`.
 
 ## Tested Versions
 
@@ -19,7 +19,7 @@ Cairn's Vite 8 + React 19 streaming SSR and `hydrateCairn()` runtime is verified
 
 - **Development & HMR** (`compat/compat.test.ts`): `startDevServer()` renders SSR HTML with all 7 libraries and reflects live component edits.
 - **Production Build** (`compat/compat.test.ts`): `buildProject({ diagnostics: true })` succeeds with CSS Modules emitted and zero duplicate `react` or `react-dom` packages in `attribution.duplicatePackages`.
-- **Concurrent SSR Isolation** (`compat/compat.test.ts`): Parallel `createCairnHandler()` requests with distinct `?user=` and `?count=` parameters render isolated TanStack Query prefetches and Zustand initial store values without cross-request leakage.
+- **Concurrent SSR Isolation** (`compat/compat.test.ts`): Parallel `createFrankenKitHandler()` requests with distinct `?user=` and `?count=` parameters render isolated TanStack Query prefetches and Zustand initial store values without cross-request leakage.
 - **Hydration & Browser Interaction** (`e2e/compat.spec.ts`): Playwright Chromium verifies zero console/hydration errors, hydrated TanStack Query data (`fetchStatus:idle` with no unnecessary refetch), Zustand counter increments, Radix Dialog Portal rendering outside `#root` + `Escape` / `Close` accessibility, React Hook Form validation errors and submission, `lucide-react` SVG rendering, and CSS Module + `clsx` conditional styling.
 
 ## Known Limitations
@@ -30,7 +30,7 @@ Cairn's Vite 8 + React 19 streaming SSR and `hydrateCairn()` runtime is verified
 ## Commands
 
 ```bash
-# Install isolated fixture dependencies & link local @cairn/* packages
+# Install isolated fixture dependencies & link local @frankenkit/* packages
 pnpm --dir compat install --frozen-lockfile --ignore-workspace
 node compat/setup.mjs
 

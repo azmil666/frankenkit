@@ -62,12 +62,12 @@ importers:
 
   examples/basic:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../../packages/cairn-core
-      '@cairn/router':
+        version: link:../../packages/frankenkit-core
+      '@frankenkit/router':
         specifier: workspace:*
-        version: link:../../packages/cairn-router
+        version: link:../../packages/frankenkit-router
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -75,12 +75,12 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@cairn/cli':
+      '@frankenkit/cli':
         specifier: workspace:*
-        version: link:../../packages/cairn-cli
-      '@cairn/vite':
+        version: link:../../packages/frankenkit-cli
+      '@frankenkit/vite':
         specifier: workspace:*
-        version: link:../../packages/cairn-vite
+        version: link:../../packages/frankenkit-vite
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
@@ -96,18 +96,18 @@ importers:
 
   examples/ssr:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../../packages/cairn-core
-      '@cairn/react':
+        version: link:../../packages/frankenkit-core
+      '@frankenkit/react':
         specifier: workspace:*
-        version: link:../../packages/cairn-react
-      '@cairn/router':
+        version: link:../../packages/frankenkit-react
+      '@frankenkit/router':
         specifier: workspace:*
-        version: link:../../packages/cairn-router
-      '@cairn/server':
+        version: link:../../packages/frankenkit-router
+      '@frankenkit/server':
         specifier: workspace:*
-        version: link:../../packages/cairn-server
+        version: link:../../packages/frankenkit-server
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -115,15 +115,15 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@cairn/cli':
+      '@frankenkit/cli':
         specifier: workspace:*
-        version: link:../../packages/cairn-cli
-      '@cairn/node':
+        version: link:../../packages/frankenkit-cli
+      '@frankenkit/node':
         specifier: workspace:*
-        version: link:../../packages/cairn-node
-      '@cairn/vite':
+        version: link:../../packages/frankenkit-node
+      '@frankenkit/vite':
         specifier: workspace:*
-        version: link:../../packages/cairn-vite
+        version: link:../../packages/frankenkit-vite
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
@@ -137,52 +137,54 @@ importers:
         specifier: ^8.4.6
         version: 8.4.6(@types/node@22.20.8)
 
-  packages/cairn-cli:
+  packages/create-frankenkit: {}
+
+  packages/frankenkit-cli:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../cairn-core
-      '@cairn/node':
+        version: link:../frankenkit-core
+      '@frankenkit/node':
         specifier: workspace:*
-        version: link:../cairn-node
-      '@cairn/router':
+        version: link:../frankenkit-node
+      '@frankenkit/router':
         specifier: workspace:*
-        version: link:../cairn-router
-      '@cairn/vite':
+        version: link:../frankenkit-router
+      '@frankenkit/vite':
         specifier: workspace:*
-        version: link:../cairn-vite
-      create-cairn:
+        version: link:../frankenkit-vite
+      create-frankenkit:
         specifier: workspace:*
-        version: link:../create-cairn
+        version: link:../create-frankenkit
       vite:
         specifier: ^8.0.0
         version: 8.4.6(@types/node@22.20.8)
 
-  packages/cairn-core: {}
+  packages/frankenkit-core: {}
 
-  packages/cairn-node:
+  packages/frankenkit-node:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../cairn-core
-      '@cairn/router':
+        version: link:../frankenkit-core
+      '@frankenkit/router':
         specifier: workspace:*
-        version: link:../cairn-router
-      '@cairn/server':
+        version: link:../frankenkit-router
+      '@frankenkit/server':
         specifier: workspace:*
-        version: link:../cairn-server
+        version: link:../frankenkit-server
 
-  packages/cairn-react:
+  packages/frankenkit-react:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../cairn-core
-      '@cairn/router':
+        version: link:../frankenkit-core
+      '@frankenkit/router':
         specifier: workspace:*
-        version: link:../cairn-router
-      '@cairn/server':
+        version: link:../frankenkit-router
+      '@frankenkit/server':
         specifier: workspace:*
-        version: link:../cairn-server
+        version: link:../frankenkit-server
     devDependencies:
       '@types/react':
         specifier: ^19.3.4
@@ -197,11 +199,11 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
 
-  packages/cairn-router:
+  packages/frankenkit-router:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../cairn-core
+        version: link:../frankenkit-core
     devDependencies:
       '@types/react':
         specifier: ^19.3.4
@@ -210,26 +212,26 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
 
-  packages/cairn-server:
+  packages/frankenkit-server:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../cairn-core
-      '@cairn/router':
+        version: link:../frankenkit-core
+      '@frankenkit/router':
         specifier: workspace:*
-        version: link:../cairn-router
+        version: link:../frankenkit-router
 
-  packages/cairn-vite:
+  packages/frankenkit-vite:
     dependencies:
-      '@cairn/core':
+      '@frankenkit/core':
         specifier: workspace:*
-        version: link:../cairn-core
-      '@cairn/router':
+        version: link:../frankenkit-core
+      '@frankenkit/router':
         specifier: workspace:*
-        version: link:../cairn-router
-      '@cairn/server':
+        version: link:../frankenkit-router
+      '@frankenkit/server':
         specifier: workspace:*
-        version: link:../cairn-server
+        version: link:../frankenkit-server
       '@vitejs/plugin-react':
         specifier: ^6.4.0
         version: 6.4.0(vite@8.4.6(@types/node@22.20.8))
@@ -237,8 +239,6 @@ importers:
       vite:
         specifier: ^8.4.6
         version: 8.4.6(@types/node@22.20.8)
-
-  packages/create-cairn: {}
 
 packages:
 

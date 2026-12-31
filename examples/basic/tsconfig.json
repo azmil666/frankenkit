@@ -11,8 +11,8 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client", "@cairn/vite/client"],
-    "rootDirs": [".", "./.cairn/types"]
+    "types": ["vite/client", "@frankenkit/vite/client"],
+    "rootDirs": [".", "./.frankenkit/types"]
   },
-  "include": ["src", "app", ".cairn/types/**/*", "cairn.config.ts", "vite.config.ts"]
+  "include": ["src", "app", ".frankenkit/types/**/*", "frankenkit.config.ts", "vite.config.ts"]
 }

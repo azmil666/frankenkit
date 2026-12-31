@@ -5,8 +5,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
-import { buildProject } from '../packages/cairn-vite/dist/index.js';
-import { scaffoldProject } from '../packages/create-cairn/dist/index.js';
+import { buildProject } from '../packages/frankenkit-vite/dist/index.js';
+import { scaffoldProject } from '../packages/create-frankenkit/dist/index.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -29,14 +29,14 @@ test.afterEach(async () => {
 test('production build served by vite preview supports routing, nested refresh, assets, groups, and boundaries', async ({
   page,
 }) => {
-  const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-prod-e2e-'));
+  const appDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-prod-e2e-'));
   tempDirs.push(appDir);
 
   const exampleDir = path.resolve(import.meta.dirname, '../examples/basic');
   await cp(exampleDir, appDir, {
     recursive: true,
     filter: (src) =>
-      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.frankenkit'),
   });
   await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
 
@@ -54,7 +54,7 @@ test('production build served by vite preview supports routing, nested refresh, 
     export default function HomePage() {
       return (
         <main>
-          <h1>Cairn Basic Example</h1>
+          <h1>FrankenKit Basic Example</h1>
           <img data-testid="badge-img" src={badgeUrl} alt="badge" />
         </main>
       );
@@ -84,7 +84,7 @@ test('production build served by vite preview supports routing, nested refresh, 
   );
   await writeFile(
     path.join(appDir, 'app/routes/docs/_layout.tsx'),
-    `import { Outlet } from '@cairn/router';
+    `import { Outlet } from '@frankenkit/router';
     export default function DocsLayout() {
       return <div data-testid="docs-layout"><span>DocsSidebar</span><Outlet /></div>;
     }\n`,
@@ -92,7 +92,7 @@ test('production build served by vite preview supports routing, nested refresh, 
   );
   await writeFile(
     path.join(appDir, 'app/routes/docs/[slug].tsx'),
-    `import { useParams } from '@cairn/router';
+    `import { useParams } from '@frankenkit/router';
     export default function DocPage() {
       const params = useParams();
       return <h1 data-testid="doc-title">Doc:{params['slug']}</h1>;
@@ -101,7 +101,7 @@ test('production build served by vite preview supports routing, nested refresh, 
   );
   await writeFile(
     path.join(appDir, 'app/routes/(marketing)/_layout.tsx'),
-    `import { Outlet } from '@cairn/router';
+    `import { Outlet } from '@frankenkit/router';
     export default function MarketingLayout() {
       return <div data-testid="marketing-layout"><Outlet /></div>;
     }\n`,
@@ -146,13 +146,13 @@ test('production build served by vite preview supports routing, nested refresh, 
 
   // 1. Load / and verify imported asset
   await page.goto(previewUrl);
-  await expect(page.getByRole('heading', { name: 'Cairn Basic Example' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'FrankenKit Basic Example' })).toBeVisible();
   await expect(page.getByTestId('badge-img')).toBeVisible();
 
   // 2. Navigate to static /about route (loads lazy route chunk)
   await page.getByRole('link', { name: 'About' }).click();
   await expect(page).toHaveURL(/\/about$/);
-  await expect(page.getByRole('heading', { name: 'About Cairn' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'About FrankenKit' })).toBeVisible();
 
   // 3. Browser back/forward
   await page.goBack();
@@ -194,10 +194,10 @@ test('production build served by vite preview supports routing, nested refresh, 
   expect(failedResponses).toEqual([]);
 });
 
-test('scaffolded project completes typegen -> tsc -> cairn build -> vite preview smoke test', async ({
+test('scaffolded project completes typegen -> tsc -> frankenkit build -> vite preview smoke test', async ({
   page,
 }) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'cairn-scaffold-e2e-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'frankenkit-scaffold-e2e-'));
   tempDirs.push(dir);
   const targetDir = path.join(dir, 'prod-smoke-app');
 
@@ -205,12 +205,12 @@ test('scaffolded project completes typegen -> tsc -> cairn build -> vite preview
   const exampleNodeModules = path.resolve(import.meta.dirname, '../examples/basic/node_modules');
   await symlink(exampleNodeModules, path.join(targetDir, 'node_modules'));
 
-  const cairnBin = path.join(targetDir, 'node_modules/.bin/cairn');
+  const frankenkitBin = path.join(targetDir, 'node_modules/.bin/frankenkit');
   const tscBin = path.join(targetDir, 'node_modules/.bin/tsc');
 
-  await execFileAsync(cairnBin, ['typegen'], { cwd: targetDir });
+  await execFileAsync(frankenkitBin, ['typegen'], { cwd: targetDir });
   await execFileAsync(tscBin, ['--noEmit'], { cwd: targetDir });
-  await execFileAsync(cairnBin, ['build'], { cwd: targetDir });
+  await execFileAsync(frankenkitBin, ['build'], { cwd: targetDir });
 
   const server = await preview({
     root: targetDir,

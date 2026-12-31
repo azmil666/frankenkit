@@ -1,13 +1,13 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createCairnHandler } from '@cairn/server';
-import { buildProject, startDevServer, type CairnDevServer } from '@cairn/vite';
+import { createFrankenKitHandler } from '@frankenkit/server';
+import { buildProject, startDevServer, type FrankenKitDevServer } from '@frankenkit/vite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ensureCompatLinks } from './setup.mjs';
 
 const compatDir = import.meta.dirname;
-const activeServers: CairnDevServer[] = [];
+const activeServers: FrankenKitDevServer[] = [];
 
 afterEach(async () => {
   await Promise.all(activeServers.splice(0).map((s) => s.close()));
@@ -43,9 +43,9 @@ describe('M8.4 third-party React compatibility (dev, build, SSR isolation)', () 
 
     // Load built SSR server and verify concurrent request isolation for Zustand & TanStack Query
     const serverMod = (await import(pathToFileURL(built.serverEntry ?? '').href)) as {
-      default: Parameters<typeof createCairnHandler>[0];
+      default: Parameters<typeof createFrankenKitHandler>[0];
     };
-    const handler = createCairnHandler(serverMod.default);
+    const handler = createFrankenKitHandler(serverMod.default);
 
     const [resAlice, resBob] = await Promise.all([
       handler(new Request('http://127.0.0.1/?user=alice&count=11')),
@@ -82,7 +82,7 @@ describe('M8.4 third-party React compatibility (dev, build, SSR isolation)', () 
     const res = await fetch(`${server.url}?user=devuser&count=5`);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('Cairn Third-Party React Compatibility');
+    expect(html).toContain('FrankenKit Third-Party React Compatibility');
     expect(html).toContain('Hello devuser from SSR prefetch');
     expect(html).toContain('5');
 
@@ -91,8 +91,8 @@ describe('M8.4 third-party React compatibility (dev, build, SSR isolation)', () 
     const original = await readFile(routeFile, 'utf8');
     try {
       const updated = original.replace(
-        '<h1>Cairn Third-Party React Compatibility</h1>',
-        '<h1>Cairn Third-Party React Compatibility HMR</h1>',
+        '<h1>FrankenKit Third-Party React Compatibility</h1>',
+        '<h1>FrankenKit Third-Party React Compatibility HMR</h1>',
       );
       await writeFile(routeFile, updated, 'utf8');
 
@@ -100,7 +100,7 @@ describe('M8.4 third-party React compatibility (dev, build, SSR isolation)', () 
       for (let i = 0; i < 40; i++) {
         const check = await fetch(`${server.url}?user=devuser&count=5`);
         const body = await check.text();
-        if (body.includes('Cairn Third-Party React Compatibility HMR')) {
+        if (body.includes('FrankenKit Third-Party React Compatibility HMR')) {
           observed = true;
           break;
         }

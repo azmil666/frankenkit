@@ -5,9 +5,9 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { expect, test } from '@playwright/test';
 import { build as viteBuild } from 'vite';
-import type { RouteManifest } from '../packages/cairn-router/dist/index.js';
-import { createCairnHandler } from '../packages/cairn-server/dist/index.js';
-import { createCairnServerRenderer } from '../packages/cairn-react/dist/server/index.js';
+import type { RouteManifest } from '../packages/frankenkit-router/dist/index.js';
+import { createFrankenKitHandler } from '../packages/frankenkit-server/dist/index.js';
+import { createFrankenKitServerRenderer } from '../packages/frankenkit-react/dist/server/index.js';
 
 const tempDirs: string[] = [];
 const httpServers: Server[] = [];
@@ -29,10 +29,10 @@ test.afterEach(async () => {
   );
 });
 
-test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and supports client navigation', async ({
+test('real browser hydrates SSR HTML via hydrateFrankenKit() with zero warnings and supports client navigation', async ({
   page,
 }) => {
-  const workDir = await mkdtemp(path.join(tmpdir(), 'cairn-hydration-e2e-'));
+  const workDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-hydration-e2e-'));
   tempDirs.push(workDir);
 
   await symlink(
@@ -45,7 +45,7 @@ test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and s
   await writeFile(
     path.join(workDir, 'shared-routes.ts'),
     `import { createElement, useState, type ReactElement } from 'react';
-    import { Link, Outlet, useParams } from '@cairn/router';
+    import { Link, Outlet, useParams } from '@frankenkit/router';
 
     export function RootLayout(): ReactElement {
       return createElement(
@@ -88,8 +88,8 @@ test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and s
 
   await writeFile(
     path.join(workDir, 'client-entry.tsx'),
-    `import { hydrateCairn } from '@cairn/react/client';
-    import type { RouteManifest } from '@cairn/router';
+    `import { hydrateFrankenKit } from '@frankenkit/react/client';
+    import type { RouteManifest } from '@frankenkit/router';
 
     const manifest: RouteManifest = {
       routes: [
@@ -130,7 +130,7 @@ test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and s
       notFounds: [],
     };
 
-    void hydrateCairn({
+    void hydrateFrankenKit({
       manifest,
       modules: {
         routes: {
@@ -153,15 +153,18 @@ test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and s
       logLevel: 'silent',
       resolve: {
         alias: {
-          '@cairn/react/client': path.resolve(
+          '@frankenkit/react/client': path.resolve(
             import.meta.dirname,
-            '../packages/cairn-react/dist/client/index.js',
+            '../packages/frankenkit-react/dist/client/index.js',
           ),
-          '@cairn/router': path.resolve(
+          '@frankenkit/router': path.resolve(
             import.meta.dirname,
-            '../packages/cairn-router/dist/index.js',
+            '../packages/frankenkit-router/dist/index.js',
           ),
-          '@cairn/core': path.resolve(import.meta.dirname, '../packages/cairn-core/dist/index.js'),
+          '@frankenkit/core': path.resolve(
+            import.meta.dirname,
+            '../packages/frankenkit-core/dist/index.js',
+          ),
         },
       },
       build: {
@@ -232,7 +235,7 @@ test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and s
     notFounds: [],
   };
 
-  const handler = createCairnHandler({
+  const handler = createFrankenKitHandler({
     manifest: routeManifest,
     modules: {
       routes: {
@@ -249,7 +252,7 @@ test('real browser hydrates SSR HTML via hydrateCairn() with zero warnings and s
       routes: {},
     },
     base: '/',
-    render: createCairnServerRenderer({ manifest: routeManifest }),
+    render: createFrankenKitServerRenderer({ manifest: routeManifest }),
   });
 
   const server = createServer((req, res) => {

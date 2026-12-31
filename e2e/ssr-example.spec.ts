@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const exampleDir = path.join(repoRoot, 'examples/ssr');
-const cliBin = path.join(repoRoot, 'packages/cairn-cli/dist/bin.js');
+const cliBin = path.join(repoRoot, 'packages/frankenkit-cli/dist/bin.js');
 
 const spawnedChildren: ChildProcess[] = [];
 
@@ -89,11 +89,13 @@ test('examples/ssr dev server renders SSR HTML and hydrates interactive Counter'
   const rawRes = await fetch(url);
   expect(rawRes.status).toBe(200);
   const rawHtml = await rawRes.text();
-  expect(rawHtml).toContain('Cairn SSR Example');
-  expect(rawHtml).toContain('__CAIRN_DATA__');
+  expect(rawHtml).toContain('FrankenKit SSR Example');
+  expect(rawHtml).toContain('__FRANKENKIT_DATA__');
 
   await page.goto(url);
-  await page.waitForFunction(() => document.documentElement.dataset['cairnHydrated'] === 'true');
+  await page.waitForFunction(
+    () => document.documentElement.dataset['frankenkitHydrated'] === 'true',
+  );
 
   const button = page.getByRole('button', { name: 'Count: 0' });
   await button.click();
@@ -109,7 +111,7 @@ test('examples/ssr dev server renders SSR HTML and hydrates interactive Counter'
   await stopCliProcess(child);
 });
 
-test('examples/ssr production build + cairn start serves SSR HTML, assets, and hydrates Counter', async ({
+test('examples/ssr production build + frankenkit start serves SSR HTML, assets, and hydrates Counter', async ({
   page,
 }) => {
   await new Promise<void>((resolve, reject) => {
@@ -123,7 +125,7 @@ test('examples/ssr production build + cairn start serves SSR HTML, assets, and h
     });
     buildChild.once('exit', (code) => {
       if (code === 0) resolve();
-      else reject(new Error(`cairn build failed (${String(code)}): ${stderr}`));
+      else reject(new Error(`frankenkit build failed (${String(code)}): ${stderr}`));
     });
   });
 
@@ -146,7 +148,7 @@ test('examples/ssr production build + cairn start serves SSR HTML, assets, and h
   const rawRes = await fetch(url);
   expect(rawRes.status).toBe(200);
   const rawHtml = await rawRes.text();
-  expect(rawHtml).toContain('Cairn SSR Example');
+  expect(rawHtml).toContain('FrankenKit SSR Example');
 
   const cssMatch = rawHtml.match(/href="(\/assets\/[^"]+\.css)"/);
   expect(cssMatch?.[1]).toBeDefined();
@@ -155,7 +157,9 @@ test('examples/ssr production build + cairn start serves SSR HTML, assets, and h
   expect(cssRes.headers.get('content-type')).toContain('text/css');
 
   await page.goto(url);
-  await page.waitForFunction(() => document.documentElement.dataset['cairnHydrated'] === 'true');
+  await page.waitForFunction(
+    () => document.documentElement.dataset['frankenkitHydrated'] === 'true',
+  );
 
   await page.getByRole('button', { name: 'Count: 0' }).click();
   await expect(page.getByRole('button', { name: 'Count: 1' })).toBeVisible();

@@ -1,0 +1,50 @@
+{
+  "name": "@frankenkit/router",
+  "version": "0.1.0",
+  "description": "File-based routing primitives, URL matcher, and React router runtime for FrankenKit",
+  "license": "MIT",
+  "homepage": "https://github.com/azmil666/frankenkit#readme",
+  "bugs": {
+    "url": "https://github.com/azmil666/frankenkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azmil666/frankenkit.git",
+    "directory": "packages/frankenkit-router"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./scanner": {
+      "types": "./dist/scanner.d.ts",
+      "import": "./dist/scanner.js"
+    },
+    "./typegen": {
+      "types": "./dist/typegen.d.ts",
+      "import": "./dist/typegen.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@frankenkit/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

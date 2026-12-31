@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
-import { CairnRouter } from '@cairn/router';
-import routes from 'virtual:cairn/routes';
+import { FrankenKitRouter } from '@frankenkit/router';
+import routes from 'virtual:frankenkit/routes';
 
 export function App(): ReactElement {
-  return <CairnRouter manifest={routes.manifest} modules={routes.modules} />;
+  return <FrankenKitRouter manifest={routes.manifest} modules={routes.modules} />;
 }

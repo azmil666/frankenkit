@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Link, Outlet } from '@cairn/router';
+import { Link, Outlet } from '@frankenkit/router';
 
 export default function RootLayout(): ReactElement {
   return (

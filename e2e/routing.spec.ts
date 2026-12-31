@@ -2,10 +2,13 @@ import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { startDevServer, type CairnDevServer } from '../packages/cairn-vite/dist/index.js';
+import {
+  startDevServer,
+  type FrankenKitDevServer,
+} from '../packages/frankenkit-vite/dist/index.js';
 
 const tempDirs: string[] = [];
-const activeServers: CairnDevServer[] = [];
+const activeServers: FrankenKitDevServer[] = [];
 
 test.afterEach(async () => {
   await Promise.all(activeServers.splice(0).map((s) => s.close()));
@@ -15,24 +18,24 @@ test.afterEach(async () => {
 test('full browser routing, nested layouts, groups, error/not-found, history, and route HMR', async ({
   page,
 }) => {
-  const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-e2e-'));
+  const appDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-e2e-'));
   tempDirs.push(appDir);
 
   const exampleDir = path.resolve(import.meta.dirname, '../examples/basic');
   await cp(exampleDir, appDir, {
     recursive: true,
     filter: (src) =>
-      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.frankenkit'),
   });
   await symlink(path.join(exampleDir, 'node_modules'), path.join(appDir, 'node_modules'));
   await writeFile(
     path.join(appDir, 'vite.config.ts'),
-    `import { cairn } from '@cairn/vite';
+    `import { frankenkit } from '@frankenkit/vite';
     import { defineConfig } from 'vite';
-    import cairnConfig from './cairn.config.js';
+    import frankenkitConfig from './frankenkit.config.js';
     export default defineConfig({
       cacheDir: ${JSON.stringify(path.join(appDir, '.vite-cache'))},
-      plugins: [cairn({ config: cairnConfig })],
+      plugins: [frankenkit({ config: frankenkitConfig })],
     });\n`,
     'utf8',
   );
@@ -60,7 +63,7 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
   );
   await writeFile(
     path.join(appDir, 'app/routes/docs/_layout.tsx'),
-    `import { Outlet } from '@cairn/router';
+    `import { Outlet } from '@frankenkit/router';
     export default function DocsLayout() {
       return <div data-testid="docs-layout"><span>DocsSidebar</span><Outlet /></div>;
     }\n`,
@@ -68,7 +71,7 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
   );
   await writeFile(
     path.join(appDir, 'app/routes/docs/[slug].tsx'),
-    `import { useParams } from '@cairn/router';
+    `import { useParams } from '@frankenkit/router';
     export default function DocPage() {
       const params = useParams();
       return <h1 data-testid="doc-title">Doc:{params['slug']}</h1>;
@@ -77,7 +80,7 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
   );
   await writeFile(
     path.join(appDir, 'app/routes/(marketing)/_layout.tsx'),
-    `import { Outlet } from '@cairn/router';
+    `import { Outlet } from '@frankenkit/router';
     export default function MarketingLayout() {
       return <div data-testid="marketing-layout"><Outlet /></div>;
     }\n`,
@@ -102,17 +105,17 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
 
   // 1. Root route renders inside root _layout.tsx
   await page.goto(devServer.url);
-  await expect(page.getByRole('heading', { name: 'Cairn Basic Example' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'FrankenKit Basic Example' })).toBeVisible();
 
   // 2. Client-side <Link> navigation to /about
   await page.getByRole('link', { name: 'About' }).click();
   await expect(page).toHaveURL(/\/about$/);
-  await expect(page.getByRole('heading', { name: 'About Cairn' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'About FrankenKit' })).toBeVisible();
 
   // 3. Browser back & forward
   await page.goBack();
   await expect(page).toHaveURL(devServer.url);
-  await expect(page.getByRole('heading', { name: 'Cairn Basic Example' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'FrankenKit Basic Example' })).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL(/\/about$/);
 
@@ -146,9 +149,9 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
   });
   await page.goto(devServer.url);
   await viteConnected;
-  await expect(page.getByRole('heading', { name: 'Cairn Basic Example' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'FrankenKit Basic Example' })).toBeVisible();
   await page.evaluate(() => {
-    (window as Record<string, unknown>).__cairnHmrSession = 'alive';
+    (window as Record<string, unknown>).__frankenkitHmrSession = 'alive';
   });
 
   await writeFile(
@@ -158,11 +161,11 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
   );
   await writeFile(
     path.join(appDir, 'app/routes/index.tsx'),
-    `import { Link } from '@cairn/router';
+    `import { Link } from '@frankenkit/router';
     export default function HomePage() {
       return (
         <main>
-          <h1>Cairn Basic Example</h1>
+          <h1>FrankenKit Basic Example</h1>
           <Link to="/live">Go Live</Link>
         </main>
       );
@@ -178,7 +181,7 @@ test('full browser routing, nested layouts, groups, error/not-found, history, an
   }).toPass({ timeout: 8000 });
 
   const sessionMarker = await page.evaluate(
-    () => (window as Record<string, unknown>).__cairnHmrSession,
+    () => (window as Record<string, unknown>).__frankenkitHmrSession,
   );
   expect(sessionMarker).toBe('alive');
 

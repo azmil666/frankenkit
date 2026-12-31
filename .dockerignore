@@ -6,8 +6,8 @@ dist
 **/dist
 build
 **/build
-.cairn
-**/.cairn
+.frankenkit
+**/.frankenkit
 .react-router
 .tanstack
 .output

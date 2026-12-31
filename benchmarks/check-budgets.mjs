@@ -6,7 +6,7 @@ const benchmarksDir = import.meta.dirname;
 const repoRoot = path.resolve(benchmarksDir, '..');
 
 const { buildProject } = await import(
-  pathToFileURL(path.join(repoRoot, 'packages/cairn-vite/dist/index.js')).href
+  pathToFileURL(path.join(repoRoot, 'packages/frankenkit-vite/dist/index.js')).href
 );
 
 const configPath = path.join(benchmarksDir, 'bundle-budgets.json');

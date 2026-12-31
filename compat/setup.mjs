@@ -14,17 +14,17 @@ export async function ensureCompatLinks() {
       'Missing compat/node_modules. Run: pnpm --dir compat install --ignore-workspace',
     );
   }
-  const cairnScope = path.join(compatNm, '@cairn');
-  await mkdir(cairnScope, { recursive: true });
+  const frankenkitScope = path.join(compatNm, '@frankenkit');
+  await mkdir(frankenkitScope, { recursive: true });
   for (const pkg of ['core', 'router', 'server', 'react', 'node', 'vite', 'cli']) {
-    const dest = path.join(cairnScope, pkg);
+    const dest = path.join(frankenkitScope, pkg);
     if (!existsSync(dest)) {
-      await symlink(path.join(repoRoot, `packages/cairn-${pkg}`), dest, dirSymlinkType);
+      await symlink(path.join(repoRoot, `packages/frankenkit-${pkg}`), dest, dirSymlinkType);
     }
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await ensureCompatLinks();
-  console.log('Linked @cairn/* packages into compat/node_modules.');
+  console.log('Linked @frankenkit/* packages into compat/node_modules.');
 }

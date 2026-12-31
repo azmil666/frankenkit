@@ -1,4 +1,4 @@
-# Cairn Development Workflow
+# FrankenKit Development Workflow
 
 ## Toolchain Requirements
 
@@ -47,7 +47,7 @@ Run all commands from the repository root:
 
 ## Temporary Local Package Installation Limitation
 
-`create-cairn` and `cairn create` generate a `package.json` that references `@cairn/core`, `@cairn/router`, `@cairn/cli`, and `@cairn/vite` at `^0.1.0`. Because `@cairn/*` packages are not yet published to npm:
+`create-frankenkit` and `frankenkit create` generate a `package.json` that references `@frankenkit/core`, `@frankenkit/router`, `@frankenkit/cli`, and `@frankenkit/vite` at `^0.1.0`. Because `@frankenkit/*` packages are not yet published to npm:
 
-- Inside this monorepo, `examples/basic` and `examples/ssr` resolve `@cairn/*` via `workspace:*`.
-- Outside the monorepo (for example, when testing a newly scaffolded project in a temporary directory), `pnpm install` cannot fetch `@cairn/*` from the public npm registry yet. Pack `@cairn/core`, `@cairn/router`, `@cairn/cli`, and `@cairn/vite` (plus transitive workspace dependencies `@cairn/node`, `@cairn/server`, and `create-cairn`) with `pnpm pack` and point `pnpm.overrides` in the generated project's `package.json` to the local `.tgz` tarballs before running `pnpm install --ignore-workspace`.
+- Inside this monorepo, `examples/basic` and `examples/ssr` resolve `@frankenkit/*` via `workspace:*`.
+- Outside the monorepo (for example, when testing a newly scaffolded project in a temporary directory), `pnpm install` cannot fetch `@frankenkit/*` from the public npm registry yet. Pack `@frankenkit/core`, `@frankenkit/router`, `@frankenkit/cli`, and `@frankenkit/vite` (plus transitive workspace dependencies `@frankenkit/node`, `@frankenkit/server`, and `create-frankenkit`) with `pnpm pack` and point `pnpm.overrides` in the generated project's `package.json` to the local `.tgz` tarballs before running `pnpm install --ignore-workspace`.

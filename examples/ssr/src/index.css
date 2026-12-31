@@ -13,7 +13,7 @@ body {
   padding: 2rem;
 }
 
-.cairn-shell {
+.frankenkit-shell {
   max-width: 42rem;
   margin: 0 auto;
   background: #ffffff;
@@ -22,7 +22,7 @@ body {
   padding: 1.5rem;
 }
 
-.cairn-nav {
+.frankenkit-nav {
   display: flex;
   gap: 1rem;
   margin-bottom: 1.5rem;
@@ -30,7 +30,7 @@ body {
   padding-bottom: 0.75rem;
 }
 
-.cairn-counter {
+.frankenkit-counter {
   margin-top: 1rem;
   padding: 0.5rem 1rem;
   font: inherit;

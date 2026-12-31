@@ -7,38 +7,41 @@ import { expect, test } from '@playwright/test';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const ssrExampleDir = path.join(repoRoot, 'examples/ssr');
-const cliBin = path.join(repoRoot, 'packages/cairn-cli/dist/bin.js');
+const cliBin = path.join(repoRoot, 'packages/frankenkit-cli/dist/bin.js');
 
 const tempDirs: string[] = [];
 const spawnedChildren: ChildProcess[] = [];
 
 async function createNoJsActionApp(): Promise<string> {
-  const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-e2e-actions-native-'));
+  const appDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-e2e-actions-native-'));
   tempDirs.push(appDir);
 
   await cp(ssrExampleDir, appDir, {
     recursive: true,
     filter: (src) =>
-      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.frankenkit'),
   });
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
   const exampleNm = path.join(ssrExampleDir, 'node_modules');
   for (const entry of await readdir(exampleNm)) {
-    if (entry === '@cairn') continue;
+    if (entry === '@frankenkit') continue;
     await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
   }
-  const cairnScope = path.join(nmDir, '@cairn');
-  await mkdir(cairnScope, { recursive: true });
+  const frankenkitScope = path.join(nmDir, '@frankenkit');
+  await mkdir(frankenkitScope, { recursive: true });
   for (const pkg of ['core', 'router', 'vite', 'server', 'react', 'node', 'cli']) {
-    await symlink(path.join(repoRoot, `packages/cairn-${pkg}`), path.join(cairnScope, pkg));
+    await symlink(
+      path.join(repoRoot, `packages/frankenkit-${pkg}`),
+      path.join(frankenkitScope, pkg),
+    );
   }
 
   await writeFile(
     path.join(appDir, 'app/routes/index.tsx'),
-    `import { useLoaderData, type ActionArgs, type RouteComponentProps } from '@cairn/router';
-import { redirect } from '@cairn/server';
+    `import { useLoaderData, type ActionArgs, type RouteComponentProps } from '@frankenkit/router';
+import { redirect } from '@frankenkit/server';
 
 let submissions = 0;
 
@@ -76,7 +79,7 @@ export default function FormPage({
 
   await writeFile(
     path.join(appDir, 'app/routes/done.tsx'),
-    `import { useLoaderData, type LoaderArgs } from '@cairn/router';
+    `import { useLoaderData, type LoaderArgs } from '@frankenkit/router';
 
 export function loader({ url }: LoaderArgs) {
   return { name: url.searchParams.get('name') ?? '' };

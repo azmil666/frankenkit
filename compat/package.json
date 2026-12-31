@@ -1,13 +1,13 @@
 {
-  "name": "cairn-react-compat-fixture",
+  "name": "frankenkit-react-compat-fixture",
   "private": true,
   "type": "module",
   "scripts": {
     "setup": "node setup.mjs",
-    "typegen": "node ../packages/cairn-cli/bin/cairn.js typegen",
-    "build": "node ../packages/cairn-cli/bin/cairn.js build",
-    "dev": "node ../packages/cairn-cli/bin/cairn.js dev",
-    "start": "node ../packages/cairn-cli/bin/cairn.js start"
+    "typegen": "node ../packages/frankenkit-cli/bin/frankenkit.js typegen",
+    "build": "node ../packages/frankenkit-cli/bin/frankenkit.js build",
+    "dev": "node ../packages/frankenkit-cli/bin/frankenkit.js dev",
+    "start": "node ../packages/frankenkit-cli/bin/frankenkit.js start"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

@@ -1,13 +1,13 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/cairn-core" },
-    { "path": "packages/cairn-router" },
-    { "path": "packages/cairn-server" },
-    { "path": "packages/cairn-node" },
-    { "path": "packages/cairn-react" },
-    { "path": "packages/cairn-vite" },
-    { "path": "packages/create-cairn" },
-    { "path": "packages/cairn-cli" }
+    { "path": "packages/frankenkit-core" },
+    { "path": "packages/frankenkit-router" },
+    { "path": "packages/frankenkit-server" },
+    { "path": "packages/frankenkit-node" },
+    { "path": "packages/frankenkit-react" },
+    { "path": "packages/frankenkit-vite" },
+    { "path": "packages/create-frankenkit" },
+    { "path": "packages/frankenkit-cli" }
   ]
 }

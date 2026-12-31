@@ -44,18 +44,18 @@ const repoRoot = path.resolve(import.meta.dirname, '..');
 const isWin = process.platform === 'win32';
 const pnpmCmd = isWin ? 'pnpm.cmd' : 'pnpm';
 
-const PACKAGES = [
-  { dir: 'cairn-core', name: '@cairn/core' },
-  { dir: 'cairn-router', name: '@cairn/router' },
-  { dir: 'cairn-server', name: '@cairn/server' },
-  { dir: 'cairn-react', name: '@cairn/react' },
-  { dir: 'cairn-node', name: '@cairn/node' },
-  { dir: 'cairn-vite', name: '@cairn/vite' },
-  { dir: 'cairn-cli', name: '@cairn/cli' },
-  { dir: 'create-cairn', name: 'create-cairn' },
+export const PACKAGES = [
+  { dir: 'frankenkit-core', name: '@frankenkit/core' },
+  { dir: 'frankenkit-router', name: '@frankenkit/router' },
+  { dir: 'frankenkit-server', name: '@frankenkit/server' },
+  { dir: 'frankenkit-react', name: '@frankenkit/react' },
+  { dir: 'frankenkit-node', name: '@frankenkit/node' },
+  { dir: 'frankenkit-vite', name: '@frankenkit/vite' },
+  { dir: 'frankenkit-cli', name: '@frankenkit/cli' },
+  { dir: 'create-frankenkit', name: 'create-frankenkit' },
 ];
 
-const EXPECTED_REPO_URL = 'git+https://github.com/azmil666/cairn.git';
+const EXPECTED_REPO_URL = 'git+https://github.com/azmil666/frankenkit.git';
 
 /**
  * @param {unknown} condition
@@ -277,7 +277,7 @@ async function runCmd(cmd, args, cwd) {
 /**
  * @returns {Promise<number>}
  */
-async function getFreePort() {
+export async function getFreePort() {
   return new Promise((resolve, reject) => {
     const server = createNetServer();
     server.once('error', reject);
@@ -301,7 +301,7 @@ async function getFreePort() {
 /**
  * @returns {Promise<string>}
  */
-async function verifyManifests() {
+export async function verifyManifests() {
   let sharedVersion = '';
   for (const pkg of PACKAGES) {
     const manifestPath = path.join(repoRoot, 'packages', pkg.dir, 'package.json');
@@ -339,23 +339,23 @@ async function verifyManifests() {
     assert(manifest.engines?.node === '>=22.12.0', `${pkg.dir}: expected engines.node >=22.12.0`);
   }
 
-  const createCairnSrc = await readFile(
-    path.join(repoRoot, 'packages/create-cairn/src/index.ts'),
+  const createFrankenKitSrc = await readFile(
+    path.join(repoRoot, 'packages/create-frankenkit/src/index.ts'),
     'utf8',
   );
   const expectedRange = `^${sharedVersion}`;
   for (const dep of [
-    '@cairn/core',
-    '@cairn/router',
-    '@cairn/server',
-    '@cairn/react',
-    '@cairn/cli',
-    '@cairn/node',
-    '@cairn/vite',
+    '@frankenkit/core',
+    '@frankenkit/router',
+    '@frankenkit/server',
+    '@frankenkit/react',
+    '@frankenkit/cli',
+    '@frankenkit/node',
+    '@frankenkit/vite',
   ]) {
     assert(
-      createCairnSrc.includes(`'${dep}': '${expectedRange}'`),
-      `create-cairn template does not pin ${dep} to "${expectedRange}"`,
+      createFrankenKitSrc.includes(`'${dep}': '${expectedRange}'`),
+      `create-frankenkit template does not pin ${dep} to "${expectedRange}"`,
     );
   }
 
@@ -367,7 +367,7 @@ async function verifyManifests() {
  * @param {string} expectedVersion
  * @returns {Promise<Map<string, string>>}
  */
-async function packAndInspect(tarballsDir, expectedVersion) {
+export async function packAndInspect(tarballsDir, expectedVersion) {
   /** @type {Map<string, string>} */
   const tarballByPkg = new Map();
 
@@ -410,15 +410,18 @@ async function packAndInspect(tarballsDir, expectedVersion) {
       );
     }
 
-    if (pkg.name === '@cairn/cli') {
-      assert(entries.includes('package/bin/cairn.js'), '@cairn/cli: missing bin/cairn.js');
-      assert(entries.includes('package/dist/bin.js'), '@cairn/cli: missing dist/bin.js');
+    if (pkg.name === '@frankenkit/cli') {
+      assert(
+        entries.includes('package/bin/frankenkit.js'),
+        '@frankenkit/cli: missing bin/frankenkit.js',
+      );
+      assert(entries.includes('package/dist/bin.js'), '@frankenkit/cli: missing dist/bin.js');
     }
-    if (pkg.name === 'create-cairn') {
-      assert(entries.includes('package/dist/bin.js'), 'create-cairn: missing dist/bin.js');
+    if (pkg.name === 'create-frankenkit') {
+      assert(entries.includes('package/dist/bin.js'), 'create-frankenkit: missing dist/bin.js');
     }
-    if (pkg.name === '@cairn/vite') {
-      assert(entries.includes('package/client.d.ts'), '@cairn/vite: missing client.d.ts');
+    if (pkg.name === '@frankenkit/vite') {
+      assert(entries.includes('package/client.d.ts'), '@frankenkit/vite: missing client.d.ts');
     }
 
     const { stdout: packedRaw } = await runCmd(
@@ -471,16 +474,16 @@ async function addTarballOverrides(appDir, tarballByPkg) {
 /**
  * @param {string} appDir
  * @param {string} expectedVersion
- * @param {readonly string[]} expectedCairnPackages
+ * @param {readonly string[]} expectedFrankenKitPackages
  * @returns {Promise<void>}
  */
-async function assertIsolatedPackages(appDir, expectedVersion, expectedCairnPackages) {
-  const scopeDir = path.join(appDir, 'node_modules/@cairn');
+async function assertIsolatedPackages(appDir, expectedVersion, expectedFrankenKitPackages) {
+  const scopeDir = path.join(appDir, 'node_modules/@frankenkit');
   const installedDirs = (await readdir(scopeDir)).sort((a, b) => a.localeCompare(b, 'en'));
-  for (const expectedName of expectedCairnPackages) {
+  for (const expectedName of expectedFrankenKitPackages) {
     assert(
       installedDirs.includes(expectedName),
-      `Expected @cairn/${expectedName} in ${scopeDir}, found [${installedDirs.join(', ')}]`,
+      `Expected @frankenkit/${expectedName} in ${scopeDir}, found [${installedDirs.join(', ')}]`,
     );
   }
 
@@ -489,13 +492,13 @@ async function assertIsolatedPackages(appDir, expectedVersion, expectedCairnPack
     const stat = await lstat(pkgDir);
     assert(
       stat.isSymbolicLink() || stat.isDirectory(),
-      `Expected installed @cairn/${dirName} directory or store symlink`,
+      `Expected installed @frankenkit/${dirName} directory or store symlink`,
     );
 
     const realPkgJsonPath = await realpath(path.join(pkgDir, 'package.json'));
     assert(
       !realPkgJsonPath.startsWith(repoRoot),
-      `Expected standalone install outside monorepo for @cairn/${dirName}, but resolved to ${realPkgJsonPath}`,
+      `Expected standalone install outside monorepo for @frankenkit/${dirName}, but resolved to ${realPkgJsonPath}`,
     );
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
@@ -503,12 +506,12 @@ async function assertIsolatedPackages(appDir, expectedVersion, expectedCairnPack
       JSON.parse(await readFile(realPkgJsonPath, 'utf8'))
     );
     assert(
-      installedManifest.name === `@cairn/${dirName}`,
-      `Expected installed package name @cairn/${dirName}, got ${String(installedManifest.name)}`,
+      installedManifest.name === `@frankenkit/${dirName}`,
+      `Expected installed package name @frankenkit/${dirName}, got ${String(installedManifest.name)}`,
     );
     assert(
       installedManifest.version === expectedVersion,
-      `Expected installed @cairn/${dirName} version ${expectedVersion}, got ${String(installedManifest.version)}`,
+      `Expected installed @frankenkit/${dirName} version ${expectedVersion}, got ${String(installedManifest.version)}`,
     );
   }
 }
@@ -553,17 +556,17 @@ async function waitForListening(child) {
  * @returns {Promise<void>}
  */
 async function verifyConsumers(tmpRoot, tarballByPkg, expectedVersion) {
-  const createCairnTgz = tarballByPkg.get('create-cairn');
-  assert(createCairnTgz, 'Missing create-cairn tarball');
+  const createFrankenKitTgz = tarballByPkg.get('create-frankenkit');
+  assert(createFrankenKitTgz, 'Missing create-frankenkit tarball');
 
-  const unpackedCreate = path.join(tmpRoot, 'create-cairn-unpacked');
+  const unpackedCreate = path.join(tmpRoot, 'create-frankenkit-unpacked');
   await mkdir(unpackedCreate, { recursive: true });
-  await runCmd('tar', ['-xzf', createCairnTgz, '-C', unpackedCreate], repoRoot);
-  const createCairnBin = path.join(unpackedCreate, 'package/dist/bin.js');
+  await runCmd('tar', ['-xzf', createFrankenKitTgz, '-C', unpackedCreate], repoRoot);
+  const createFrankenKitBin = path.join(unpackedCreate, 'package/dist/bin.js');
 
   // 1. Standalone SPA consumer
   const spaDir = path.join(tmpRoot, 'spa-consumer');
-  await runCmd(process.execPath, [createCairnBin, spaDir], tmpRoot);
+  await runCmd(process.execPath, [createFrankenKitBin, spaDir], tmpRoot);
   await addTarballOverrides(spaDir, tarballByPkg);
   await runCmd(pnpmCmd, ['install', '--ignore-workspace'], spaDir);
   await assertIsolatedPackages(spaDir, expectedVersion, ['core', 'router', 'cli', 'vite']);
@@ -583,7 +586,7 @@ async function verifyConsumers(tmpRoot, tarballByPkg, expectedVersion) {
 
   // 2. Standalone SSR consumer
   const ssrDir = path.join(tmpRoot, 'ssr-consumer');
-  await runCmd(process.execPath, [createCairnBin, ssrDir, '--ssr'], tmpRoot);
+  await runCmd(process.execPath, [createFrankenKitBin, ssrDir, '--ssr'], tmpRoot);
   await addTarballOverrides(ssrDir, tarballByPkg);
   await runCmd(pnpmCmd, ['install', '--ignore-workspace'], ssrDir);
   await assertIsolatedPackages(ssrDir, expectedVersion, [
@@ -600,7 +603,7 @@ async function verifyConsumers(tmpRoot, tarballByPkg, expectedVersion) {
   await runCmd(pnpmCmd, ['build'], ssrDir);
 
   const port = await getFreePort();
-  const cliEntry = path.join(ssrDir, 'node_modules/@cairn/cli/bin/cairn.js');
+  const cliEntry = path.join(ssrDir, 'node_modules/@frankenkit/cli/bin/frankenkit.js');
   const child = spawn(process.execPath, [cliEntry, 'start'], {
     cwd: ssrDir,
     env: {
@@ -618,7 +621,7 @@ async function verifyConsumers(tmpRoot, tarballByPkg, expectedVersion) {
     const homeRes = await fetch(baseUrl);
     assert(homeRes.status === 200, `Expected GET / 200, got ${String(homeRes.status)}`);
     const homeHtml = await homeRes.text();
-    assert(homeHtml.includes('__CAIRN_DATA__'), 'SSR HTML missing __CAIRN_DATA__');
+    assert(homeHtml.includes('__FRANKENKIT_DATA__'), 'SSR HTML missing __FRANKENKIT_DATA__');
 
     const jsMatch = homeHtml.match(/src="(\/assets\/[^"]+\.js)"/);
     assert(jsMatch?.[1], 'SSR HTML missing client script tag');
@@ -664,7 +667,7 @@ async function main() {
   const version = await verifyManifests();
   console.log(`✓ Verified 8 lockstep package manifests at v${version}`);
 
-  const tmpRoot = await mkdtemp(path.join(tmpdir(), 'cairn-pack-verify-'));
+  const tmpRoot = await mkdtemp(path.join(tmpdir(), 'frankenkit-pack-verify-'));
   const tarballsDir = path.join(tmpRoot, 'tarballs');
   await mkdir(tarballsDir, { recursive: true });
 

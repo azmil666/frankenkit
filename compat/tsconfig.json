@@ -8,7 +8,7 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "@cairn/vite/client"]
+    "types": ["vite/client", "@frankenkit/vite/client"]
   },
-  "include": ["src", "app", ".cairn/types"]
+  "include": ["src", "app", ".frankenkit/types"]
 }

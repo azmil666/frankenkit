@@ -24,7 +24,7 @@ export function CompatDialog() {
         >
           <Dialog.Title>Radix Dialog Portal</Dialog.Title>
           <Dialog.Description id="compat-dialog-desc">
-            Rendered inside a Radix Portal after Cairn SSR hydration.
+            Rendered inside a Radix Portal after FrankenKit SSR hydration.
           </Dialog.Description>
           <Dialog.Close asChild>
             <button type="button" data-testid="dialog-close" aria-label="Close dialog">

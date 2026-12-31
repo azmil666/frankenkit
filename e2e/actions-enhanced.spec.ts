@@ -7,32 +7,35 @@ import { expect, test } from '@playwright/test';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const ssrExampleDir = path.join(repoRoot, 'examples/ssr');
-const cliBin = path.join(repoRoot, 'packages/cairn-cli/dist/bin.js');
+const cliBin = path.join(repoRoot, 'packages/frankenkit-cli/dist/bin.js');
 
 const tempDirs: string[] = [];
 const spawnedChildren: ChildProcess[] = [];
 
 async function createEnhancedActionApp(): Promise<string> {
-  const appDir = await mkdtemp(path.join(tmpdir(), 'cairn-e2e-actions-enhanced-'));
+  const appDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-e2e-actions-enhanced-'));
   tempDirs.push(appDir);
 
   await cp(ssrExampleDir, appDir, {
     recursive: true,
     filter: (src) =>
-      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.cairn'),
+      !src.includes('node_modules') && !src.includes('dist') && !src.includes('.frankenkit'),
   });
 
   const nmDir = path.join(appDir, 'node_modules');
   await mkdir(nmDir, { recursive: true });
   const exampleNm = path.join(ssrExampleDir, 'node_modules');
   for (const entry of await readdir(exampleNm)) {
-    if (entry === '@cairn') continue;
+    if (entry === '@frankenkit') continue;
     await symlink(path.join(exampleNm, entry), path.join(nmDir, entry));
   }
-  const cairnScope = path.join(nmDir, '@cairn');
-  await mkdir(cairnScope, { recursive: true });
+  const frankenkitScope = path.join(nmDir, '@frankenkit');
+  await mkdir(frankenkitScope, { recursive: true });
   for (const pkg of ['core', 'router', 'vite', 'server', 'react', 'node', 'cli']) {
-    await symlink(path.join(repoRoot, `packages/cairn-${pkg}`), path.join(cairnScope, pkg));
+    await symlink(
+      path.join(repoRoot, `packages/frankenkit-${pkg}`),
+      path.join(frankenkitScope, pkg),
+    );
   }
 
   await writeFile(
@@ -43,8 +46,8 @@ async function createEnhancedActionApp(): Promise<string> {
   useLoaderData,
   useNavigation,
   type ActionArgs,
-} from '@cairn/router';
-import { redirect } from '@cairn/server';
+} from '@frankenkit/router';
+import { redirect } from '@frankenkit/server';
 
 let serverCount = 0;
 
@@ -107,7 +110,7 @@ export default function EnhancedFormPage() {
 
   await writeFile(
     path.join(appDir, 'app/routes/done.tsx'),
-    `import { useLoaderData, type LoaderArgs } from '@cairn/router';
+    `import { useLoaderData, type LoaderArgs } from '@frankenkit/router';
 
 export function loader({ url }: LoaderArgs) {
   return { name: url.searchParams.get('name') ?? '' };
@@ -227,7 +230,7 @@ for (const mode of ['dev', 'start'] as const) {
 
     const dataPostUrls: string[] = [];
     page.on('request', (req) => {
-      if (req.url().includes('__cairn/data') && req.method() === 'POST') {
+      if (req.url().includes('__frankenkit/data') && req.method() === 'POST') {
         dataPostUrls.push(req.url());
       }
     });
@@ -238,10 +241,10 @@ for (const mode of ['dev', 'start'] as const) {
 
     // Marker to prove no full document reload occurs across enhanced submissions & redirect
     await page.evaluate(() => {
-      (window as unknown as { __cairnNoReload?: boolean }).__cairnNoReload = true;
+      (window as unknown as { __frankenkitNoReload?: boolean }).__frankenkitNoReload = true;
     });
 
-    // 1. Empty submit -> 422 validation response via __cairn/data, useActionData() updated, count stays 0
+    // 1. Empty submit -> 422 validation response via __frankenkit/data, useActionData() updated, count stays 0
     await page.getByTestId('save-btn').click();
     await expect(page.getByTestId('form-error')).toHaveText('Name required');
     await expect(page.getByTestId('loader-count')).toHaveText('Count:0');
@@ -255,7 +258,7 @@ for (const mode of ['dev', 'start'] as const) {
     await expect(page.getByTestId('loader-count')).toHaveText('Count:1');
     expect(
       await page.evaluate(
-        () => (window as unknown as { __cairnNoReload?: boolean }).__cairnNoReload,
+        () => (window as unknown as { __frankenkitNoReload?: boolean }).__frankenkitNoReload,
       ),
     ).toBe(true);
 
@@ -266,7 +269,7 @@ for (const mode of ['dev', 'start'] as const) {
     expect(page.url()).toBe(`${url}/done?name=Grace`);
     expect(
       await page.evaluate(
-        () => (window as unknown as { __cairnNoReload?: boolean }).__cairnNoReload,
+        () => (window as unknown as { __frankenkitNoReload?: boolean }).__frankenkitNoReload,
       ),
     ).toBe(true);
   });

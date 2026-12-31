@@ -3,7 +3,7 @@ dist/
 build/
 coverage/
 test-results/
-.cairn/
+.frankenkit/
 .react-router/
 .tanstack/
 .output/

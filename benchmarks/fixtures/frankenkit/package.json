@@ -1,0 +1,10 @@
+{
+  "name": "bench-frankenkit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "frankenkit dev",
+    "build": "frankenkit typegen && frankenkit build",
+    "start": "frankenkit start"
+  }
+}

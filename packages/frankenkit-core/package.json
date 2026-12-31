@@ -1,0 +1,32 @@
+{
+  "name": "@frankenkit/core",
+  "version": "0.1.0",
+  "description": "Core types, configuration helpers, and invariants for FrankenKit",
+  "license": "MIT",
+  "homepage": "https://github.com/azmil666/frankenkit#readme",
+  "bugs": {
+    "url": "https://github.com/azmil666/frankenkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azmil666/frankenkit.git",
+    "directory": "packages/frankenkit-core"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
