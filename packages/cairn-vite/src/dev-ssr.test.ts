@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { normalizePath, type DevEnvironment, type EnvironmentModuleNode } from 'vite';
+import { collectDevCssForFiles } from './dev-ssr.js';
 import { startDevServer, type CairnDevServer } from './index.js';
 
 const tempDirs: string[] = [];
@@ -864,5 +866,37 @@ export default defineConfig({
     expect(nonApiOptions.headers.get('access-control-allow-origin')).toBe(
       'https://allowed.example',
     );
+  });
+
+  it('normalizes file paths with forward slashes when querying Vite moduleGraph for dev CSS', () => {
+    const inputPath = path.join('app', 'routes', '_layout.tsx');
+    const expectedKey = normalizePath(path.resolve(inputPath));
+
+    const cssNode = {
+      file: normalizePath(path.resolve('app/routes/layout.css')),
+      url: '/app/routes/layout.css',
+      importedModules: new Set<EnvironmentModuleNode>(),
+    } as unknown as EnvironmentModuleNode;
+
+    const layoutNode = {
+      file: expectedKey,
+      url: '/app/routes/_layout.tsx',
+      importedModules: new Set<EnvironmentModuleNode>([cssNode]),
+    } as unknown as EnvironmentModuleNode;
+
+    const queriedKeys: string[] = [];
+    const mockEnv = {
+      moduleGraph: {
+        getModulesByFile(file: string) {
+          queriedKeys.push(file);
+          return file === expectedKey ? new Set([layoutNode]) : undefined;
+        },
+      },
+    } as unknown as DevEnvironment;
+
+    const cssUrls = collectDevCssForFiles(mockEnv, [inputPath], '/app/');
+    expect(queriedKeys).toEqual([expectedKey]);
+    expect(queriedKeys[0]).not.toContain('\\');
+    expect(cssUrls).toEqual(['/app/app/routes/layout.css']);
   });
 });

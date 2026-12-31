@@ -24,6 +24,7 @@ import {
 } from '@cairn/server';
 import {
   isRunnableDevEnvironment,
+  normalizePath,
   type Connect,
   type DevEnvironment,
   type EnvironmentModuleNode,
@@ -72,7 +73,7 @@ export function collectDevCssForFiles(
   }
 
   for (const file of files) {
-    const mods = env.moduleGraph.getModulesByFile(path.resolve(file));
+    const mods = env.moduleGraph.getModulesByFile(normalizePath(path.resolve(file)));
     if (!mods) {
       continue;
     }
