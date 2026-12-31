@@ -15,7 +15,7 @@ import {
   validateApiRouteCsrfExport,
 } from './boundary.js';
 import { assertSafeOutDir } from './config.js';
-import { createDevSsrMiddleware } from './dev-ssr.js';
+import { createDevApiOptionsMiddleware, createDevSsrMiddleware } from './dev-ssr.js';
 import { buildClientAssetManifest, resolveAssetUrl } from './manifest.js';
 import { stripClientRouteModule, type AstNode } from './route-strip.js';
 import {
@@ -492,6 +492,10 @@ export function cairn(options?: CairnVitePluginOptions): Plugin[] {
         const ssrMiddleware = createDevSsrMiddleware(server, {
           projectRoot,
           routesDirAbsolute,
+        });
+        server.middlewares.stack.unshift({
+          route: '',
+          handle: createDevApiOptionsMiddleware(server, ssrMiddleware),
         });
         return () => {
           server.middlewares.use(ssrMiddleware);

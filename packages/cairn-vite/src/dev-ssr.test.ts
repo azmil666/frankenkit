@@ -705,4 +705,142 @@ export default function Boom() {
       status: 500,
     });
   });
+
+  it('executes API routes and middleware with identical semantics in SSR dev and production build', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/_middleware.ts'),
+      `import type { CairnMiddleware } from '@cairn/router';
+export const middleware: CairnMiddleware = async (ctx, next) => {
+  ctx.locals['tag'] = 'mw-active';
+  const res = await next();
+  const out = new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: new Headers(res.headers),
+  });
+  out.headers.set('x-mw-tag', String(ctx.locals['tag']));
+  return out;
+};
+export default middleware;
+`,
+    );
+    await mkdir(path.join(appDir, 'app/routes/api/users/[id]'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/api/users/[id]/route.ts'),
+      `export async function GET({ params, locals }: { params: Record<string, string>; locals: Record<string, unknown> }) {
+  return Response.json({ id: params['id'], tag: locals['tag'] });
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const devOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+    const devGet = await fetch(`${devOrigin}/api/users/ada`);
+    expect(devGet.status).toBe(200);
+    expect(devGet.headers.get('x-mw-tag')).toBe('mw-active');
+    expect(await devGet.json()).toEqual({ id: 'ada', tag: 'mw-active' });
+
+    const devOptions = await fetch(`${devOrigin}/api/users/ada`, { method: 'OPTIONS' });
+    expect(devOptions.status).toBe(204);
+    expect(devOptions.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+
+    const devHead = await fetch(`${devOrigin}/api/users/ada`, { method: 'HEAD' });
+    expect(devHead.status).toBe(200);
+    expect(await devHead.text()).toBe('');
+
+    const dev405 = await fetch(`${devOrigin}/api/users/ada`, {
+      method: 'POST',
+      headers: { origin: devOrigin, 'sec-fetch-site': 'same-origin' },
+    });
+    expect(dev405.status).toBe(405);
+    expect(dev405.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+
+    await devServer.close();
+
+    // Production parity via buildProject() + createCairnHandler()
+    const { buildProject } = await import('./build.js');
+    const { createCairnHandler } = await import('@cairn/server');
+    const prod = await buildProject({ root: appDir, logLevel: 'silent' });
+    const serverMod = (await import(prod.serverEntry ?? '')) as {
+      default: Parameters<typeof createCairnHandler>[0];
+    };
+    const handler = createCairnHandler(serverMod.default);
+
+    const prodGet = await handler(new Request('http://localhost/api/users/ada'));
+    expect(prodGet.status).toBe(200);
+    expect(prodGet.headers.get('x-mw-tag')).toBe('mw-active');
+    expect(await prodGet.json()).toEqual({ id: 'ada', tag: 'mw-active' });
+
+    const prodOptions = await handler(
+      new Request('http://localhost/api/users/ada', { method: 'OPTIONS' }),
+    );
+    expect(prodOptions.status).toBe(204);
+    expect(prodOptions.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+  });
+
+  it('routes API OPTIONS to Cairn even when user explicitly configures Vite server.cors', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true });
+    await writeFile(
+      path.join(appDir, 'vite.config.ts'),
+      `import { cairn } from '@cairn/vite';
+import { defineConfig } from 'vite';
+import cairnConfig from './cairn.config.js';
+
+export default defineConfig({
+  plugins: [cairn({ config: cairnConfig })],
+  server: {
+    cors: {
+      origin: 'https://allowed.example',
+    },
+  },
+  optimizeDeps: {
+    noDiscovery: true,
+  },
+});
+`,
+    );
+    await mkdir(path.join(appDir, 'app/routes/api/health'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/api/health/route.ts'),
+      `export function GET() {
+  return Response.json({ ok: true });
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const devOrigin = `http://${devServer.host}:${String(devServer.port)}`;
+
+    const apiOptions = await fetch(`${devOrigin}/api/health`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://allowed.example' },
+    });
+    expect(apiOptions.status).toBe(204);
+    expect(apiOptions.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+    expect(apiOptions.headers.get('access-control-allow-origin')).toBeNull();
+
+    const nonApiOptions = await fetch(`${devOrigin}/about`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://allowed.example' },
+    });
+    expect(nonApiOptions.status).toBe(204);
+    expect(nonApiOptions.headers.get('access-control-allow-origin')).toBe(
+      'https://allowed.example',
+    );
+  });
 });

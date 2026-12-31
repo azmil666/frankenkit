@@ -7,9 +7,9 @@ import {
   type CairnSecurityConfig,
 } from '@cairn/core';
 import {
+  matchApiRoute,
   matchRoutes,
   normalizeBase,
-  normalizePathname,
   stripBase,
   type ApiRouteDefinition,
   type RouteMatchResult,
@@ -127,52 +127,6 @@ function getMatchedRouteFiles(
   return files;
 }
 
-function hasMatchingApiRoute(
-  apiRoutes: readonly ApiRouteDefinition[] | undefined,
-  pathname: string,
-): boolean {
-  if (!apiRoutes || apiRoutes.length === 0) {
-    return false;
-  }
-  const normalized = normalizePathname(pathname);
-  const rawSegments = normalized === '/' ? [] : normalized.slice(1).split('/');
-  for (const apiRoute of apiRoutes) {
-    let i = 0;
-    let matched = true;
-    for (const seg of apiRoute.segments) {
-      if (seg.kind === 'catch-all') {
-        if (i >= rawSegments.length) {
-          matched = false;
-        } else {
-          i = rawSegments.length;
-        }
-        break;
-      }
-      const raw = rawSegments[i];
-      if (raw === undefined) {
-        matched = false;
-        break;
-      }
-      let decoded: string;
-      try {
-        decoded = decodeURIComponent(raw);
-      } catch {
-        matched = false;
-        break;
-      }
-      if (seg.kind === 'static' && decoded !== seg.value) {
-        matched = false;
-        break;
-      }
-      i++;
-    }
-    if (matched && i === rawSegments.length) {
-      return true;
-    }
-  }
-  return false;
-}
-
 async function warmupSsrModules(match: RouteMatchResult, build: CairnServerBuild): Promise<void> {
   const loaders: Array<Promise<unknown>> = [];
   for (const layoutId of match.layoutIds) {
@@ -280,6 +234,56 @@ export interface DevSsrMiddlewareOptions {
 }
 
 /**
+ * Intercepts `OPTIONS` requests targeting Cairn API routes before Vite's built-in
+ * CORS middleware can short-circuit them with an empty `204` response.
+ */
+export function createDevApiOptionsMiddleware(
+  server: ViteDevServer,
+  ssrMiddleware: Connect.NextHandleFunction,
+): Connect.NextHandleFunction {
+  return (req, res, next) => {
+    if ((req.method ?? 'GET').toUpperCase() !== 'OPTIONS') {
+      next();
+      return;
+    }
+
+    const ssrEnv = server.environments.ssr;
+    if (!isRunnableDevEnvironment(ssrEnv)) {
+      next();
+      return;
+    }
+
+    const rawPath = req.originalUrl ?? req.url ?? '/';
+    if (rawPath.startsWith('//') || rawPath.includes('\\')) {
+      next();
+      return;
+    }
+
+    void (async () => {
+      try {
+        const serverEntryMod = await ssrEnv.runner.import<{
+          default?: CairnServerBuild;
+          serverRoutes?: { readonly apiRoutes?: readonly ApiRouteDefinition[] };
+        }>(VIRTUAL_SERVER_ENTRY_ID);
+        const baseBuild = serverEntryMod.default;
+        const pathname = new URL(rawPath, 'http://localhost').pathname;
+        const stripped = stripBase(pathname, normalizeBase(baseBuild?.base));
+        if (
+          stripped !== undefined &&
+          matchApiRoute(serverEntryMod.serverRoutes?.apiRoutes ?? [], stripped) !== undefined
+        ) {
+          ssrMiddleware(req, res, next);
+          return;
+        }
+      } catch {
+        // Fall through to Vite's normal middleware chain on parse/import errors.
+      }
+      next();
+    })();
+  };
+}
+
+/**
  * Creates a Connect middleware that executes Cairn SSR requests through Vite 8's
  * `RunnableDevEnvironment`, collecting route/layout CSS from `EnvironmentModuleGraph`
  * to prevent FOUC and injecting Vite's dev HMR scripts.
@@ -328,7 +332,8 @@ export function createDevSsrMiddleware(
 
         const isApiRequest =
           strippedPathname !== undefined &&
-          hasMatchingApiRoute(serverEntryMod.serverRoutes?.apiRoutes, strippedPathname);
+          matchApiRoute(serverEntryMod.serverRoutes?.apiRoutes ?? [], strippedPathname) !==
+            undefined;
 
         if (strippedPathname !== undefined && !isApiRequest) {
           const match = matchRoutes(baseBuild.manifest, strippedPathname);

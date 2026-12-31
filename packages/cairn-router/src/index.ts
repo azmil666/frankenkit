@@ -20,10 +20,12 @@ export {
 export { href, normalizeBase, prependBase, stripBase } from './href.js';
 export {
   compareRoutes,
+  matchApiRoute,
   matchRoutes,
   normalizePathname,
   normalizeRoutePath,
   sortRoutes,
+  type ApiRouteMatchResult,
 } from './matcher.js';
 export { createRouter, formatLocationUrl, parseLocationString } from './router.js';
 export type {

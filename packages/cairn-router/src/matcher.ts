@@ -1,5 +1,6 @@
 import { invariant } from '@cairn/core';
 import type {
+  ApiRouteDefinition,
   RouteDefinition,
   RouteManifest,
   RouteMatchResult,
@@ -262,4 +263,42 @@ export function matchRoutes(
   }
 
   return resolveNotFoundMatch(manifest, pathname);
+}
+
+/**
+ * Result of matching a URL pathname against discovered API route definitions.
+ */
+export interface ApiRouteMatchResult {
+  readonly route: ApiRouteDefinition;
+  readonly params: Readonly<Record<string, string>>;
+  readonly pathname: string;
+}
+
+/**
+ * Matches a URL pathname against discovered API route definitions deterministically.
+ */
+export function matchApiRoute(
+  apiRoutes: readonly ApiRouteDefinition[],
+  rawUrl: string,
+): ApiRouteMatchResult | undefined {
+  if (apiRoutes.length === 0) {
+    return undefined;
+  }
+  const pathname = normalizePathname(rawUrl);
+  const decodedSegments = decodePathSegments(pathname);
+  if (!decodedSegments) {
+    return undefined;
+  }
+  const sorted = sortRoutes(apiRoutes);
+  for (const route of sorted) {
+    const params = matchSegments(route.segments, decodedSegments);
+    if (params !== undefined) {
+      return {
+        route,
+        params,
+        pathname,
+      };
+    }
+  }
+  return undefined;
 }
