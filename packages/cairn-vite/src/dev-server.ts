@@ -52,6 +52,7 @@ async function createAndListenViteServer(
   hostOverride: string | undefined,
   portOverride: number | undefined,
   closeSignal: AbortSignal,
+  onConfigureServer?: (server: ViteDevServer) => void,
 ): Promise<ActiveViteInstance> {
   const requestedHost = hostOverride ?? loaded.config.server.host;
   const requestedPort = portOverride ?? loaded.config.server.port;
@@ -91,6 +92,7 @@ async function createAndListenViteServer(
         resolveReady?.();
       };
       server.watcher.once('ready', onReadyRef);
+      onConfigureServer?.(server);
     },
     closeServer() {
       serverClosed = true;
@@ -193,6 +195,9 @@ export async function startDevServer(options?: StartDevServerOptions): Promise<C
     options?.host,
     options?.port,
     closeController.signal,
+    (server) => {
+      attachConfigWatcher(server, initialLoaded.configFile);
+    },
   );
 
   const elapsedMs = Math.round(performance.now() - startTime);
@@ -247,8 +252,10 @@ export async function startDevServer(options?: StartDevServerOptions): Promise<C
         options?.host,
         options?.port,
         closeController.signal,
+        (server) => {
+          attachConfigWatcher(server, nextLoaded.configFile);
+        },
       );
-      attachConfigWatcher(active.viteServer, nextLoaded.configFile);
       await active.waitForWatcherReady();
       log(`Reloaded Cairn dev server -> ${active.url}`);
     } catch (error: unknown) {
@@ -308,7 +315,6 @@ export async function startDevServer(options?: StartDevServerOptions): Promise<C
     });
   }
 
-  attachConfigWatcher(active.viteServer, initialLoaded.configFile);
   await active.waitForWatcherReady();
 
   const onSignal = (): void => {

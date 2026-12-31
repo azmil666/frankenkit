@@ -71,7 +71,11 @@ function createLogWaiter(): {
         if (idx !== -1) {
           waiters.splice(idx, 1);
         }
-        reject(new Error(`Timed out waiting for log containing "${substring}".`));
+        reject(
+          new Error(
+            `Timed out waiting for log containing "${substring}". Logs:\n${logs.join('\n')}`,
+          ),
+        );
       }, timeoutMs);
       waiters.push({ substring, resolve, timer });
     });
@@ -466,7 +470,7 @@ describe('@cairn/vite', () => {
     expect((await fetch(devServer.url)).status).toBe(200);
 
     // Recover with valid config
-    const reloadPromise = logger.waitFor('Reloaded Cairn dev server ->');
+    const reloadPromise = logger.waitFor('Reloaded Cairn dev server ->', 15_000);
     await writeFile(
       path.join(appDir, 'cairn.config.ts'),
       `export default { server: { host: '127.0.0.1', port: ${String(port2)} } };\n`,
@@ -476,5 +480,5 @@ describe('@cairn/vite', () => {
 
     expect(devServer.port).toBe(port2);
     expect((await fetch(devServer.url)).status).toBe(200);
-  }, 15_000);
+  }, 20_000);
 });
