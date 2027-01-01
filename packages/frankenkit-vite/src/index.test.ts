@@ -158,8 +158,28 @@ function waitForHmrUpdate(
   });
 }
 
+async function waitForDepsOptimizer(devServer: FrankenKitDevServer): Promise<void> {
+  const depsOptimizer = devServer.viteServer.environments['client'].depsOptimizer;
+  if (!depsOptimizer) {
+    return;
+  }
+  await depsOptimizer.scanProcessing;
+  const discovered = Object.values(depsOptimizer.metadata.discovered);
+  const pending = discovered
+    .map((dep) => dep.processing)
+    .filter((p): p is Promise<void> => p !== undefined);
+  if (pending.length > 0) {
+    await Promise.allSettled(pending);
+  }
+}
+
 afterEach(async () => {
-  await Promise.all(activeServers.splice(0).map((s) => s.close()));
+  await Promise.all(
+    activeServers.splice(0).map(async (s) => {
+      await waitForDepsOptimizer(s);
+      await s.close();
+    }),
+  );
   await Promise.all(
     tempDirs
       .splice(0)
@@ -344,6 +364,10 @@ describe('@frankenkit/vite', () => {
     expect(initialRes.status).toBe(200);
 
     const oldViteServer = devServer.viteServer;
+    // Wait for initial Rolldown dep pre-bundling to finish before reload calls
+    // previousServer.close(), because Vite 8's cancel() removes deps_temp_* synchronously
+    // while Rolldown may still be writing react-dom_client.js on Windows.
+    await waitForDepsOptimizer(devServer);
     const reloadPromise = logger.waitFor('Reloaded FrankenKit dev server ->');
 
     await writeFile(
@@ -447,6 +471,7 @@ describe('@frankenkit/vite', () => {
     });
     activeServers.push(devServer);
 
+    await waitForDepsOptimizer(devServer);
     const reloadPromise = logger.waitFor('Reloaded FrankenKit dev server ->');
 
     await writeFile(
@@ -506,6 +531,7 @@ describe('@frankenkit/vite', () => {
     expect((await fetch(devServer.url)).status).toBe(200);
 
     // Recover with valid config
+    await waitForDepsOptimizer(devServer);
     const reloadPromise = logger.waitFor('Reloaded FrankenKit dev server ->', 15_000);
     await writeFile(
       path.join(appDir, 'frankenkit.config.ts'),
