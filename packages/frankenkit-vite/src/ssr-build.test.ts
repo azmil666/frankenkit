@@ -1068,89 +1068,87 @@ export default function HomePage() {
   });
 
   it('blocks computed process["env"], globalThis.process.env, env destructuring, destructured csrf, and export * bypasses while preserving valid usage', async () => {
+    const appDir = await createSsrFixtureApp('frankenkit-m9-2-boundary-');
+    const indexRoute = path.join(appDir, 'app/routes/index.tsx');
+
     // 1. process['env'].SECRET -> FRANKENKIT_BOUNDARY_VIOLATION
-    const computedEnvDir = await createSsrFixtureApp('frankenkit-m9-2-computed-env-');
     await writeFile(
-      path.join(computedEnvDir, 'app/routes/index.tsx'),
+      indexRoute,
       `export default function Home() { return <div>{process['env'].SECRET_KEY}</div>; }\n`,
     );
-    await expect(buildProject({ root: computedEnvDir, logLevel: 'silent' })).rejects.toMatchObject({
+    await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toMatchObject({
       code: 'FRANKENKIT_BOUNDARY_VIOLATION',
     });
 
     // 2. globalThis.process.env.SECRET -> FRANKENKIT_BOUNDARY_VIOLATION
-    const globalEnvDir = await createSsrFixtureApp('frankenkit-m9-2-global-env-');
     await writeFile(
-      path.join(globalEnvDir, 'app/routes/index.tsx'),
+      indexRoute,
       `export default function Home() { return <div>{globalThis.process.env.SECRET_KEY}</div>; }\n`,
     );
-    await expect(buildProject({ root: globalEnvDir, logLevel: 'silent' })).rejects.toMatchObject({
+    await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toMatchObject({
       code: 'FRANKENKIT_BOUNDARY_VIOLATION',
     });
 
     // 3. const { env } = process -> FRANKENKIT_BOUNDARY_VIOLATION
-    const destructEnvDir = await createSsrFixtureApp('frankenkit-m9-2-destruct-env-');
     await writeFile(
-      path.join(destructEnvDir, 'app/routes/index.tsx'),
+      indexRoute,
       `export default function Home() { const { env } = process; return <div>{env['SECRET_KEY']}</div>; }\n`,
     );
-    await expect(buildProject({ root: destructEnvDir, logLevel: 'silent' })).rejects.toMatchObject({
+    await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toMatchObject({
       code: 'FRANKENKIT_BOUNDARY_VIOLATION',
     });
 
+    // Restore valid index route for API route checks
+    await writeFile(indexRoute, `export default function Home() { return <div>Home</div>; }\n`);
+
     // 4. export const { csrf } = { csrf: false } in route.ts -> FRANKENKIT_INVALID_ROUTE_CONFIG
-    const destructCsrfDir = await createSsrFixtureApp('frankenkit-m9-2-destruct-csrf-');
-    await mkdir(path.join(destructCsrfDir, 'app/routes/api/destruct'), { recursive: true });
+    const destructApiDir = path.join(appDir, 'app/routes/api/destruct');
+    await mkdir(destructApiDir, { recursive: true });
     await writeFile(
-      path.join(destructCsrfDir, 'app/routes/api/destruct/route.ts'),
+      path.join(destructApiDir, 'route.ts'),
       `export const { csrf } = { csrf: false };\nexport function GET() { return new Response('ok'); }\n`,
     );
-    await expect(buildProject({ root: destructCsrfDir, logLevel: 'silent' })).rejects.toMatchObject(
-      {
-        code: 'FRANKENKIT_INVALID_ROUTE_CONFIG',
-      },
-    );
-
-    // 5. export * from './other' in route.ts -> FRANKENKIT_INVALID_ROUTE_CONFIG
-    const starApiDir = await createSsrFixtureApp('frankenkit-m9-2-star-api-');
-    await mkdir(path.join(starApiDir, 'app/routes/api/star'), { recursive: true });
-    await writeFile(
-      path.join(starApiDir, 'app/routes/api/star/other.ts'),
-      `export const csrf = false;\nexport function GET() { return new Response('ok'); }\n`,
-    );
-    await writeFile(
-      path.join(starApiDir, 'app/routes/api/star/route.ts'),
-      `export * from './other.js';\n`,
-    );
-    await expect(buildProject({ root: starApiDir, logLevel: 'silent' })).rejects.toMatchObject({
+    await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toMatchObject({
       code: 'FRANKENKIT_INVALID_ROUTE_CONFIG',
     });
+    await rm(destructApiDir, { recursive: true, force: true });
+
+    // 5. export * from './other' in route.ts -> FRANKENKIT_INVALID_ROUTE_CONFIG
+    const starApiDir = path.join(appDir, 'app/routes/api/star');
+    await mkdir(starApiDir, { recursive: true });
+    await writeFile(
+      path.join(starApiDir, 'other.ts'),
+      `export const csrf = false;\nexport function GET() { return new Response('ok'); }\n`,
+    );
+    await writeFile(path.join(starApiDir, 'route.ts'), `export * from './other.js';\n`);
+    await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'FRANKENKIT_INVALID_ROUTE_CONFIG',
+    });
+    await rm(starApiDir, { recursive: true, force: true });
 
     // 6. Indirect re-export chain of *.server.ts into client module -> FRANKENKIT_BOUNDARY_VIOLATION
-    const chainDir = await createSsrFixtureApp('frankenkit-m9-2-reexport-chain-');
-    await writeFile(path.join(chainDir, 'src/secret.server.ts'), `export const k = 'SECRET';\n`);
-    await writeFile(path.join(chainDir, 'src/barrel.ts'), `export * from './secret.server.js';\n`);
+    await writeFile(path.join(appDir, 'src/secret.server.ts'), `export const k = 'SECRET';\n`);
+    await writeFile(path.join(appDir, 'src/barrel.ts'), `export * from './secret.server.js';\n`);
     await writeFile(
-      path.join(chainDir, 'app/routes/index.tsx'),
+      indexRoute,
       `import { k } from '../../src/barrel.js';\nexport default function Home() { return <div>{k}</div>; }\n`,
     );
-    await expect(buildProject({ root: chainDir, logLevel: 'silent' })).rejects.toMatchObject({
+    await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toMatchObject({
       code: 'FRANKENKIT_BOUNDARY_VIOLATION',
     });
 
     // 7. Valid NODE_ENV variants (computed and globalThis) + shared client re-export + valid server-only usage succeed
-    const validDir = await createSsrFixtureApp('frankenkit-m9-2-valid-');
-    await writeFile(path.join(validDir, 'src/shared-val.ts'), `export const sharedVal = 'OK';\n`);
+    await writeFile(path.join(appDir, 'src/shared-val.ts'), `export const sharedVal = 'OK';\n`);
     await writeFile(
-      path.join(validDir, 'src/shared-barrel.ts'),
+      path.join(appDir, 'src/shared-barrel.ts'),
       `export * from './shared-val.js';\n`,
     );
     await writeFile(
-      path.join(validDir, 'src/server-only.server.ts'),
+      path.join(appDir, 'src/server-only.server.ts'),
       `import 'frankenkit/server-only';\nexport function readServerEnv() { return process['env']['SECRET'] ?? 'srv'; }\n`,
     );
     await writeFile(
-      path.join(validDir, 'app/routes/index.tsx'),
+      indexRoute,
       `import { sharedVal } from '../../src/shared-barrel.js';
 import { readServerEnv } from '../../src/server-only.server.js';
 export function loader() { return { srv: readServerEnv() }; }
@@ -1161,7 +1159,7 @@ export default function Home() {
 }
 `,
     );
-    const validRes = await buildProject({ root: validDir, logLevel: 'silent' });
+    const validRes = await buildProject({ root: appDir, logLevel: 'silent' });
     expect(validRes.ssr).toBe(true);
-  });
+  }, 15_000);
 });

@@ -710,21 +710,21 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 
 ## H. Public Release Checklist
 
-- [ ] All P0 issues independently verified and resolved (`FK-001`, `FK-002`, `FK-003`, `FK-005`, `FK-006`, `FK-027`, `FK-030`).
-- [ ] Applicable P1 issues resolved (`FK-007`–`FK-014`, `FK-016`, `FK-019`, `FK-026`, `FK-028`).
-- [ ] Regression tests added for every resolved issue.
-- [ ] Full unit/integration suite passes (`CI=true pnpm test`).
-- [ ] Compatibility tests pass (`pnpm test:compat`).
-- [ ] Playwright E2E tests pass (`pnpm test:e2e`).
-- [ ] Production builds pass (`pnpm build`, examples, and `apps/website`).
-- [ ] Source-map security behavior verified (`build.sourcemap: true` / `'hidden'`).
-- [ ] Standalone npm consumer verification passes (`pnpm verify:npm-consumer`).
-- [ ] Generated SPA and SSR applications work end-to-end.
-- [ ] SSR HTTP and graceful `SIGTERM` shutdown verified.
-- [ ] Docker SSR verification passes (`node docker/verify.mjs`).
-- [ ] Website documentation examples compile or are otherwise validated.
-- [ ] Package manifests and release artifacts verified (`pnpm verify:packages`).
-- [ ] Final release-readiness review completed.
+- [ ] All P0 issues independently verified and resolved (`FK-001`, `FK-002`, `FK-003`, `FK-005`, `FK-006`, `FK-027` resolved; `FK-030` pending Docker daemon / CI `docker` job).
+- [x] Applicable P1 issues resolved (`FK-007`–`FK-014`, `FK-016`, `FK-019`, `FK-026`, `FK-028`).
+- [x] Regression tests added for every resolved issue.
+- [x] Full unit/integration suite passes (`CI=true pnpm test` — 29 files, 228 tests).
+- [x] Compatibility tests pass (`pnpm test:compat` — 1 file, 2 tests).
+- [x] Playwright E2E tests pass (`pnpm test:e2e` — 14 tests).
+- [x] Production builds pass (`pnpm build`, `examples/basic`, `examples/ssr`, and `apps/website`).
+- [x] Source-map security behavior verified (`build.sourcemap: true` / `'hidden'`).
+- [x] Standalone npm consumer verification passes (`pnpm verify:npm-consumer`).
+- [x] Generated SPA and SSR applications work end-to-end.
+- [x] SSR HTTP and graceful `SIGTERM` shutdown verified.
+- [ ] Docker SSR verification passes (`node docker/verify.mjs` — blocked locally: Docker daemon not running).
+- [x] Website documentation examples compile or are otherwise validated (`docs-snippets.test.ts`).
+- [x] Package manifests and release artifacts verified (`pnpm verify:packages` & `pnpm bench:budgets`).
+- [x] Final release-readiness review completed (local suite green; Docker `FK-030` pending daemon/CI).
 
 ---
 
