@@ -27,7 +27,7 @@ function toValidPackageName(name: string): string {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, '-')
-    .replace(/^[._]/, '')
+    .replace(/^[._]+/, '')
     .replace(/[^a-z0-9-~]+/g, '-');
 
   return normalized.length > 0 ? normalized : 'frankenkit-app';
@@ -42,9 +42,16 @@ async function ensureTargetDirectory(targetDir: string, force: boolean): Promise
       );
     }
   } catch (error: unknown) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
-      await mkdir(targetDir, { recursive: true });
-      return;
+    if (typeof error === 'object' && error !== null && 'code' in error) {
+      if (error.code === 'ENOENT') {
+        await mkdir(targetDir, { recursive: true });
+        return;
+      }
+      if (error.code === 'ENOTDIR') {
+        throw new Error(`Target path "${targetDir}" exists and is not a directory.`, {
+          cause: error,
+        });
+      }
     }
     throw error;
   }

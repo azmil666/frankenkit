@@ -636,4 +636,124 @@ export function checkPageOnlyRegistry() {
 
     await runTscNoEmit(path.join(fixtureRoot, 'tsconfig.json'));
   });
+
+  it('supports NodeNext moduleResolution and useLoaderData<typeof loader>() / useActionData<typeof action>() inference', async () => {
+    const fixtureRoot = await makeTempDir();
+    const routesDir = path.join(fixtureRoot, 'app/routes');
+    await mkdir(path.join(routesDir, 'posts'), { recursive: true });
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    const nmDir = path.join(fixtureRoot, 'node_modules');
+    await mkdir(path.join(nmDir, '@frankenkit'), { recursive: true });
+    await mkdir(path.join(nmDir, '@types'), { recursive: true });
+    await symlink(
+      path.join(repoRoot, 'packages/frankenkit-router'),
+      path.join(nmDir, '@frankenkit/router'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/frankenkit-core'),
+      path.join(nmDir, '@frankenkit/core'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'node_modules/react'),
+      path.join(nmDir, 'react'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'node_modules/@types/react'),
+      path.join(nmDir, '@types/react'),
+      dirSymlinkType,
+    );
+    await writeFile(
+      path.join(fixtureRoot, 'package.json'),
+      JSON.stringify({ name: 'nodenext-fixture', type: 'module' }, null, 2),
+      'utf8',
+    );
+    await writeFile(
+      path.join(fixtureRoot, 'tsconfig.json'),
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: 'ES2023',
+            module: 'NodeNext',
+            moduleResolution: 'NodeNext',
+            jsx: 'react-jsx',
+            strict: true,
+            noEmit: true,
+            skipLibCheck: true,
+            rootDirs: ['.', '.frankenkit/types'],
+          },
+          include: ['app/**/*.ts', 'app/**/*.tsx', '.frankenkit/types/**/*.d.ts'],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    await writeFile(
+      path.join(routesDir, 'posts/[id].tsx'),
+      `import { Link, href, useActionData, useLoaderData, useRouteLoaderData } from '@frankenkit/router';
+import type { SearchValidator } from '@frankenkit/router';
+import type { Route } from './+types/[id].js';
+
+export const validateSearch: SearchValidator<{ readonly tab?: string }> = (raw) => ({
+  ...(typeof raw['tab'] === 'string' ? { tab: raw['tab'] } : {}),
+});
+
+export function loader({ params }: Route.LoaderArgs) {
+  return { id: params.id, count: 42 };
+}
+
+export function action() {
+  return { saved: true };
+}
+
+export default function PostPage() {
+  const data = useLoaderData<typeof loader>();
+  const actionData = useActionData<typeof action>();
+  const sameData = useRouteLoaderData<typeof loader>('routes/posts/[id]');
+  const _id: string = data.id;
+  const _count: number = data.count;
+  const _saved: boolean | undefined = actionData?.saved;
+  const _sameCount: number | undefined = sameData?.count;
+  const url = href('/posts/[id]', { id: _id }, { tab: 'info' });
+  const target: '/posts/[id]' | '/about' = '/posts/[id]' as '/posts/[id]' | '/about';
+  return (
+    <div>
+      <span>{url}</span>
+      <span>{_count}</span>
+      <span>{String(_saved)}</span>
+      <span>{String(_sameCount)}</span>
+      <Link to={target} params={{ id: _id }}>Next</Link>
+    </div>
+  );
+}
+`,
+      'utf8',
+    );
+    await writeFile(
+      path.join(routesDir, 'about.tsx'),
+      `export default function About() { return <div>About</div>; }\n`,
+      'utf8',
+    );
+
+    await generateRouteTypes({ root: fixtureRoot, routesDir });
+
+    const registryDts = await readFile(
+      path.join(fixtureRoot, '.frankenkit/types/routes.d.ts'),
+      'utf8',
+    );
+    expect(registryDts).toContain("from './app/routes/posts/[id].js'");
+
+    const postDts = await readFile(
+      path.join(fixtureRoot, '.frankenkit/types/app/routes/posts/+types/[id].d.ts'),
+      'utf8',
+    );
+    expect(postDts).toContain("import type * as RouteModule from '../[id].js';");
+
+    await runTscNoEmit(path.join(fixtureRoot, 'tsconfig.json'));
+  });
 });

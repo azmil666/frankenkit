@@ -99,7 +99,7 @@ function validateHydrationData(raw: unknown): FrankenKitHydrationData {
     );
   }
 
-  const cleanParams: Record<string, string> = {};
+  const cleanParams = Object.create(null) as Record<string, string>;
   for (const [key, val] of Object.entries(params)) {
     if (typeof val !== 'string') {
       throw new FrankenKitError(

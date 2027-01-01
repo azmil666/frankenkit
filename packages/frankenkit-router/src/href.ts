@@ -5,6 +5,7 @@ import type {
   ResolvedHref,
   RouteDestination,
   RouteParamsFor,
+  RouteSearchFor,
 } from './types.js';
 
 function splitUrlParts(raw: string): {
@@ -74,7 +75,7 @@ export function buildHref(
   const suffix = appendSearchParams(rawSuffix, search);
 
   if (pathname.length === 0) {
-    return suffix.length > 0 ? `/${suffix}` : '/';
+    return suffix.length > 0 ? suffix : '/';
   }
 
   const segments = pathname.split('/');
@@ -171,6 +172,9 @@ export function prependBase(target: string, rawBase?: string): string {
     return target;
   }
   const { pathname, suffix } = splitUrlParts(target);
+  if (pathname.length === 0 && suffix.length > 0) {
+    return target;
+  }
   const normalizedPath =
     pathname.length === 0 ? '/' : pathname.startsWith('/') ? pathname : `/${pathname}`;
 
@@ -188,10 +192,16 @@ export function prependBase(target: string, rawBase?: string): string {
  */
 export function href<TTo extends RouteDestination>(
   ...args: [RegisteredRoutePath] extends [never]
-    ? [to: TTo, params?: Readonly<Record<string, string>>]
+    ? [
+        to: TTo,
+        params?: Readonly<Record<string, string>>,
+        search?: Readonly<
+          Record<string, string | readonly string[] | number | boolean | undefined>
+        >,
+      ]
     : HasRequiredParams<RouteParamsFor<TTo>> extends true
-      ? [to: TTo, params: RouteParamsFor<TTo>]
-      : [to: TTo]
+      ? [to: TTo, params: RouteParamsFor<TTo>, search?: RouteSearchFor<TTo>]
+      : [to: TTo, params?: RouteParamsFor<TTo>, search?: RouteSearchFor<TTo>]
 ): ResolvedHref {
-  return buildHref(args[0], args[1]) as ResolvedHref;
+  return buildHref(args[0], args[1], args[2]) as ResolvedHref;
 }

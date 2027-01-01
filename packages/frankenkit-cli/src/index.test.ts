@@ -351,4 +351,82 @@ describe('@frankenkit/cli', () => {
     expect(failBuf.out.join('')).toBe('');
     expect(failBuf.err.join('')).toContain('Error:');
   });
+
+  it('rejects unknown top-level flags, reports PORT env errors clearly, detects package manager, and slices subcommands by token index', async () => {
+    const unknownTopBuf = createBufferedIO();
+    expect(await runCli(['--unknown'], unknownTopBuf.io)).toBe(1);
+    expect(unknownTopBuf.err.join('')).toContain('Unknown option');
+
+    const unknownBeforeCmdBuf = createBufferedIO();
+    expect(await runCli(['--bogus', 'dev'], unknownBeforeCmdBuf.io)).toBe(1);
+    expect(unknownBeforeCmdBuf.err.join('')).toContain('Unknown option');
+
+    // Token index slicing: `dev` used as value of `--root` before `typegen` command
+    const typegenCalls: string[] = [];
+    const sliceBuf = createBufferedIO();
+    const sliceExit = await runCli(['typegen', '--root', 'dev'], sliceBuf.io, {
+      loadFrankenKitConfig: (root) =>
+        Promise.resolve({
+          root,
+          routesDirAbsolute: path.join(root, 'app/routes'),
+          config: { routesDir: 'app/routes', outDir: 'dist', ssr: false },
+        }),
+      generateRouteTypes: (opts) => {
+        typegenCalls.push(opts.root);
+        return Promise.resolve({
+          outDir: path.join(opts.root, '.frankenkit/types'),
+          routeCount: 0,
+          manifest: { routes: [], layouts: [], errors: [], notFounds: [] },
+          writtenFiles: [],
+          unchangedFiles: [],
+          removedFiles: [],
+        });
+      },
+    });
+    expect(sliceExit).toBe(0);
+    expect(typegenCalls[0]).toBe(path.resolve('dev'));
+
+    // PORT env validation mentions PORT (not --port)
+    const prevPort = process.env['PORT'];
+    process.env['PORT'] = 'not-a-port';
+    try {
+      const portBuf = createBufferedIO();
+      const portExit = await runCli(['start'], portBuf.io, {
+        loadFrankenKitConfig: (root) =>
+          Promise.resolve({
+            root,
+            routesDirAbsolute: path.join(root, 'app/routes'),
+            config: { routesDir: 'app/routes', outDir: 'dist', ssr: true },
+          }),
+      });
+      expect(portExit).toBe(1);
+      expect(portBuf.err.join('')).toContain('Invalid PORT value');
+    } finally {
+      if (prevPort === undefined) {
+        delete process.env['PORT'];
+      } else {
+        process.env['PORT'] = prevPort;
+      }
+    }
+
+    // Package manager detection via npm_config_user_agent
+    const prevAgent = process.env['npm_config_user_agent'];
+    const pmDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-cli-pm-'));
+    tempDirs.push(pmDir);
+    process.env['npm_config_user_agent'] = 'npm/10.9.0 node/v22.12.0';
+    try {
+      const createBuf = createBufferedIO();
+      const createExit = await runCli(['create', path.join(pmDir, 'my-npm-app')], createBuf.io);
+      expect(createExit).toBe(0);
+      const output = createBuf.out.join('');
+      expect(output).toContain('npm install');
+      expect(output).toContain('npm run dev');
+    } finally {
+      if (prevAgent === undefined) {
+        delete process.env['npm_config_user_agent'];
+      } else {
+        process.env['npm_config_user_agent'] = prevAgent;
+      }
+    }
+  });
 });

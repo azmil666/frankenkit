@@ -261,4 +261,74 @@ describe('@frankenkit/router base parity', () => {
     expect(activeContainer.querySelector('[data-testid="user"]')?.textContent).toBe('User:42');
     expect(activeContainer.querySelector('[data-testid="loc"]')?.textContent).toBe('/app/users/42');
   });
+
+  it('preserves relative #hash and ?query targets in prependBase(), buildHref(), and <Link>', async () => {
+    expect(prependBase('#section', '/app/')).toBe('#section');
+    expect(prependBase('?tab=2', '/app/')).toBe('?tab=2');
+    expect(href('/users/[id]', { id: '42' }, { tab: 'bio' })).toBe('/users/42?tab=bio');
+
+    activeContainer = document.createElement('div');
+    document.body.appendChild(activeContainer);
+    activeRoot = createRoot(activeContainer);
+
+    const innerRouter = createRouter({
+      manifest: {
+        routes: [
+          {
+            id: 'routes/about',
+            file: 'about.tsx',
+            path: '/about',
+            segments: [{ kind: 'static', value: 'about' }],
+            layoutIds: [],
+            errorIds: [],
+            paramNames: [],
+          },
+        ],
+        layouts: [],
+        errors: [],
+        notFounds: [],
+      },
+      modules: {
+        routes: {
+          'routes/about': () =>
+            Promise.resolve({
+              default: () => (
+                <div>
+                  <Link to="#details">Details</Link>
+                </div>
+              ),
+            }),
+        },
+        layouts: {},
+        errors: {},
+        notFounds: {},
+      },
+      base: '/app/',
+      history: createTestHistory('/app/about'),
+    });
+
+    act(() => {
+      activeRoot?.render(<FrankenKitRouter router={innerRouter} />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const hashLink = activeContainer.querySelector('a');
+    expect(hashLink?.getAttribute('href')).toBe('#details');
+
+    await act(async () => {
+      hashLink?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(innerRouter.getSnapshot().location).toEqual({
+      pathname: '/app/about',
+      search: '',
+      hash: '#details',
+    });
+  });
 });

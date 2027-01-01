@@ -65,7 +65,7 @@ function renderRegistryFile(routes: readonly RouteDefinition[], relativeRoutesDi
     .map((route) => {
       const ext = path.posix.extname(route.file);
       const withoutExt = route.file.slice(0, -ext.length);
-      const moduleSpecifier = `./${path.posix.join(relativeRoutesDir, withoutExt)}`;
+      const moduleSpecifier = `./${path.posix.join(relativeRoutesDir, withoutExt)}.js`;
       return {
         id: route.id,
         destination: formatRouteDestination(route),
@@ -117,7 +117,7 @@ function renderRouteTypesFile(route: RouteDefinition): string {
     '  LoaderArgs as FrankenKitLoaderArgs,',
     '  RouteComponentProps as FrankenKitRouteComponentProps,',
     "} from '@frankenkit/router';",
-    `import type * as RouteModule from '../${escapeSingleQuotedString(basename)}';`,
+    `import type * as RouteModule from '../${escapeSingleQuotedString(basename)}.js';`,
     '',
     'export namespace Route {',
     `  export type Id = '${escapeSingleQuotedString(route.id)}';`,

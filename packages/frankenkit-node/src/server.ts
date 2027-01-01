@@ -32,6 +32,7 @@ export interface StartNodeServerOptions {
   readonly host?: string;
   readonly port?: number;
   readonly shutdownTimeoutMs?: number;
+  readonly keepAliveTimeoutMs?: number;
   readonly handleSignals?: boolean;
   readonly security?: FrankenKitSecurityConfig | undefined;
   readonly mode?: FrankenKitServerMode | undefined;
@@ -105,6 +106,18 @@ export async function startNodeServer(
   ) {
     throw new FrankenKitError(
       `Invalid shutdownTimeoutMs (${String(shutdownTimeoutMs)}): expected a finite non-negative number.`,
+      { code: 'FRANKENKIT_INVALID_CONFIG', statusCode: 400 },
+    );
+  }
+  const keepAliveTimeoutMs = options?.keepAliveTimeoutMs;
+  if (
+    keepAliveTimeoutMs !== undefined &&
+    (typeof keepAliveTimeoutMs !== 'number' ||
+      !Number.isFinite(keepAliveTimeoutMs) ||
+      keepAliveTimeoutMs < 0)
+  ) {
+    throw new FrankenKitError(
+      `Invalid keepAliveTimeoutMs (${String(keepAliveTimeoutMs)}): expected a finite non-negative number.`,
       { code: 'FRANKENKIT_INVALID_CONFIG', statusCode: 400 },
     );
   }
@@ -206,6 +219,10 @@ export async function startNodeServer(
   };
 
   const server = http.createServer(requestListener);
+  if (keepAliveTimeoutMs !== undefined) {
+    server.keepAliveTimeout = keepAliveTimeoutMs;
+    server.headersTimeout = Math.max(server.headersTimeout, keepAliveTimeoutMs + 1000);
+  }
   const upgradedSockets = new Set<Duplex>();
   let isTrackerInstalled = false;
   let isUpdatingTracker = false;

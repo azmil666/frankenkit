@@ -306,5 +306,12 @@ describe('@frankenkit/core', () => {
         encrypted: false,
       }),
     ).toThrow(FrankenKitError);
+
+    expect(() =>
+      resolveRequestOrigin({
+        headers: { host: 'a.example, b.example' },
+        encrypted: false,
+      }),
+    ).toThrow('Conflicting "Host"');
   });
 });

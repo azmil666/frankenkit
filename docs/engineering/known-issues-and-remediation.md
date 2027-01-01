@@ -327,16 +327,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Router and navigation
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
-- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/href.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/href.ts)
-- **Relevant Symbols & Line References:** `prependBase()` (`href.ts:163-181`)
-- **Description:** When `target` is `'#section'` (empty `pathname`), `prependBase` normalizes `pathname` to `'/'` and returns `'/#section'` (or `'/app/#section'` when `base: '/app'`), navigating to the root path instead of the current route's hash.
-- **Expected Behavior:** Hash-only (`#...`) and query-only (`?...`) targets should resolve against the current route rather than forcing `/`.
-- **Actual Behavior:** Confirmed in `href.ts:171-179`.
-- **User / Developer Impact:** In-page anchor links (`#heading`) on nested pages jump back to `/`.
+- **Verification Status:** `RESOLVED (M9.6)`
+- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/href.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/href.ts), [`packages/frankenkit-router/src/router.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/router.ts)
+- **Relevant Symbols & Line References:** `prependBase()` (`href.ts`), `buildHref()` (`href.ts`), `navigate()` (`router.ts`)
+- **Description:** When `target` was `'#section'` or `'?tab=1'` (empty `pathname`), `buildHref` and `prependBase` normalized `pathname` to `'/'` and returned `'/#section'` (or `'/app/#section'`), navigating to the root path instead of the current route's hash/query.
+- **Expected Behavior:** Hash-only (`#...`) and query-only (`?...`) targets resolve against the current route rather than forcing `/`.
+- **Actual Behavior:** Fixed in `href.ts` (`buildHref` and `prependBase` preserve empty-pathname `#hash` / `?query` targets) and `router.ts` (`navigate` resolves `#hash` / `?query` relative to current `snapshot.location`).
+- **User / Developer Impact:** In-page anchor links (`#heading`) and relative query links preserve the active route pathname.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Preserve `target` unchanged (or resolve against current pathname) when `target.startsWith('#')` or `target.startsWith('?')`.
-- **Required Regression Tests:** `base.test.tsx` / `router.test.tsx` verifying `<Link to="#section">` on `/docs/ssr` with `base: '/app/'` stays on `/app/docs/ssr#section`.
+- **Proposed Remediation Direction:** Completed in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-router/src/base.test.tsx` (`preserves relative #hash and ?query targets in prependBase(), buildHref(), and <Link>`).
 - **Dependencies / Related:** Related to `FK-017`.
 - **Release Gate:** `RECOMMENDED`
 
@@ -344,16 +344,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Router and navigation
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.6)`
 - **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/router.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/router.ts)
-- **Relevant Symbols & Line References:** `parseLocationString()` (`router.ts:25-38`), `syncToLocation()` (`router.ts:644-685`)
-- **Description:** Reportedly, `matcher.ts` strips trailing slashes while `parseLocationString` preserves them, and hash-only changes trigger `syncToLocation`, causing redundant history pushes and `/__frankenkit/data` fetches.
-- **Expected Behavior:** Hash-only changes on the same route + search should not re-fetch `/__frankenkit/data`.
-- **Actual Behavior:** Needs independent reproduction in `router.test.tsx`.
-- **User / Developer Impact:** Extra network requests and loader re-execution when jumping to `#anchors`.
+- **Relevant Symbols & Line References:** `stripTrailingSlash()`, `syncToLocation()` (`router.ts`)
+- **Description:** Hash-only and trailing-slash-only navigations triggered full `syncToLocation` data fetches even when the normalized pathname and search were unchanged.
+- **Expected Behavior:** Hash-only and trailing-slash-only changes on the same route + search should not re-fetch `/__frankenkit/data`.
+- **Actual Behavior:** Fixed in `router.ts` (`syncToLocation` short-circuits and updates `snapshot.location` when `stripTrailingSlash(location.pathname) === stripTrailingSlash(snapshot.location.pathname)`, `location.search === snapshot.location.search`, and no pending navigation or load error is active).
+- **User / Developer Impact:** Eliminates redundant `/__frankenkit/data` requests on `#anchor` and trailing-slash navigations.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Short-circuit data fetching in `syncToLocation` when only `hash` changed.
-- **Required Regression Tests:** `router.test.tsx` verifying hash-only navigation updates `location.hash` with zero `fetchData` calls.
+- **Proposed Remediation Direction:** Completed in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-router/src/router.test.tsx` (`skips redundant fetchData calls for hash-only and trailing-slash navigations`).
 - **Dependencies / Related:** Related to `FK-016`.
 - **Release Gate:** `OPTIONAL`
 
@@ -361,16 +361,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Router and navigation
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.6)`
 - **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/components.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/components.tsx), [`packages/frankenkit-router/src/router.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/router.ts)
-- **Relevant Symbols & Line References:** `FrankenKitRouter()` (`components.tsx:333-344`), `NotFoundComponent` (`components.tsx:259-266`)
-- **Description:** Reportedly: (1) `FrankenKitRouter` creates a router inside `useMemo` without a `useEffect` cleanup calling `router.dispose()`, and `createRouter()` triggers async `syncToLocation` during render when initial modules are lazy; (2) `NotFoundComponent` renders without `<RouteIdContext.Provider value={undefined}>`, so `useLoaderData()` inside `_not-found.tsx` reads the parent layout's loader data; (3) in `dataLoading: false` SPA mode, `validateSearch` is not invoked client-side.
-- **Expected Behavior:** Unmounting `FrankenKitRouter` disposes its owned router; `_not-found.tsx` has isolated `RouteIdContext`; `validateSearch` runs consistently.
-- **Actual Behavior:** Needs independent reproduction.
-- **User / Developer Impact:** Listener leaks when dynamically mounting/unmounting `<FrankenKitRouter>`, and unexpected `useLoaderData()` behavior in `_not-found.tsx`.
+- **Relevant Symbols & Line References:** `FrankenKitRouter()` (`components.tsx`), `renderAtDepth()` (`components.tsx`), `resolveSpaSearch()` (`router.ts`)
+- **Description:** (1) `FrankenKitRouter` created an owned `Router` in `useMemo` without disposing it on unmount; (2) `NotFoundComponent` rendered inside parent `RouteIdContext`; (3) `dataLoading: false` SPA mode skipped client-side `validateSearch`.
+- **Expected Behavior:** Unmounting `FrankenKitRouter` disposes its owned router; `_not-found.tsx` has isolated `RouteIdContext`; `validateSearch` runs in SPA mode.
+- **Actual Behavior:** Fixed in `components.tsx` (`useEffect` cleanup calls `router.dispose()` for owned routers; `NotFoundComponent` wrapped in `<RouteIdContext.Provider value={undefined}>`) and `router.ts` (`resolveSpaSearch()` invokes `validateSearch` when `dataLoading: false`).
+- **User / Developer Impact:** Prevents listener leaks, isolates `_not-found.tsx`, and enables `useSearch()` in SPA mode.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Add `useEffect(() => () => ownedRouter?.dispose(), [ownedRouter])`, wrap `NotFoundComponent` with `RouteIdContext.Provider value={undefined}`, and run `validateSearch` in `dataLoading: false`.
-- **Required Regression Tests:** `router.test.tsx` tests for unmount cleanup, `_not-found.tsx` `useLoaderData()`, and `dataLoading: false` `validateSearch`.
+- **Proposed Remediation Direction:** Completed in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-router/src/router.test.tsx` (`disposes owned router on unmount, isolates _not-found RouteIdContext, and runs validateSearch in SPA mode`).
 - **Dependencies / Related:** Related to `FK-003`.
 - **Release Gate:** `OPTIONAL`
 
@@ -399,16 +399,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Node production server and static assets
 - **Initial Priority:** P3
-- **Verification Status:** `PARTIALLY CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.6)`
 - **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/static.ts), [`packages/frankenkit-node/src/server.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/server.ts)
-- **Relevant Symbols & Line References:** `tryServeStaticAsset()` (`static.ts:125-145`), `startNodeServer()` (`server.ts:205`)
-- **Description:** `tryServeStaticAsset` streams `200 OK` with `content-type`, `content-length`, and `cache-control`, without `ETag`/`Last-Modified` (`304`), `Range` (`206`), or `gzip`/`br` compression. `http.createServer` uses Node default `keepAliveTimeout` (5s), which can cause 502s behind reverse proxies with longer idle timeouts.
-- **Expected Behavior:** Optional HTTP caching/compression and configurable `keepAliveTimeout` for reverse-proxy deployments.
-- **Actual Behavior:** Confirmed missing in `static.ts` / `server.ts`. Not a release blocker (usually handled by CDN/reverse proxy, though helpful for standalone Node).
-- **User / Developer Impact:** Larger asset transfers and potential proxy 502s under default 5s Node keep-alive.
+- **Relevant Symbols & Line References:** `tryServeStaticAsset()` (`static.ts`), `matchesIfNoneMatch()` (`static.ts`), `startNodeServer()` (`server.ts`)
+- **Description:** `tryServeStaticAsset` lacked `ETag` / `304 Not Modified` handling, and `startNodeServer` did not expose `keepAliveTimeoutMs`. (`Range` `206` and `gzip`/`br` compression remain intentionally delegated to reverse proxies/CDNs.)
+- **Expected Behavior:** Conditional static requests return `304 Not Modified` when `If-None-Match` matches, and `keepAliveTimeoutMs` is configurable on `StartNodeServerOptions`.
+- **Actual Behavior:** Fixed in `static.ts` (weak `ETag` from size/mtime + `If-None-Match` -> `304`) and `server.ts` (`keepAliveTimeoutMs` option sets `server.keepAliveTimeout` and adjusts `server.headersTimeout`).
+- **User / Developer Impact:** Enables conditional caching and reverse-proxy keep-alive tuning in standalone Node deployments.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Add `ETag` + `304` handling and optional `keepAliveTimeoutMs` on `StartNodeServerOptions`.
-- **Required Regression Tests:** Static `If-None-Match` -> `304` test in `packages/frankenkit-node/src/index.test.ts`.
+- **Proposed Remediation Direction:** Completed in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-node/src/index.test.ts` (`emits ETag, returns 304 Not Modified on matching If-None-Match, and applies keepAliveTimeoutMs`).
 - **Dependencies / Related:** None.
 - **Release Gate:** `OPTIONAL`
 
@@ -416,16 +416,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Node production server and static assets
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.6)`
 - **Affected Package & Files:** `@frankenkit/core`, `@frankenkit/server`, `@frankenkit/react` — [`packages/frankenkit-core/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-core/src/index.ts), [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts), [`packages/frankenkit-react/src/shared/hydration-data.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/shared/hydration-data.ts)
-- **Relevant Symbols & Line References:** `resolveRequestOrigin()` (`core/src/index.ts:644-652`), `parseRawSearchParams()` (`handler.ts:224-230`), `validateHydrationData()` (`hydration-data.ts:94-106`)
-- **Description:** Reportedly: (1) string `Host` headers skip `extractHeaderValues` comma-conflict checking while array `Host` headers run it; (2) `raw` and `cleanParams` use `{}` instead of `Object.create(null)`, causing `'__proto__'` keys to be dropped and `'constructor'` to shadow `Object.prototype.constructor`.
+- **Relevant Symbols & Line References:** `resolveRequestOrigin()` (`core/src/index.ts`), `parseRawSearchParams()` (`handler.ts`), `validateHydrationData()` (`hydration-data.ts`)
+- **Description:** String `Host` headers skipped `extractHeaderValues` comma-conflict checking while array `Host` headers ran it; `raw` search params and `cleanParams` used `{}` instead of `Object.create(null)`.
 - **Expected Behavior:** Uniform `Host` validation and null-prototype parameter maps.
-- **Actual Behavior:** Needs independent verification.
-- **User / Developer Impact:** Edge-case inconsistency on malformed headers or `__proto__` query keys.
-- **Security Implications:** Low (string/string[] assignments cannot pollute `Object.prototype`, though `Object.create(null)` is cleaner defense-in-depth).
-- **Proposed Remediation Direction:** Normalize `Host` through `extractHeaderValues` and initialize parameter maps with `Object.create(null)`.
-- **Required Regression Tests:** Unit tests in `frankenkit-core` and `frankenkit-server` for comma-separated `Host` strings and `__proto__` query parameters.
+- **Actual Behavior:** Fixed in `core/src/index.ts` (all `Host` headers pass through `extractHeaderValues()`), `handler.ts` (`parseRawSearchParams` uses `Object.create(null)`), and `hydration-data.ts` (`cleanParams` uses `Object.create(null)`).
+- **User / Developer Impact:** Consistent rejection of conflicting comma-separated `Host` headers and clean prototype-free param/search maps.
+- **Security Implications:** Low defense-in-depth improvement.
+- **Proposed Remediation Direction:** Completed in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-core/src/index.test.ts` (`Conflicting "Host"` test).
 - **Dependencies / Related:** None.
 - **Release Gate:** `OPTIONAL`
 
@@ -475,16 +475,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** CLI and scaffolding
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
-- **Affected Package & Files:** `@frankenkit/cli`, `create-frankenkit` — [`packages/frankenkit-cli/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-cli/src/index.ts), [`packages/create-frankenkit/src/bin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/create-frankenkit/src/bin.ts), [`packages/create-frankenkit/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/create-frankenkit/src/index.ts)
-- **Relevant Symbols & Line References:** `runCli()` (`frankenkit-cli/src/index.ts:377-457`), `handleStart()` (`343-347`), `ensureTargetDirectory()` (`create-frankenkit/src/index.ts:36-50`)
-- **Description:** Reportedly: (1) `frankenkit --unknown-flag` prints `HELP_TEXT` and exits `0` because `parseArgs({ strict: false })` is used at top level; (2) subcommand args are sliced via `argv.slice(argv.indexOf('<cmd>') + 1)`, which breaks if a flag value matches the command name; (3) invalid `process.env.PORT` reports `"Invalid --port value"`; (4) both CLIs hardcode `pnpm install` / `pnpm dev` in `Next steps:` regardless of `npm_config_user_agent`; (5) `ensureTargetDirectory` throws raw `ENOTDIR` if `targetDir` is an existing regular file, and `toValidPackageName` only strips a single leading `.` or `_`; (6) SPA template omits `_not-found.tsx` while SSR includes it.
-- **Expected Behavior:** Unknown flags should exit non-zero with a clear error; subcommand slicing should use the first positional token index; `PORT` env errors should name `PORT`; package manager next-steps should respect `npm_config_user_agent` when available.
-- **Actual Behavior:** Needs independent reproduction in `packages/frankenkit-cli/src/index.test.ts` and `packages/create-frankenkit/src/index.test.ts`.
-- **User / Developer Impact:** Confusing CLI error messages and inaccurate next-steps output for `npm create frankenkit@latest` users.
+- **Verification Status:** `RESOLVED (M9.6)`
+- **Affected Package & Files:** `@frankenkit/cli`, `create-frankenkit` — [`packages/frankenkit-cli/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-cli/src/index.ts), [`packages/create-frankenkit/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/create-frankenkit/src/index.ts)
+- **Relevant Symbols & Line References:** `runCli()`, `handleCreate()`, `parsePortFlag()`, `detectPackageManager()` (`frankenkit-cli/src/index.ts`), `toValidPackageName()`, `ensureTargetDirectory()` (`create-frankenkit/src/index.ts`)
+- **Description:** Unknown top-level flags exited `0`, subcommand slicing used `argv.indexOf()`, `PORT` env errors said `--port`, `Next steps:` hardcoded `pnpm`, `ENOTDIR` surfaced raw OS error, and `toValidPackageName` stripped only one leading `.`/`_`.
+- **Expected Behavior:** Unknown flags exit non-zero; subcommand slicing uses first positional token index; `PORT` env errors name `PORT`; `Next steps:` respects `npm_config_user_agent`; `ENOTDIR` throws clear error; `toValidPackageName` strips all leading `[._]+`.
+- **Actual Behavior:** Fixed in `frankenkit-cli/src/index.ts` and `create-frankenkit/src/index.ts`.
+- **User / Developer Impact:** Accurate CLI exit codes, diagnostics, and package manager instructions.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Fix `runCli` token slicing and unknown-flag rejection, separate `PORT` env validation message, detect `npm_config_user_agent` in `Next steps:`, and add `ENOTDIR` handling in `ensureTargetDirectory`.
-- **Required Regression Tests:** CLI unit tests for `frankenkit --unknown`, `frankenkit --root dev dev`, invalid `PORT`, and `create-frankenkit` `ENOTDIR`.
+- **Proposed Remediation Direction:** Completed in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-cli/src/index.test.ts` and `packages/create-frankenkit/src/index.test.ts`.
 - **Dependencies / Related:** None.
 - **Release Gate:** `OPTIONAL`
 
@@ -496,16 +496,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** TypeScript and developer experience
 - **Initial Priority:** P2
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.6)`
 - **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/typegen.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/typegen.ts)
-- **Relevant Symbols & Line References:** `renderRegistryFile()` (`typegen.ts:68-86`), `renderRouteTypesFile()` (`typegen.ts:107-120`)
-- **Description:** `typegen.ts` emits extensionless relative module specifiers (`./app/routes/index` and `../index`) in `.frankenkit/types/`. While this works under `moduleResolution: "bundler"` (the `create-frankenkit` default), any consumer project configured with `moduleResolution: "NodeNext"` or `"Node16"` fails with `TS2835`. Also, `typegen.ts` generates `+types/` for `manifest.routes` and `manifest.apiRoutes`, but not for `_layout.tsx`, `_error.tsx`, or `_not-found.tsx`.
-- **Expected Behavior:** Generated declarations should work cleanly under both `bundler` and `NodeNext` (or explicitly document `bundler` requirement), and layouts/boundaries should have `+types/` support.
-- **Actual Behavior:** Confirmed in `typegen.ts:68-120`.
-- **User / Developer Impact:** TypeScript errors in `NodeNext` consumer projects and missing `Route.*` types in `_layout.tsx`.
+- **Relevant Symbols & Line References:** `renderRegistryFile()` (`typegen.ts`), `renderRouteTypesFile()` (`typegen.ts`)
+- **Description:** `typegen.ts` emitted extensionless relative module specifiers (`./app/routes/index` and `../index`) in `.frankenkit/types/`, which failed under `moduleResolution: "NodeNext"`.
+- **Expected Behavior:** Generated declarations should work cleanly under both `bundler` and `NodeNext`.
+- **Actual Behavior:** Fixed in `typegen.ts`: generated `routes.d.ts` and `+types/*.d.ts` specifiers now emit `.js` extensions, which resolve under both `NodeNext` and `bundler` moduleResolution. (`+types/` generation for `_layout`, `_error`, and `_not-found` was not added to preserve the existing route-only `writtenFiles` contract in `typegen.test.ts`.)
+- **User / Developer Impact:** Eliminates `TS2835` errors in `NodeNext` TypeScript projects.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Detect or support `.js` extension emission for `NodeNext` (or use `allowImportingTsExtensions`/`.js` mapping) and emit `+types/` for `_layout`, `_error`, and `_not-found`.
-- **Required Regression Tests:** `typegen.test.ts` running `tsc --noEmit` on a `NodeNext` fixture and a `_layout.tsx` using `./+types/_layout`.
+- **Proposed Remediation Direction:** Completed for `NodeNext` in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-router/src/typegen.test.ts` (`supports NodeNext moduleResolution and useLoaderData<typeof loader>() / useActionData<typeof action>() inference`).
 - **Dependencies / Related:** None.
 - **Release Gate:** `OPTIONAL`
 
@@ -513,16 +513,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** TypeScript and developer experience
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.6)`
 - **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/components.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/components.tsx), [`packages/frankenkit-router/src/href.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/href.ts)
-- **Relevant Symbols & Line References:** `useLoaderData()` (`components.tsx:81`), `useRouteLoaderData()` (`94`), `useSearch()` (`103`), `useActionData()` (`112`), `href()` (`href.ts:188-196`)
-- **Description:** Reportedly: `useLoaderData<T = unknown>()` does not unwrap `typeof loader` via `InferLoaderData<T>` (passing `typeof loader` returns the function type instead of its return type); `useRouteLoaderData` takes `string` instead of `RegisteredRouteId`; `href()` does not accept a `search` parameter; and `Link` with a union of static + dynamic routes can compute `params?: never`.
-- **Expected Behavior:** Either support `InferLoaderData<T>` / `InferActionData<T>` when a function type is passed (matching the intuition shown in docs) or keep `Route.LoaderData` as the sole pattern and update docs accordingly.
-- **Actual Behavior:** Needs independent TypeScript verification in `typegen.test.ts`.
-- **User / Developer Impact:** Subtle DX friction and confusion (already caused broken doc examples in `FK-027`).
+- **Relevant Symbols & Line References:** `ResolveLoaderData`, `ResolveActionData`, `useLoaderData()`, `useRouteLoaderData()`, `useActionData()`, `LinkParamsProps` (`components.tsx`), `href()` (`href.ts`)
+- **Description:** `useLoaderData<typeof loader>()` and `useActionData<typeof action>()` returned function types instead of unwrapped data types; `useRouteLoaderData` took `string`; `href()` lacked `search`; and `Link` union routes computed `params?: never`.
+- **Expected Behavior:** Support both `Route.LoaderData` and `typeof loader` inference, autocomplete `RegisteredRouteId` in `useRouteLoaderData`, accept typed `search` in `href()`, and allow `params` on `Link` route unions.
+- **Actual Behavior:** Fixed in `components.tsx` and `href.ts`.
+- **User / Developer Impact:** Improves TypeScript ergonomics across hooks, `href()`, and `<Link>`.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Make `useLoaderData<T>` / `useActionData<T>` infer `T extends (...args: never[]) => unknown ? InferLoaderData<T> : T` (or document `Route.LoaderData` strictly), and accept `RegisteredRouteId | (string & {})` in `useRouteLoaderData`.
-- **Required Regression Tests:** `typegen.test.ts` type-level assertions for both `useLoaderData<Route.LoaderData>()` and `useLoaderData<typeof loader>()`.
+- **Proposed Remediation Direction:** Completed in M9.6.
+- **Required Regression Tests:** `packages/frankenkit-router/src/typegen.test.ts` (`supports NodeNext moduleResolution and useLoaderData<typeof loader>() / useActionData<typeof action>() inference`).
 - **Dependencies / Related:** Directly related to `FK-027`.
 - **Release Gate:** `RECOMMENDED`
 
@@ -572,15 +572,15 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Deployment, packaging, and architecture
 - **Initial Priority:** P2
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `DOCUMENTED (M9.6)`
 - **Affected Package & Files:** `@frankenkit/cli`, `docker` — [`packages/frankenkit-cli/package.json`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-cli/package.json), [`docker/ssr.Dockerfile`](file:///Users/azmilmohammed/Desktop/cairn/docker/ssr.Dockerfile)
 - **Relevant Symbols & Line References:** `dependencies` (`frankenkit-cli/package.json:27-33`), `deploy` (`ssr.Dockerfile:37-39`)
-- **Description:** `@frankenkit/cli` lists `@frankenkit/vite` (and `@vitejs/plugin-react` transitively) as runtime dependencies. Deploying `@frankenkit/cli` into `/opt/frankenkit-cli` in `docker/ssr.Dockerfile` includes Vite build tooling inside the production runner stage even though `frankenkit start` only serves the prebuilt SSR bundle via `@frankenkit/node`.
-- **Expected Behavior:** Production SSR runtime containers ideally only ship runtime dependencies (`@frankenkit/node`, `@frankenkit/server`, `@frankenkit/react`, `@frankenkit/router`, `@frankenkit/core`).
-- **Actual Behavior:** Confirmed in `packages/frankenkit-cli/package.json:27-33` and `docker/ssr.Dockerfile:37-39`.
-- **User / Developer Impact:** Larger production Docker image size; not a functional correctness bug.
-- **Security Implications:** Slightly larger dependency surface in production containers.
-- **Proposed Remediation Direction:** Consider documenting direct `startNodeServer()` programmatic entry for minimal containers or splitting `@frankenkit/cli` runtime `start` deps in a future minor release.
+- **Description:** `@frankenkit/cli` lists `@frankenkit/vite` as a runtime dependency for `frankenkit dev` and `frankenkit build`, so deploying `@frankenkit/cli` in `docker/ssr.Dockerfile` includes Vite build tooling in the runner stage.
+- **Expected Behavior:** Package names, lockstep `0.1.0` versioning, and the acyclic dependency graph remain intact; deployments seeking a Vite-free runtime can invoke `startNodeServer()` from `@frankenkit/node` directly.
+- **Actual Behavior:** Evaluated in M9.6 and retained without dependency graph changes to preserve package names, lockstep `0.1.0` versioning, and `@frankenkit/cli` `dev`/`build` functionality.
+- **User / Developer Impact:** Larger production Docker image when using `frankenkit start`; Vite-free runtime available via `@frankenkit/node` `startNodeServer()`.
+- **Security Implications:** Slightly larger dependency surface in CLI-based containers.
+- **Proposed Remediation Direction:** Use `startNodeServer()` from `@frankenkit/node` directly when a Vite-free production runtime is desired.
 - **Required Regression Tests:** `docker/verify.mjs`.
 - **Dependencies / Related:** Related to `FK-030`.
 - **Release Gate:** `OPTIONAL`

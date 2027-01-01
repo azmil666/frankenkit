@@ -189,4 +189,17 @@ describe('create-frankenkit', () => {
     await access(path.join(targetDir, 'dist/client/.vite/manifest.json'));
     await access(path.join(targetDir, 'dist/server/index.js'));
   }, 15_000);
+
+  it('strips multiple leading dots/underscores in projectName and gives a clear error when target path is a file', async () => {
+    const dir = await makeTempDir();
+    const nestedDir = path.join(dir, '..__my-app');
+    const result = await scaffoldProject({ targetDir: nestedDir });
+    expect(result.projectName).toBe('my-app');
+
+    const fileTarget = path.join(dir, 'existing-file');
+    await writeFile(fileTarget, 'not a dir', 'utf8');
+    await expect(scaffoldProject({ targetDir: fileTarget })).rejects.toThrow(
+      /exists and is not a directory/,
+    );
+  });
 });

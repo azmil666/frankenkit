@@ -37,6 +37,34 @@ export function getMimeType(filePath: string): string {
   return MIME_TYPES[ext] ?? 'application/octet-stream';
 }
 
+function stripWeakEtagPrefix(tag: string): string {
+  const trimmed = tag.trim();
+  return trimmed.startsWith('W/') ? trimmed.slice(2).trim() : trimmed;
+}
+
+function matchesIfNoneMatch(
+  rawHeader: string | readonly string[] | undefined,
+  etag: string,
+): boolean {
+  if (rawHeader === undefined) {
+    return false;
+  }
+  const headerValues = typeof rawHeader === 'string' ? [rawHeader] : rawHeader;
+  const target = stripWeakEtagPrefix(etag);
+  for (const headerValue of headerValues) {
+    for (const part of headerValue.split(',')) {
+      const candidate = part.trim();
+      if (candidate === '*') {
+        return true;
+      }
+      if (candidate.length > 0 && stripWeakEtagPrefix(candidate) === target) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export interface ServeStaticAssetOptions {
   readonly clientDirAbsolute: string;
   readonly base: string;
@@ -139,12 +167,21 @@ export async function tryServeStaticAsset(options: ServeStaticAssetOptions): Pro
     const cacheControl = isFingerprinted
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=3600';
+    const etag = `W/"${fileStat.size.toString(16)}-${Math.trunc(fileStat.mtimeMs).toString(16)}"`;
+
+    res.setHeader('etag', etag);
+    res.setHeader('cache-control', cacheControl);
+    res.setHeader('x-content-type-options', 'nosniff');
+
+    if (matchesIfNoneMatch(req.headers['if-none-match'], etag)) {
+      res.statusCode = 304;
+      res.end();
+      return true;
+    }
 
     res.statusCode = 200;
     res.setHeader('content-type', getMimeType(realCandidate));
     res.setHeader('content-length', String(fileStat.size));
-    res.setHeader('cache-control', cacheControl);
-    res.setHeader('x-content-type-options', 'nosniff');
 
     if (method === 'HEAD') {
       res.end();

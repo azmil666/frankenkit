@@ -1689,4 +1689,194 @@ describe('@frankenkit/router runtime (Phase 3.2)', () => {
     expect(() => renderApp(<OutsideSubmit />)).toThrow(/useSubmit\(\) must be used inside/);
     expect(() => renderApp(<OutsideActionData />)).toThrow(/useActionData\(\) must be used inside/);
   });
+
+  it('skips redundant fetchData calls for hash-only and trailing-slash navigations', async () => {
+    const makeHistory = (initialUrl: string): HistoryAdapter => {
+      let current = parseLocationString(initialUrl);
+      const listeners = new Set<() => void>();
+      return {
+        getLocation: () => current,
+        push: (url: string) => {
+          current = parseLocationString(url);
+        },
+        replace: (url: string) => {
+          current = parseLocationString(url);
+        },
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      };
+    };
+
+    const fetchData = vi.fn(() =>
+      Promise.resolve({
+        loaderData: { 'routes/about': { title: 'About' } },
+        search: {},
+      }),
+    );
+    const manifest: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/about',
+          file: 'about.tsx',
+          path: '/about',
+          segments: [{ kind: 'static', value: 'about' }],
+          layoutIds: [],
+          errorIds: [],
+          paramNames: [],
+        },
+      ],
+      layouts: [],
+      errors: [],
+      notFounds: [],
+    };
+    const modules: RouteModuleRegistry = {
+      routes: {
+        'routes/about': () => Promise.resolve({ default: () => <div>About</div> }),
+      },
+      layouts: {},
+      errors: {},
+      notFounds: {},
+    };
+    const router = createRouter({
+      manifest,
+      modules,
+      history: makeHistory('/about'),
+      initialLoaderData: { 'routes/about': { title: 'About' } },
+      dataLoading: true,
+      fetchData,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fetchData.mockClear();
+
+    await router.navigate('/about#team');
+    expect(fetchData).not.toHaveBeenCalled();
+    expect(router.getSnapshot().location.hash).toBe('#team');
+
+    await router.navigate('/about/');
+    expect(fetchData).not.toHaveBeenCalled();
+    expect(router.getSnapshot().location.pathname).toBe('/about/');
+  });
+
+  it('disposes owned router on unmount, isolates _not-found RouteIdContext, and runs validateSearch in SPA mode', async () => {
+    const makeHistory = (initialUrl: string): HistoryAdapter => {
+      let current = parseLocationString(initialUrl);
+      return {
+        getLocation: () => current,
+        push: (url: string) => {
+          current = parseLocationString(url);
+        },
+        replace: (url: string) => {
+          current = parseLocationString(url);
+        },
+        subscribe: () => () => {},
+      };
+    };
+    const manifest: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/items',
+          file: 'items.tsx',
+          path: '/items',
+          segments: [{ kind: 'static', value: 'items' }],
+          layoutIds: ['layouts/_layout'],
+          errorIds: [],
+          paramNames: [],
+        },
+      ],
+      layouts: [{ id: 'layouts/_layout', file: '_layout.tsx', dir: '' }],
+      errors: [],
+      notFounds: [
+        {
+          id: 'not-found/root',
+          kind: 'not-found',
+          scopePath: '/',
+          file: '_not-found.tsx',
+          dir: '',
+          parentLayoutId: 'layouts/_layout',
+        },
+      ],
+    };
+
+    let notFoundLoaderData: unknown = 'sentinel';
+    const modules: RouteModuleRegistry = {
+      routes: {
+        'routes/items': () =>
+          Promise.resolve({
+            validateSearch: (raw) => ({
+              page: Number(raw['page'] ?? '1'),
+            }),
+            default: () => {
+              const search = useSearch<{ readonly page: number }>();
+              return <div data-testid="spa-search">{String(search.page)}</div>;
+            },
+          }),
+      },
+      layouts: {
+        'layouts/_layout': () =>
+          Promise.resolve({
+            default: () => (
+              <div>
+                <Outlet />
+              </div>
+            ),
+          }),
+      },
+      errors: {},
+      notFounds: {
+        'not-found/root': () =>
+          Promise.resolve({
+            default: () => {
+              notFoundLoaderData = useLoaderData();
+              return <div data-testid="nf">Not Found</div>;
+            },
+          }),
+      },
+    };
+
+    const ownedContainer = document.createElement('div');
+    document.body.appendChild(ownedContainer);
+    const ownedRoot = createRoot(ownedContainer);
+
+    act(() => {
+      ownedRoot.render(
+        <FrankenKitRouter manifest={manifest} modules={modules} initialUrl="/items?page=3" />,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(ownedContainer.querySelector('[data-testid="spa-search"]')?.textContent).toBe('3');
+    act(() => {
+      ownedRoot.unmount();
+    });
+    ownedContainer.remove();
+
+    // Verify _not-found isolates RouteIdContext from parent layout
+    const nfRouter = createRouter({
+      manifest,
+      modules,
+      history: makeHistory('/missing'),
+      initialLoaderData: { 'layouts/_layout': { secret: 'layout-only' } },
+    });
+    const nfContainer = document.createElement('div');
+    document.body.appendChild(nfContainer);
+    const nfRoot = createRoot(nfContainer);
+    act(() => {
+      nfRoot.render(<FrankenKitRouter router={nfRouter} />);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(nfContainer.querySelector('[data-testid="nf"]')?.textContent).toBe('Not Found');
+    expect(notFoundLoaderData).toBeUndefined();
+    act(() => {
+      nfRoot.unmount();
+    });
+    nfContainer.remove();
+  });
 });

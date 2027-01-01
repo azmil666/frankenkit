@@ -1145,4 +1145,46 @@ describe('@frankenkit/node production server & static assets', () => {
     expect(mapRes.headers.get('x-content-type-options')).toBe('nosniff');
     expect(await mapRes.text()).toBe('Not Found');
   });
+
+  it('emits ETag, returns 304 Not Modified on matching If-None-Match, and applies keepAliveTimeoutMs', async () => {
+    const appDir = await mkdtemp(path.join(tmpdir(), 'frankenkit-node-etag-'));
+    tempDirs.push(appDir);
+    const clientDir = path.join(appDir, 'dist/client');
+    const serverDir = path.join(appDir, 'dist/server');
+    await mkdir(path.join(clientDir, 'assets'), { recursive: true });
+    await mkdir(serverDir, { recursive: true });
+
+    await writeFile(path.join(clientDir, 'assets/app.js'), 'console.log("etag");\n', 'utf8');
+    await writeFile(
+      path.join(serverDir, 'index.js'),
+      `export default {
+        base: '/',
+        manifest: { routes: [], layouts: [], errors: [], notFounds: [] },
+        modules: { routes: {}, layouts: {}, errors: {}, notFounds: {} },
+        clientManifest: {},
+      };\n`,
+      'utf8',
+    );
+
+    const server = await startNodeServer({
+      root: appDir,
+      port: 0,
+      keepAliveTimeoutMs: 12_345,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(server);
+
+    expect(server.server.keepAliveTimeout).toBe(12_345);
+
+    const firstRes = await fetch(`${server.url}assets/app.js`);
+    expect(firstRes.status).toBe(200);
+    const etag = firstRes.headers.get('etag');
+    expect(etag).toBeTruthy();
+
+    const conditionalRes = await fetch(`${server.url}assets/app.js`, {
+      headers: { 'if-none-match': etag ?? '' },
+    });
+    expect(conditionalRes.status).toBe(304);
+  });
 });

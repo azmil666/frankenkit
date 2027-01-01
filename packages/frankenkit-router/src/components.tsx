@@ -4,7 +4,9 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type AnchorHTMLAttributes,
   type ComponentType,
@@ -20,10 +22,13 @@ import type {
   ErrorBoundaryProps,
   FormProps,
   HasRequiredParams,
+  InferActionData,
+  InferLoaderData,
   LinkDestination,
   NavigateDestination,
   NavigateFunction,
   NavigationState,
+  RegisteredRouteId,
   RegisteredRoutePath,
   RouteComponentProps,
   RouteManifest,
@@ -76,25 +81,35 @@ export function useLocation(): RouterLocation {
 }
 
 /**
+ * Resolves a loader data type from either a loader function type (`typeof loader`) or a direct data type.
+ */
+export type ResolveLoaderData<T> = T extends (...args: never[]) => unknown ? InferLoaderData<T> : T;
+
+/**
+ * Resolves an action data type from either an action function type (`typeof action`) or a direct data type.
+ */
+export type ResolveActionData<T> = T extends (...args: never[]) => unknown ? InferActionData<T> : T;
+
+/**
  * Returns the loader data for the current route or layout.
  */
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-export function useLoaderData<T = unknown>(): T {
+export function useLoaderData<T = unknown>(): ResolveLoaderData<T> {
   const { snapshot } = useRouterContext('useLoaderData');
   const routeId = useContext(RouteIdContext);
   if (routeId === undefined) {
-    return undefined as T;
+    return undefined as ResolveLoaderData<T>;
   }
-  return snapshot.loaderData[routeId] as T;
+  return snapshot.loaderData[routeId] as ResolveLoaderData<T>;
 }
 
 /**
  * Returns the loader data for a specific matched route or layout ID.
  */
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-export function useRouteLoaderData<T = unknown>(routeId: string): T | undefined {
+export function useRouteLoaderData<T = unknown>(
+  routeId: RegisteredRouteId | (string & {}),
+): ResolveLoaderData<T> | undefined {
   const { snapshot } = useRouterContext('useRouteLoaderData');
-  return snapshot.loaderData[routeId] as T | undefined;
+  return snapshot.loaderData[routeId] as ResolveLoaderData<T> | undefined;
 }
 
 /**
@@ -109,10 +124,9 @@ export function useSearch<T = Record<string, unknown>>(): T {
 /**
  * Returns the action data from the latest submission on the current route, if any.
  */
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-export function useActionData<T = unknown>(): T | undefined {
+export function useActionData<T = unknown>(): ResolveActionData<T> | undefined {
   const { snapshot } = useRouterContext('useActionData');
-  return snapshot.actionData as T | undefined;
+  return snapshot.actionData as ResolveActionData<T> | undefined;
 }
 
 /**
@@ -298,10 +312,12 @@ function renderAtDepth(
   if (match.isNotFound) {
     const NotFoundComponent = resolvedModules.notFound ?? DefaultNotFound;
     return (
-      <NotFoundComponent
-        key={match.notFoundRoute?.id ?? '__frankenkit_not_found__'}
-        params={match.params}
-      />
+      <RouteIdContext.Provider value={undefined}>
+        <NotFoundComponent
+          key={match.notFoundRoute?.id ?? '__frankenkit_not_found__'}
+          params={match.params}
+        />
+      </RouteIdContext.Provider>
     );
   }
 
@@ -409,6 +425,26 @@ export function FrankenKitRouter(props: FrankenKitRouterProps): ReactElement {
     });
   }, [props.router, props.manifest, props.modules, props.initialUrl, props.base]);
 
+  const ownsRouter = props.router === undefined;
+  const pendingDisposeRouterRef = useRef<Router | null>(null);
+  useEffect(() => {
+    if (!ownsRouter) {
+      return;
+    }
+    if (pendingDisposeRouterRef.current === router) {
+      pendingDisposeRouterRef.current = null;
+    }
+    return () => {
+      pendingDisposeRouterRef.current = router;
+      queueMicrotask(() => {
+        if (pendingDisposeRouterRef.current === router) {
+          pendingDisposeRouterRef.current = null;
+          router.dispose();
+        }
+      });
+    };
+  }, [ownsRouter, router]);
+
   const subscribe = useCallback((listener: () => void) => router.subscribe(listener), [router]);
   const getSnapshot = useCallback(() => router.getSnapshot(), [router]);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
@@ -453,14 +489,18 @@ export function FrankenKitRouter(props: FrankenKitRouterProps): ReactElement {
   );
 }
 
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : false;
+
 /**
  * Parameter props for `<Link />`, enforcing required `params` on dynamic routes when typegen is active.
  */
 export type LinkParamsProps<TTo extends LinkDestination> = [RegisteredRoutePath] extends [never]
   ? { readonly params?: Readonly<Record<string, string>> | undefined }
-  : HasRequiredParams<RouteParamsFor<TTo>> extends true
-    ? { readonly params: RouteParamsFor<TTo> }
-    : { readonly params?: never };
+  : IsUnion<TTo> extends true
+    ? { readonly params?: RouteParamsFor<TTo> | undefined }
+    : HasRequiredParams<RouteParamsFor<TTo>> extends true
+      ? { readonly params: RouteParamsFor<TTo> }
+      : { readonly params?: never };
 
 /**
  * Search parameter props for `<Link />`, typed via `FrankenKitRouteRegistry` when typegen is active.

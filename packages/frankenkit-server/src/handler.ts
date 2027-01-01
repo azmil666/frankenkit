@@ -232,7 +232,7 @@ async function resolveModulesForServerMatch(
 }
 
 function parseRawSearchParams(url: URL): RawSearchParams {
-  const raw: Record<string, string | readonly string[]> = {};
+  const raw = Object.create(null) as Record<string, string | readonly string[]>;
   for (const key of new Set(url.searchParams.keys())) {
     const values = url.searchParams.getAll(key);
     raw[key] = values.length === 1 ? (values[0] ?? '') : values;

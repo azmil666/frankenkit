@@ -93,6 +93,26 @@ Options:
   -h, --help         Show this help message
 `;
 
+function detectPackageManager(
+  userAgent: string | undefined = process.env['npm_config_user_agent'],
+): {
+  readonly install: string;
+  readonly dev: string;
+} {
+  if (userAgent) {
+    if (userAgent.startsWith('yarn/')) {
+      return { install: 'yarn', dev: 'yarn dev' };
+    }
+    if (userAgent.startsWith('bun/')) {
+      return { install: 'bun install', dev: 'bun dev' };
+    }
+    if (userAgent.startsWith('npm/')) {
+      return { install: 'npm install', dev: 'npm run dev' };
+    }
+  }
+  return { install: 'pnpm install', dev: 'pnpm dev' };
+}
+
 async function handleCreate(args: readonly string[], io: CliIO): Promise<number> {
   const { values, positionals } = parseArgs({
     args: [...args],
@@ -116,21 +136,24 @@ async function handleCreate(args: readonly string[], io: CliIO): Promise<number>
     ssr: values.ssr,
   });
 
+  const pm = detectPackageManager();
   io.stdout(`Created FrankenKit app "${result.projectName}" in ${result.targetDir}\n`);
   io.stdout(`Next steps:\n`);
   io.stdout(`  cd ${targetDir}\n`);
-  io.stdout(`  pnpm install\n`);
-  io.stdout(`  pnpm dev\n`);
+  io.stdout(`  ${pm.install}\n`);
+  io.stdout(`  ${pm.dev}\n`);
   return 0;
 }
 
-function parsePortFlag(rawPort: string | undefined): number | undefined {
+function parsePortFlag(rawPort: string | undefined, source = '--port'): number | undefined {
   if (rawPort === undefined) {
     return undefined;
   }
   const parsed = Number(rawPort);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
-    throw new Error(`Invalid --port value "${rawPort}". Expected an integer between 1 and 65535.`);
+    throw new Error(
+      `Invalid ${source} value "${rawPort}". Expected an integer between 1 and 65535.`,
+    );
   }
   return parsed;
 }
@@ -334,7 +357,7 @@ async function handleStart(
   const host = hostFlag ?? (envHost && envHost.trim().length > 0 ? envHost.trim() : '127.0.0.1');
   const port =
     portFlag ??
-    (envPort && envPort.trim().length > 0 ? parsePortFlag(envPort.trim()) : 3000) ??
+    (envPort && envPort.trim().length > 0 ? parsePortFlag(envPort.trim(), 'PORT') : 3000) ??
     3000;
   const outDir = outDirFlag ?? loaded.config.outDir;
 
@@ -364,27 +387,31 @@ export async function runCli(
   io: CliIO = DEFAULT_IO,
   deps?: CliDependencies,
 ): Promise<number> {
-  let parsed: ReturnType<typeof parseArgs>;
-  try {
-    parsed = parseArgs({
-      args: [...argv],
-      allowPositionals: true,
-      strict: false,
-      options: {
-        help: { type: 'boolean', short: 'h', default: false },
-        version: { type: 'boolean', short: 'v', default: false },
-      },
-    });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    io.stderr(`Error: ${message}\n`);
-    io.stderr(`Run "frankenkit --help" for usage.\n`);
-    return 1;
+  const parsed = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    strict: false,
+    tokens: true,
+    options: {
+      help: { type: 'boolean', short: 'h', default: false },
+      version: { type: 'boolean', short: 'v', default: false },
+    },
+  });
+
+  const firstPositional = parsed.tokens.find((token) => token.kind === 'positional');
+  const topLevelLimit = firstPositional ? firstPositional.index : parsed.tokens.length;
+  for (const token of parsed.tokens) {
+    if (token.index >= topLevelLimit) {
+      break;
+    }
+    if (token.kind === 'option' && token.name !== 'help' && token.name !== 'version') {
+      io.stderr(`Error: Unknown option "${token.rawName}"\n`);
+      io.stderr(`Run "frankenkit --help" for usage.\n`);
+      return 1;
+    }
   }
 
-  const [command] = parsed.positionals;
-
-  if (!command) {
+  if (!firstPositional) {
     if (parsed.values['version'] === true) {
       io.stdout(`${FRANKENKIT_VERSION}\n`);
       return 0;
@@ -392,6 +419,8 @@ export async function runCli(
     io.stdout(HELP_TEXT);
     return 0;
   }
+
+  const command = firstPositional.value;
 
   if (parsed.values['help'] === true) {
     if (command === 'create') {
@@ -413,10 +442,11 @@ export async function runCli(
     return 0;
   }
 
+  const subcommandArgs = argv.slice(firstPositional.index + 1);
+
   if (command === 'create') {
     try {
-      const rawCreateArgs = argv.slice(argv.indexOf('create') + 1);
-      return await handleCreate(rawCreateArgs, io);
+      return await handleCreate(subcommandArgs, io);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);
@@ -426,8 +456,7 @@ export async function runCli(
 
   if (command === 'dev') {
     try {
-      const rawDevArgs = argv.slice(argv.indexOf('dev') + 1);
-      return await handleDev(rawDevArgs, io, deps);
+      return await handleDev(subcommandArgs, io, deps);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);
@@ -437,8 +466,7 @@ export async function runCli(
 
   if (command === 'build') {
     try {
-      const rawBuildArgs = argv.slice(argv.indexOf('build') + 1);
-      return await handleBuild(rawBuildArgs, io, deps);
+      return await handleBuild(subcommandArgs, io, deps);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);
@@ -448,8 +476,7 @@ export async function runCli(
 
   if (command === 'start') {
     try {
-      const rawStartArgs = argv.slice(argv.indexOf('start') + 1);
-      return await handleStart(rawStartArgs, io, deps);
+      return await handleStart(subcommandArgs, io, deps);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);
@@ -459,8 +486,7 @@ export async function runCli(
 
   if (command === 'typegen') {
     try {
-      const rawTypegenArgs = argv.slice(argv.indexOf('typegen') + 1);
-      return await handleTypegen(rawTypegenArgs, io, deps);
+      return await handleTypegen(subcommandArgs, io, deps);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       io.stderr(`Error: ${message}\n`);

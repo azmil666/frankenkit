@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -97,8 +98,9 @@ describe('apps/website documentation code snippets', () => {
       routesDir: path.join(appDir, 'app/routes'),
     });
 
-    const tscBin = path.join(nmDir, '.bin', 'tsc');
-    const result = await execFileAsync(tscBin, ['--noEmit'], { cwd: appDir });
+    const fixtureRequire = createRequire(path.join(appDir, 'package.json'));
+    const tscEntry = fixtureRequire.resolve('typescript/bin/tsc');
+    const result = await execFileAsync(process.execPath, [tscEntry, '--noEmit'], { cwd: appDir });
     expect(result.stderr).toBe('');
   });
 });

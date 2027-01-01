@@ -37,6 +37,45 @@ export function parseLocationString(rawUrl: string): RouterLocation {
   return { pathname, search, hash };
 }
 
+function stripTrailingSlash(pathname: string): string {
+  if (pathname.length <= 1) {
+    return pathname;
+  }
+  const stripped = pathname.replace(/\/+$/, '');
+  return stripped.length === 0 ? '/' : stripped;
+}
+
+function parseRawSearchObject(
+  search: string,
+): Readonly<Record<string, string | readonly string[]>> {
+  const raw = Object.create(null) as Record<string, string | readonly string[]>;
+  if (search.length === 0) {
+    return raw;
+  }
+  const query = search.startsWith('?') ? search.slice(1) : search;
+  const params = new URLSearchParams(query);
+  for (const key of new Set(params.keys())) {
+    const values = params.getAll(key);
+    raw[key] = values.length === 1 ? (values[0] ?? '') : values;
+  }
+  return raw;
+}
+
+function resolveSpaSearch(
+  location: RouterLocation,
+  match: RouteMatchResult,
+  moduleCache: Map<string, unknown>,
+  fallbackSearch: unknown,
+): unknown {
+  if (match.route && !match.isNotFound) {
+    const cached = moduleCache.get(match.route.id) as RouteModule | undefined;
+    if (typeof cached?.validateSearch === 'function') {
+      return cached.validateSearch(parseRawSearchObject(location.search));
+    }
+  }
+  return fallbackSearch ?? {};
+}
+
 export function formatLocationUrl(location: RouterLocation): string {
   return `${location.pathname}${location.search}${location.hash}`;
 }
@@ -495,6 +534,7 @@ export function createRouter(options: CreateRouterOptions): Router {
       moduleCache,
     );
     let loadError: unknown = options.initialLoadError;
+    let initialSearch: unknown = options.initialSearch ?? {};
     if (
       loadError === undefined &&
       !hasPending &&
@@ -506,13 +546,24 @@ export function createRouter(options: CreateRouterOptions): Router {
         code: 'FRANKENKIT_MISSING_ROUTE_MODULE',
         statusCode: 500,
       });
+    } else if (
+      loadError === undefined &&
+      !isDataEnabled &&
+      options.initialSearch === undefined &&
+      !hasPending
+    ) {
+      try {
+        initialSearch = resolveSpaSearch(location, match, moduleCache, undefined);
+      } catch (error: unknown) {
+        loadError = error;
+      }
     }
     return {
       location,
       match,
       resolvedModules: resolved,
       loaderData: options.initialLoaderData ?? {},
-      search: options.initialSearch ?? {},
+      search: initialSearch,
       actionData: options.initialActionData,
       loadError,
       isNavigating: hasPending,
@@ -547,6 +598,27 @@ export function createRouter(options: CreateRouterOptions): Router {
     if (isDisposed()) {
       return;
     }
+
+    const isSamePathnameOrTrailingSlash =
+      location.pathname === snapshot.location.pathname ||
+      stripTrailingSlash(location.pathname) === stripTrailingSlash(snapshot.location.pathname);
+
+    if (
+      syncOptions?.initialMatchOverride === undefined &&
+      syncOptions?.initialLoadError === undefined &&
+      !snapshot.isNavigating &&
+      snapshot.loadError === undefined &&
+      isSamePathnameOrTrailingSlash &&
+      location.search === snapshot.location.search
+    ) {
+      snapshot = {
+        ...snapshot,
+        location,
+      };
+      notify();
+      return;
+    }
+
     activeAbortController?.abort();
     activeAbortController = undefined;
 
@@ -564,11 +636,18 @@ export function createRouter(options: CreateRouterOptions): Router {
 
     if (!hasPending && !shouldFetchData) {
       let loadError: unknown = syncOptions?.initialLoadError;
+      let nextSearch: unknown = options.initialSearch ?? {};
       if (loadError === undefined && match.route && !match.isNotFound && !resolved.leaf) {
         loadError = new FrankenKitError(`Missing route module for "${match.route.id}".`, {
           code: 'FRANKENKIT_MISSING_ROUTE_MODULE',
           statusCode: 500,
         });
+      } else if (loadError === undefined && !isDataEnabled) {
+        try {
+          nextSearch = resolveSpaSearch(location, match, moduleCache, options.initialSearch);
+        } catch (error: unknown) {
+          loadError = error;
+        }
       }
       if (isDisposed() || currentNavId !== navigationId) {
         return;
@@ -578,7 +657,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         match,
         resolvedModules: resolved,
         loaderData: options.initialLoaderData ?? {},
-        search: options.initialSearch ?? {},
+        search: nextSearch,
         actionData: undefined,
         loadError,
         isNavigating: false,
@@ -698,12 +777,16 @@ export function createRouter(options: CreateRouterOptions): Router {
         }
       }
 
+      const nextSearch = !isDataEnabled
+        ? resolveSpaSearch(location, match, moduleCache, snapshot.search)
+        : snapshot.search;
+
       snapshot = {
         location,
         match,
         resolvedModules: loaded,
         loaderData: snapshot.loaderData,
-        search: snapshot.search,
+        search: nextSearch,
         actionData: syncOptions?.skipDataFetch ? snapshot.actionData : undefined,
         loadError: syncOptions?.initialLoadError,
         isNavigating: false,
@@ -770,7 +853,21 @@ export function createRouter(options: CreateRouterOptions): Router {
         return;
       }
       const resolvedTo = prependBase(to, base);
-      const nextLocation = parseLocationString(resolvedTo);
+      const nextLocation: RouterLocation = resolvedTo.startsWith('#')
+        ? {
+            pathname: snapshot.location.pathname,
+            search: snapshot.location.search,
+            hash: resolvedTo,
+          }
+        : resolvedTo.startsWith('?')
+          ? {
+              pathname: snapshot.location.pathname,
+              ...(() => {
+                const parsed = parseLocationString(resolvedTo);
+                return { search: parsed.search, hash: parsed.hash };
+              })(),
+            }
+          : parseLocationString(resolvedTo);
       const nextUrl = formatLocationUrl(nextLocation);
       const currentUrl = formatLocationUrl(snapshot.location);
 

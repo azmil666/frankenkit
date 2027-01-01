@@ -630,8 +630,6 @@ export function resolveRequestOrigin(input: {
   const rawHostHeader = input.headers['host'];
   if (rawHostHeader === undefined) {
     host = 'localhost';
-  } else if (typeof rawHostHeader === 'string') {
-    host = validateAuthorityHost(rawHostHeader, 'Host');
   } else {
     const extracted = extractHeaderValues(rawHostHeader, 'Host');
     host = extracted !== undefined ? validateAuthorityHost(extracted, 'Host') : 'localhost';
