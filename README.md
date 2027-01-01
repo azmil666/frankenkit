@@ -56,3 +56,11 @@ pnpm format:check
 pnpm test
 pnpm test:e2e
 ```
+
+## Contributing & License
+
+- [Contributing Guide](CONTRIBUTING.md) — Prerequisites, setup, verification commands, and PR expectations.
+- [Security Policy](SECURITY.md) — Private vulnerability reporting and pre-1.0 support policy.
+- [Code of Conduct](CODE_OF_CONDUCT.md) — Contributor Covenant v2.1.
+- [Changelog](CHANGELOG.md) — Pre-1.0 (`0.1.0`) release history and known limitations.
+- [MIT License](LICENSE)

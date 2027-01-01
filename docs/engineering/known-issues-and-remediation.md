@@ -53,7 +53,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Production rendering and asset handling
 - **Initial Priority:** P0
 - **Verification Status:** `RESOLVED (M9.1)`
-- **Affected Package & Files:** `@frankenkit/react` — [`packages/frankenkit-react/src/server/document.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/document.tsx), [`packages/frankenkit-vite/src/manifest.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/manifest.ts)
+- **Affected Package & Files:** `@frankenkit/react` — [`packages/frankenkit-react/src/server/document.tsx`](../../packages/frankenkit-react/src/server/document.tsx), [`packages/frankenkit-vite/src/manifest.ts`](../../packages/frankenkit-vite/src/manifest.ts)
 - **Relevant Symbols & Line References:** `Links()` (`document.tsx:177-187`), `buildClientAssetManifest()` (`manifest.ts:103-124`)
 - **Description:** `manifest.ts` populates per-module CSS and modulepreload hints in `clientManifest.routes[entry.id]` for layouts, error boundaries, and `_not-found` routes. However, `Links()` in `document.tsx:177` only looks up `clientManifest.routes[routeId]` (the matched leaf route ID), ignoring `layoutIds` and `notFoundRoute.id`.
 - **Expected Behavior:** Production SSR `<head>` should emit deduplicated stylesheets and modulepreload hints for the entry, all matched ancestor layouts (`layoutIds`), and `_not-found` (when rendering 404) as well as the leaf route.
@@ -74,7 +74,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** SSR, error boundaries, and hydration
 - **Initial Priority:** P0
 - **Verification Status:** `RESOLVED (M9.1)`
-- **Affected Package & Files:** `@frankenkit/react`, `@frankenkit/server` — [`packages/frankenkit-react/src/server/render.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/render.tsx), [`packages/frankenkit-react/src/client/hydrate.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/client/hydrate.tsx), [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
+- **Affected Package & Files:** `@frankenkit/react`, `@frankenkit/server` — [`packages/frankenkit-react/src/server/render.tsx`](../../packages/frankenkit-react/src/server/render.tsx), [`packages/frankenkit-react/src/client/hydrate.tsx`](../../packages/frankenkit-react/src/client/hydrate.tsx), [`packages/frankenkit-server/src/handler.ts`](../../packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `renderFrankenKitToStream()` (`render.tsx:177-189`), `hydrateFrankenKit()` (`hydrate.tsx:100-141`), `renderNotFoundFromLoader()` (`handler.ts:1098-1127`)
 - **Description:** When a loader throws a 404 `Response`, `handler.ts` renders the `_not-found` boundary with HTTP 404, but `render.tsx:177-181` still serializes `hydrationData.routeId = input.match.route?.id ?? null` and `statusCode: 404` without instructing `hydrateFrankenKit()` to render `_not-found`.
 - **Expected Behavior:** Client hydration should render the exact same `_not-found` component (inside its ancestor layouts) that SSR rendered for a loader-triggered 404.
@@ -91,7 +91,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** SSR, error boundaries, and hydration
 - **Initial Priority:** P0
 - **Verification Status:** `RESOLVED (M9.1)`
-- **Affected Package & Files:** `@frankenkit/react`, `@frankenkit/server` — [`packages/frankenkit-react/src/server/render.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/render.tsx), [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
+- **Affected Package & Files:** `@frankenkit/react`, `@frankenkit/server` — [`packages/frankenkit-react/src/server/render.tsx`](../../packages/frankenkit-react/src/server/render.tsx), [`packages/frankenkit-server/src/handler.ts`](../../packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `renderFrankenKitToStream()` (`render.tsx:203-211`), `resolveModulesForServerMatch()` (`handler.ts:174-186`)
 - **Description:** When `input.status >= 500 && input.error !== undefined`, `render.tsx:203-211` renders `<ErrorComponent error={safeError} reset={() => {}} />` directly instead of `<FrankenKitServerApp>`. Any custom `_error.tsx` calling `useLocation()`, `useParams()`, `useNavigate()`, or rendering `<Link>` throws `FRANKENKIT_ROUTER_CONTEXT_MISSING`. It also drops parent `_layout.tsx` wrappers and falls back to `Object.keys(input.modules.errors)[0]` when `match.errorId` is unset (which can pick an unrelated error boundary because `handler.ts:177-186` eagerly loads all `manifest.errors`).
 - **Expected Behavior:** Custom `_error.tsx` should render inside router context (and applicable ancestor layouts) during SSR 5xx responses, matching client-side `RouteErrorBoundary` behavior, and hydrate cleanly without mismatch.
@@ -108,7 +108,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** SSR, error boundaries, and hydration
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.1)`
-- **Affected Package & Files:** `@frankenkit/react` — [`packages/frankenkit-react/src/server/render.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/render.tsx)
+- **Affected Package & Files:** `@frankenkit/react` — [`packages/frankenkit-react/src/server/render.tsx`](../../packages/frankenkit-react/src/server/render.tsx)
 - **Relevant Symbols & Line References:** `renderFrankenKitToStream()` (`render.tsx:297-300`)
 - **Description:** `input.request.signal.addEventListener('abort', onAbort, { once: true })` is reportedly attached after `renderToPipeableStream(...)`. If `onShellError` fires synchronously inside `renderToPipeableStream`, `cleanup()` can run before the listener is registered, leaving an uncleaned listener on `request.signal`.
 - **Expected Behavior:** Abort listener registration and cleanup should be symmetric regardless of synchronous vs asynchronous `onShellError`.
@@ -129,7 +129,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P0
 - **Verification Status:** `RESOLVED (M9.2)`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/route-strip.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/route-strip.ts), [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/route-strip.ts`](../../packages/frankenkit-vite/src/route-strip.ts), [`packages/frankenkit-vite/src/plugin.ts`](../../packages/frankenkit-vite/src/plugin.ts)
 - **Relevant Symbols & Line References:** `applyRemovalsWithMap()` (`route-strip.ts`), `routeStripPlugin.generateBundle()` (`plugin.ts`)
 - **Description:** `applyRemovalsWithMap` returned `sourcesContent: [code]` with unstripped code, and Vite/Rolldown's source-map collapsing retained the earlier `vite:oxc` TSX `sourcesContent` on final client `.map` files whenever `build.sourcemap` was enabled (`true`, `'inline'`, or `'hidden'`).
 - **Expected Behavior:** Client source maps must never embed stripped server-only code (`loader`, `action`, or server-only imports) in `sourcesContent`.
@@ -146,7 +146,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P0
 - **Verification Status:** `RESOLVED (M9.2)`
-- **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/static.ts)
+- **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](../../packages/frankenkit-node/src/static.ts)
 - **Relevant Symbols & Line References:** `MIME_TYPES['.map']` (`static.ts:15`), `tryServeStaticAsset()` (`static.ts:88-105`)
 - **Description:** `static.ts` explicitly mapped `.map` to `application/json; charset=utf-8` and only blocked `index.html` and `.vite/*`. If a project configured `build.sourcemap: 'hidden'` or `true`, `.map` files in `dist/client/assets/` were served over HTTP.
 - **Expected Behavior:** Hidden/internal `.map` files should not be publicly served by default in production static serving.
@@ -163,7 +163,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.2)`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/boundary.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/boundary.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/boundary.ts`](../../packages/frankenkit-vite/src/boundary.ts)
 - **Relevant Symbols & Line References:** `isProcessObject()`, `isProcessEnvMember()`, `isAllowedNodeEnvAccess()`, `assertNoClientProcessEnv()` (`boundary.ts`)
 - **Description:** `isProcessEnvMember` previously returned `false` whenever `node.computed === true`, and only checked `obj.name === 'process'` + `prop.name === 'env'`. Computed access (`process['env']`), `globalThis.process.env` (and `window`/`self`), or destructuring (`const { env } = process`) bypassed the static boundary check.
 - **Expected Behavior:** Client modules should consistently reject `process['env']`, `globalThis.process.env`, and `env`/`process` destructuring (outside `process.env.NODE_ENV`).
@@ -180,7 +180,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.2)`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/boundary.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/boundary.ts), [`packages/frankenkit-vite/src/build.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/build.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/boundary.ts`](../../packages/frankenkit-vite/src/boundary.ts), [`packages/frankenkit-vite/src/build.ts`](../../packages/frankenkit-vite/src/build.ts)
 - **Relevant Symbols & Line References:** `validateApiRouteCsrfExport()` (`boundary.ts`), `rethrowBuildError()` (`build.ts`)
 - **Description:** `validateApiRouteCsrfExport` previously only inspected `ExportNamedDeclaration` with `varId.type === 'Identifier' && varId.name === 'csrf'` or named `ExportSpecifier`s. Destructured exports (`export const { csrf } = { csrf: false }`) and `export * from './other'` bypassed the build-time check.
 - **Expected Behavior:** Malformed or re-exported `csrf` configuration in `route.ts` should be caught at build time consistently.
@@ -201,7 +201,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.3)`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](../../packages/frankenkit-vite/src/dev-ssr.ts)
 - **Relevant Symbols & Line References:** `createDevSsrMiddleware()` (`dev-ssr.ts`)
 - **Description:** `response.headers.forEach((value, key) => res.setHeader(key, value))` overwrote previous `Set-Cookie` headers on Node's `ServerResponse` when an API route, action, or middleware set multiple cookies.
 - **Expected Behavior:** All `Set-Cookie` headers from Web Fetch `Response` objects should be preserved in dev SSR, matching `@frankenkit/node` production behavior.
@@ -218,7 +218,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.3)`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](../../packages/frankenkit-vite/src/dev-ssr.ts)
 - **Relevant Symbols & Line References:** `createDevSsrMiddleware()` (`dev-ssr.ts`)
 - **Description:** `res.write(value)` ignored its boolean return value (never awaiting `'drain'`), and `while (!controller.signal.aborted)` exited on abort without calling `await reader.cancel()`. Also, mid-stream read errors after `res.headersSent` fell through to `next(error)`.
 - **Expected Behavior:** Dev SSR streaming should respect Node `ServerResponse` backpressure, cancel the upstream `ReadableStream` on abort, and not call `next(error)` after headers are sent.
@@ -235,7 +235,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.3)`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](../../packages/frankenkit-vite/src/dev-ssr.ts)
 - **Relevant Symbols & Line References:** `createHeadInjectionTransform()` (`dev-ssr.ts`)
 - **Description:** `text.includes('</head>')` checked individual `ReadableStream` chunks, skipping Vite's `<head>` injection if `</head>` spanned chunks and risking multi-byte UTF-8 corruption/duplication across chunks.
 - **Expected Behavior:** `</head>` injection should work reliably across arbitrary chunk boundaries without corrupting UTF-8.
@@ -256,7 +256,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.4)`
-- **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
+- **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](../../packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `executeLoadersForMatch()`, `withForwardedHeaders()` (`handler.ts`)
 - **Description:** When a loader returned a 2xx JSON `Response`, `executeLoadersForMatch` parsed its JSON body and discarded `value.headers`.
 - **Expected Behavior:** 2xx `Response` objects returned by loaders should forward `Set-Cookie` and safe custom headers consistently with actions.
@@ -273,7 +273,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.4)`
-- **Affected Package & Files:** `@frankenkit/server`, `@frankenkit/router` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
+- **Affected Package & Files:** `@frankenkit/server`, `@frankenkit/router` — [`packages/frankenkit-server/src/handler.ts`](../../packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `handleDataEndpointRequest()` (`handler.ts`)
 - **Description:** `handleDataEndpointRequest` previously only wrapped `resultRes` into `toDataEndpointResponseResult()` when `!terminalCompleted`. If middleware called `await next()` (`terminalCompleted = true`) and then returned a redirect, 404, or error `Response`, the raw `Response` was returned directly to `defaultFetchData`.
 - **Expected Behavior:** Any redirect/error/not-found `Response` returned by middleware on `/__frankenkit/data` should be normalized into the JSON descriptor contract (`__frankenkitRedirect`, `__frankenkitNotFound`, `__frankenkitError`).
@@ -290,7 +290,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.4)`
-- **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
+- **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](../../packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `assertSerializableRouteData()`, `handleDataEndpointRequest()`, SSR render path (`handler.ts`)
 - **Description:** `assertJsonSerializable()` was called on `loaderData`/`actionData` for `/__frankenkit/data` requests, but not before passing `loaderData`/`actionData` into `render()` on initial SSR.
 - **Expected Behavior:** Initial SSR and `/__frankenkit/data` should enforce the exact same JSON serializability contract.
@@ -307,7 +307,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.4)`
-- **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
+- **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](../../packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `resolveMiddlewareIdsForMatch()`, `handleDataEndpointRequest()`, SSR handler (`handler.ts`)
 - **Description:** Unmatched 404 routes previously skipped root/ancestor `_middleware.ts` because `match.route?.middlewareIds` was `undefined`, and SSR `executeLoadersForMatch` / `renderNotFoundFromLoader` received raw `request` instead of `effectiveRequest`.
 - **Expected Behavior:** Root/applicable non-group `_middleware.ts` runs on 404s (matching layout/error 404 scoping), and `effectiveRequest` is passed consistently to loaders and `build.render`.
@@ -328,7 +328,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Router and navigation
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/href.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/href.ts), [`packages/frankenkit-router/src/router.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/router.ts)
+- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/href.ts`](../../packages/frankenkit-router/src/href.ts), [`packages/frankenkit-router/src/router.ts`](../../packages/frankenkit-router/src/router.ts)
 - **Relevant Symbols & Line References:** `prependBase()` (`href.ts`), `buildHref()` (`href.ts`), `navigate()` (`router.ts`)
 - **Description:** When `target` was `'#section'` or `'?tab=1'` (empty `pathname`), `buildHref` and `prependBase` normalized `pathname` to `'/'` and returned `'/#section'` (or `'/app/#section'`), navigating to the root path instead of the current route's hash/query.
 - **Expected Behavior:** Hash-only (`#...`) and query-only (`?...`) targets resolve against the current route rather than forcing `/`.
@@ -345,7 +345,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Router and navigation
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/router.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/router.ts)
+- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/router.ts`](../../packages/frankenkit-router/src/router.ts)
 - **Relevant Symbols & Line References:** `stripTrailingSlash()`, `syncToLocation()` (`router.ts`)
 - **Description:** Hash-only and trailing-slash-only navigations triggered full `syncToLocation` data fetches even when the normalized pathname and search were unchanged.
 - **Expected Behavior:** Hash-only and trailing-slash-only changes on the same route + search should not re-fetch `/__frankenkit/data`.
@@ -362,7 +362,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Router and navigation
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/components.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/components.tsx), [`packages/frankenkit-router/src/router.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/router.ts)
+- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/components.tsx`](../../packages/frankenkit-router/src/components.tsx), [`packages/frankenkit-router/src/router.ts`](../../packages/frankenkit-router/src/router.ts)
 - **Relevant Symbols & Line References:** `FrankenKitRouter()` (`components.tsx`), `renderAtDepth()` (`components.tsx`), `resolveSpaSearch()` (`router.ts`)
 - **Description:** (1) `FrankenKitRouter` created an owned `Router` in `useMemo` without disposing it on unmount; (2) `NotFoundComponent` rendered inside parent `RouteIdContext`; (3) `dataLoading: false` SPA mode skipped client-side `validateSearch`.
 - **Expected Behavior:** Unmounting `FrankenKitRouter` disposes its owned router; `_not-found.tsx` has isolated `RouteIdContext`; `validateSearch` runs in SPA mode.
@@ -383,7 +383,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Node production server and static assets
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.2)`
-- **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/static.ts), [`packages/frankenkit-node/src/server.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/server.ts)
+- **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](../../packages/frankenkit-node/src/static.ts), [`packages/frankenkit-node/src/server.ts`](../../packages/frankenkit-node/src/server.ts)
 - **Relevant Symbols & Line References:** `tryServeStaticAsset()` (`static.ts:100-145`), `MIME_TYPES['.svg']` (`static.ts:16`)
 - **Description:** Static asset and server responses did not set `X-Content-Type-Options: nosniff` by default.
 - **Expected Behavior:** Production static responses should include `X-Content-Type-Options: nosniff` by default.
@@ -400,7 +400,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Node production server and static assets
 - **Initial Priority:** P3
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/static.ts), [`packages/frankenkit-node/src/server.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/server.ts)
+- **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](../../packages/frankenkit-node/src/static.ts), [`packages/frankenkit-node/src/server.ts`](../../packages/frankenkit-node/src/server.ts)
 - **Relevant Symbols & Line References:** `tryServeStaticAsset()` (`static.ts`), `matchesIfNoneMatch()` (`static.ts`), `startNodeServer()` (`server.ts`)
 - **Description:** `tryServeStaticAsset` lacked `ETag` / `304 Not Modified` handling, and `startNodeServer` did not expose `keepAliveTimeoutMs`. (`Range` `206` and `gzip`/`br` compression remain intentionally delegated to reverse proxies/CDNs.)
 - **Expected Behavior:** Conditional static requests return `304 Not Modified` when `If-None-Match` matches, and `keepAliveTimeoutMs` is configurable on `StartNodeServerOptions`.
@@ -417,7 +417,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Node production server and static assets
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/core`, `@frankenkit/server`, `@frankenkit/react` — [`packages/frankenkit-core/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-core/src/index.ts), [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts), [`packages/frankenkit-react/src/shared/hydration-data.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/shared/hydration-data.ts)
+- **Affected Package & Files:** `@frankenkit/core`, `@frankenkit/server`, `@frankenkit/react` — [`packages/frankenkit-core/src/index.ts`](../../packages/frankenkit-core/src/index.ts), [`packages/frankenkit-server/src/handler.ts`](../../packages/frankenkit-server/src/handler.ts), [`packages/frankenkit-react/src/shared/hydration-data.ts`](../../packages/frankenkit-react/src/shared/hydration-data.ts)
 - **Relevant Symbols & Line References:** `resolveRequestOrigin()` (`core/src/index.ts`), `parseRawSearchParams()` (`handler.ts`), `validateHydrationData()` (`hydration-data.ts`)
 - **Description:** String `Host` headers skipped `extractHeaderValues` comma-conflict checking while array `Host` headers ran it; `raw` search params and `cleanParams` used `{}` instead of `Object.create(null)`.
 - **Expected Behavior:** Uniform `Host` validation and null-prototype parameter maps.
@@ -438,7 +438,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Vite integration and configuration
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.3)`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](../../packages/frankenkit-vite/src/plugin.ts)
 - **Relevant Symbols & Line References:** `frankenkit()`, `foundationPlugin.config()`, `routesPlugin.configureServer()` (`plugin.ts`)
 - **Description:** When `vite.config.*` called `frankenkit()` without `{ config }`, `frankenkit.config.ts` was ignored and `configureServer` checked `resolved.ssr` instead of `activeSsr`.
 - **Expected Behavior:** Auto-load `frankenkit.config.*` when `options?.config` is omitted while preserving `buildProject({ ssr })` override precedence.
@@ -455,7 +455,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Vite integration and configuration
 - **Initial Priority:** P2
 - **Verification Status:** `PARTIALLY CONFIRMED`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts), [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](../../packages/frankenkit-vite/src/plugin.ts), [`packages/frankenkit-vite/src/dev-ssr.ts`](../../packages/frankenkit-vite/src/dev-ssr.ts)
 - **Relevant Symbols & Line References:** `createDevSsrMiddleware()` (`dev-ssr.ts`), `routeStripPlugin` (`plugin.ts`)
 - **Description:** Reportedly, because `routeStripPlugin` has `enforce: 'post'` (to parse compiled JS after TS/JSX), `@vitejs/plugin-react` inspects route modules _before_ `loader`/`action` are stripped, causing Fast Refresh to detect non-component exports and fall back to full-page reloads. `validateSearch` is also not stripped or handled for Fast Refresh. Also `dev-ssr.ts` hit cold-start `entryStyles: []` before `/src/main.tsx` was requested.
 - **Expected Behavior:** Cold SSR requests should include entry CSS (`entryStyles`), and route stripping must preserve TS/JSX compilation order.
@@ -476,7 +476,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** CLI and scaffolding
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/cli`, `create-frankenkit` — [`packages/frankenkit-cli/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-cli/src/index.ts), [`packages/create-frankenkit/src/index.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/create-frankenkit/src/index.ts)
+- **Affected Package & Files:** `@frankenkit/cli`, `create-frankenkit` — [`packages/frankenkit-cli/src/index.ts`](../../packages/frankenkit-cli/src/index.ts), [`packages/create-frankenkit/src/index.ts`](../../packages/create-frankenkit/src/index.ts)
 - **Relevant Symbols & Line References:** `runCli()`, `handleCreate()`, `parsePortFlag()`, `detectPackageManager()` (`frankenkit-cli/src/index.ts`), `toValidPackageName()`, `ensureTargetDirectory()` (`create-frankenkit/src/index.ts`)
 - **Description:** Unknown top-level flags exited `0`, subcommand slicing used `argv.indexOf()`, `PORT` env errors said `--port`, `Next steps:` hardcoded `pnpm`, `ENOTDIR` surfaced raw OS error, and `toValidPackageName` stripped only one leading `.`/`_`.
 - **Expected Behavior:** Unknown flags exit non-zero; subcommand slicing uses first positional token index; `PORT` env errors name `PORT`; `Next steps:` respects `npm_config_user_agent`; `ENOTDIR` throws clear error; `toValidPackageName` strips all leading `[._]+`.
@@ -497,7 +497,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** TypeScript and developer experience
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/typegen.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/typegen.ts)
+- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/typegen.ts`](../../packages/frankenkit-router/src/typegen.ts)
 - **Relevant Symbols & Line References:** `renderRegistryFile()` (`typegen.ts`), `renderRouteTypesFile()` (`typegen.ts`)
 - **Description:** `typegen.ts` emitted extensionless relative module specifiers (`./app/routes/index` and `../index`) in `.frankenkit/types/`, which failed under `moduleResolution: "NodeNext"`.
 - **Expected Behavior:** Generated declarations should work cleanly under both `bundler` and `NodeNext`.
@@ -514,7 +514,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** TypeScript and developer experience
 - **Initial Priority:** P2
 - **Verification Status:** `RESOLVED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/components.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/components.tsx), [`packages/frankenkit-router/src/href.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/href.ts)
+- **Affected Package & Files:** `@frankenkit/router` — [`packages/frankenkit-router/src/components.tsx`](../../packages/frankenkit-router/src/components.tsx), [`packages/frankenkit-router/src/href.ts`](../../packages/frankenkit-router/src/href.ts)
 - **Relevant Symbols & Line References:** `ResolveLoaderData`, `ResolveActionData`, `useLoaderData()`, `useRouteLoaderData()`, `useActionData()`, `LinkParamsProps` (`components.tsx`), `href()` (`href.ts`)
 - **Description:** `useLoaderData<typeof loader>()` and `useActionData<typeof action>()` returned function types instead of unwrapped data types; `useRouteLoaderData` took `string`; `href()` lacked `search`; and `Link` union routes computed `params?: never`.
 - **Expected Behavior:** Support both `Route.LoaderData` and `typeof loader` inference, autocomplete `RegisteredRouteId` in `useRouteLoaderData`, accept typed `search` in `href()`, and allow `params` on `Link` route unions.
@@ -535,7 +535,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Documentation and project status
 - **Initial Priority:** P0
 - **Verification Status:** `RESOLVED (M9.5)`
-- **Affected Package & Files:** `apps/website` — [`apps/website/src/data/docs.ts`](file:///Users/azmilmohammed/Desktop/cairn/apps/website/src/data/docs.ts)
+- **Affected Package & Files:** `apps/website` — [`apps/website/src/data/docs.ts`](../../apps/website/src/data/docs.ts)
 - **Relevant Symbols & Line References:** `DOC_PAGES` (`docs.ts`)
 - **Description:** Four examples in the website documentation did not compile or referenced non-existent APIs (`<Link to={href(...)}>`, `useLoaderData<typeof loader>()`, `useActionData<typeof action>()`, and `<Document>`).
 - **Expected Behavior:** Every code example in `apps/website/src/data/docs.ts` must reflect actual exported APIs and compile cleanly in a typechecked FrankenKit project.
@@ -552,7 +552,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Documentation and project status
 - **Initial Priority:** P1
 - **Verification Status:** `RESOLVED (M9.5)`
-- **Affected Package & Files:** Root docs — [`docs/project-status.md`](file:///Users/azmilmohammed/Desktop/cairn/docs/project-status.md), [`docs/roadmap.md`](file:///Users/azmilmohammed/Desktop/cairn/docs/roadmap.md)
+- **Affected Package & Files:** Root docs — [`docs/project-status.md`](../../docs/project-status.md), [`docs/roadmap.md`](../../docs/roadmap.md)
 - **Relevant Symbols & Line References:** `docs/project-status.md`, `docs/roadmap.md`
 - **Description:** `docs/project-status.md` cited pre-M8 test counts and listed M8 as the next milestone, while `docs/roadmap.md:16` said `Current Position: Post-M7... M8 is the next planned phase` even though M8 was marked complete.
 - **Expected Behavior:** Project status and roadmap headers should accurately reflect completed M8.1–M8.6 work and current test counts.
@@ -573,7 +573,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Deployment, packaging, and architecture
 - **Initial Priority:** P2
 - **Verification Status:** `DOCUMENTED (M9.6)`
-- **Affected Package & Files:** `@frankenkit/cli`, `docker` — [`packages/frankenkit-cli/package.json`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-cli/package.json), [`docker/ssr.Dockerfile`](file:///Users/azmilmohammed/Desktop/cairn/docker/ssr.Dockerfile)
+- **Affected Package & Files:** `@frankenkit/cli`, `docker` — [`packages/frankenkit-cli/package.json`](../../packages/frankenkit-cli/package.json), [`docker/ssr.Dockerfile`](../../docker/ssr.Dockerfile)
 - **Relevant Symbols & Line References:** `dependencies` (`frankenkit-cli/package.json:27-33`), `deploy` (`ssr.Dockerfile:37-39`)
 - **Description:** `@frankenkit/cli` lists `@frankenkit/vite` as a runtime dependency for `frankenkit dev` and `frankenkit build`, so deploying `@frankenkit/cli` in `docker/ssr.Dockerfile` includes Vite build tooling in the runner stage.
 - **Expected Behavior:** Package names, lockstep `0.1.0` versioning, and the acyclic dependency graph remain intact; deployments seeking a Vite-free runtime can invoke `startNodeServer()` from `@frankenkit/node` directly.
@@ -590,7 +590,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Category:** Deployment, packaging, and architecture
 - **Initial Priority:** P0
 - **Verification Status:** `CONFIRMED`
-- **Affected Package & Files:** `docker` — [`docker/ssr.Dockerfile`](file:///Users/azmilmohammed/Desktop/cairn/docker/ssr.Dockerfile), [`docker/verify.mjs`](file:///Users/azmilmohammed/Desktop/cairn/docker/verify.mjs)
+- **Affected Package & Files:** `docker` — [`docker/ssr.Dockerfile`](../../docker/ssr.Dockerfile), [`docker/verify.mjs`](../../docker/verify.mjs)
 - **Relevant Symbols & Line References:** `main()` (`docker/verify.mjs`)
 - **Description:** Local Docker daemon was unavailable (`Cannot connect to the Docker daemon`), so `node docker/verify.mjs` has not yet been executed locally after the Cairn -> FrankenKit rename and `apps/website` addition.
 - **Expected Behavior:** `node docker/verify.mjs` builds `docker/ssr.Dockerfile`, boots the container, verifies `/`, assets, `/users/42`, `404`, no `.env` files, and `SIGTERM` exit `0`.
@@ -610,7 +610,7 @@ These capabilities are missing or deferred by design and must **not** be treated
 
 | Capability                                                                     | Classification                   | Notes                                                                                                                                                   |
 | ------------------------------------------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| React Server Components (RSC) & `"use server"` Server Actions                  | **Deferred roadmap capability**  | Out of scope for M0–M8; listed under M9 exploration in [`docs/roadmap.md`](file:///Users/azmilmohammed/Desktop/cairn/docs/roadmap.md).                  |
+| React Server Components (RSC) & `"use server"` Server Actions                  | **Deferred roadmap capability**  | Out of scope for M0–M8; listed under M9 exploration in [`docs/roadmap.md`](../../docs/roadmap.md).                                                      |
 | RPC layer (typed client-server RPC)                                            | **Deferred roadmap capability**  | M9 exploration; current data/mutations use `loader`, `action`, and `route.ts`.                                                                          |
 | Static Site Generation (SSG / prerendering)                                    | **Deferred roadmap capability**  | M9 exploration.                                                                                                                                         |
 | Selective hydration                                                            | **Deferred roadmap capability**  | M9 exploration; React 19 streaming + `<Suspense>` is inherited from React.                                                                              |

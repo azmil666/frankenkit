@@ -1,0 +1,64 @@
+name: Bug Report
+description: Report a reproducible bug in FrankenKit
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not report security vulnerabilities here. Use the private reporting route in `SECURITY.md` instead.
+  - type: input
+    id: frankenkit_version
+    attributes:
+      label: FrankenKit version
+      description: Package version or commit SHA
+      placeholder: '0.1.0 (or commit SHA)'
+    validations:
+      required: true
+  - type: input
+    id: node_pm
+    attributes:
+      label: Node.js and package manager versions
+      placeholder: 'Node 22.12.0, pnpm 10.29.3'
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: repro_steps
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. Create or run ...
+        2. Navigate to ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Minimal reproduction or relevant logs
+      description: Paste a link to a minimal repo or relevant terminal/browser error output.
+      render: text
+    validations:
+      required: false

@@ -43,12 +43,10 @@ pnpm-debug.log*
 !.vscode/extensions.json
 !.vscode/settings.json
 
-# Local framework reference checkouts
-# Keep curated research and reference manifests tracked.
-references/**/node_modules/
-references/**/.git/
-references/**/dist/
-references/**/build/
+# Local framework reference checkouts (not part of the public repo)
+/references/
 
-# Local agent state
+# Local agent skills & lockfile (not part of the public repo)
+/.agents/
+/skills-lock.json
 .claude/settings.local.json
