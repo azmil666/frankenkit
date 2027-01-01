@@ -77,18 +77,68 @@ export function isServerRouteFile(
   return false;
 }
 
+function isStaticProperty(
+  propNode: AstNode | undefined,
+  computed: boolean,
+  expectedName: string,
+): boolean {
+  if (!propNode) {
+    return false;
+  }
+  if (!computed) {
+    return propNode.type === 'Identifier' && propNode['name'] === expectedName;
+  }
+  if (propNode.type === 'Literal') {
+    return propNode['value'] === expectedName;
+  }
+  if (propNode.type === 'TemplateLiteral') {
+    const exprs: unknown = propNode['expressions'];
+    const quasis: unknown = propNode['quasis'];
+    if (
+      Array.isArray(exprs) &&
+      exprs.length === 0 &&
+      Array.isArray(quasis) &&
+      quasis.length === 1
+    ) {
+      const firstQuasi = quasis[0] as AstNode | undefined;
+      const val = firstQuasi?.['value'] as { readonly cooked?: unknown } | undefined;
+      return val?.cooked === expectedName;
+    }
+  }
+  return false;
+}
+
+const GLOBAL_OBJECT_NAMES = new Set(['globalThis', 'window', 'self']);
+
+function isProcessObject(node: AstNode | undefined): boolean {
+  if (!node) {
+    return false;
+  }
+  if (node.type === 'Identifier' && node['name'] === 'process') {
+    return true;
+  }
+  if (node.type === 'MemberExpression') {
+    const obj = node['object'] as AstNode | undefined;
+    const prop = node['property'] as AstNode | undefined;
+    const computed = node['computed'] === true;
+    return (
+      obj?.type === 'Identifier' &&
+      typeof obj['name'] === 'string' &&
+      GLOBAL_OBJECT_NAMES.has(obj['name']) &&
+      isStaticProperty(prop, computed, 'process')
+    );
+  }
+  return false;
+}
+
 function isProcessEnvMember(node: AstNode): boolean {
-  if (node.type !== 'MemberExpression' || node.computed === true) {
+  if (node.type !== 'MemberExpression') {
     return false;
   }
   const obj = node['object'] as AstNode | undefined;
   const prop = node['property'] as AstNode | undefined;
-  return (
-    obj?.type === 'Identifier' &&
-    obj['name'] === 'process' &&
-    prop?.type === 'Identifier' &&
-    prop['name'] === 'env'
-  );
+  const computed = node['computed'] === true;
+  return isProcessObject(obj) && isStaticProperty(prop, computed, 'env');
 }
 
 function isAllowedNodeEnvAccess(outer: AstNode): boolean {
@@ -100,10 +150,93 @@ function isAllowedNodeEnvAccess(outer: AstNode): boolean {
     return false;
   }
   const prop = outer['property'] as AstNode | undefined;
-  if (!outer['computed']) {
-    return prop?.type === 'Identifier' && prop['name'] === 'NODE_ENV';
+  const computed = outer['computed'] === true;
+  return isStaticProperty(prop, computed, 'NODE_ENV');
+}
+
+function patternBindsProperty(pattern: AstNode | undefined, propName: string): boolean {
+  if (!pattern) {
+    return false;
   }
-  return prop?.type === 'Literal' && prop['value'] === 'NODE_ENV';
+  switch (pattern.type) {
+    case 'Identifier':
+      return pattern['name'] === propName;
+    case 'ObjectPattern': {
+      const props = pattern['properties'];
+      if (!Array.isArray(props)) {
+        return false;
+      }
+      for (const prop of props) {
+        if (!prop || typeof prop !== 'object') {
+          continue;
+        }
+        const p = prop as AstNode;
+        if (p.type === 'RestElement') {
+          if (patternBindsProperty(p['argument'] as AstNode | undefined, propName)) {
+            return true;
+          }
+          continue;
+        }
+        const key = p['key'] as AstNode | undefined;
+        const computed = p['computed'] === true;
+        if (isStaticProperty(key, computed, propName)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    case 'AssignmentPattern':
+      return patternBindsProperty(pattern['left'] as AstNode | undefined, propName);
+    default:
+      return false;
+  }
+}
+
+function collectBoundNamesFromPattern(pattern: AstNode | undefined, out: Set<string>): void {
+  if (!pattern) {
+    return;
+  }
+  switch (pattern.type) {
+    case 'Identifier':
+      if (typeof pattern['name'] === 'string') {
+        out.add(pattern['name']);
+      }
+      break;
+    case 'ObjectPattern': {
+      const props = pattern['properties'];
+      if (Array.isArray(props)) {
+        for (const prop of props) {
+          if (!prop || typeof prop !== 'object') {
+            continue;
+          }
+          const p = prop as AstNode;
+          if (p.type === 'RestElement') {
+            collectBoundNamesFromPattern(p['argument'] as AstNode | undefined, out);
+          } else {
+            collectBoundNamesFromPattern(p['value'] as AstNode | undefined, out);
+          }
+        }
+      }
+      break;
+    }
+    case 'ArrayPattern': {
+      const elements = pattern['elements'];
+      if (Array.isArray(elements)) {
+        for (const el of elements) {
+          if (el && typeof el === 'object') {
+            collectBoundNamesFromPattern(el as AstNode, out);
+          }
+        }
+      }
+      break;
+    }
+    case 'RestElement':
+      collectBoundNamesFromPattern(pattern['argument'] as AstNode | undefined, out);
+      break;
+    case 'AssignmentPattern':
+      collectBoundNamesFromPattern(pattern['left'] as AstNode | undefined, out);
+      break;
+  }
 }
 
 function visitAstNodes(node: unknown, visitor: (n: AstNode) => boolean): void {
@@ -134,7 +267,9 @@ function visitAstNodes(node: unknown, visitor: (n: AstNode) => boolean): void {
 }
 
 /**
- * Rejects direct `process.env` reads (except `process.env.NODE_ENV`) in client modules.
+ * Rejects `process.env` reads (except `process.env.NODE_ENV`), including computed access
+ * (`process['env']`), global object reads (`globalThis.process.env`), and `env`/`process`
+ * destructuring or aliasing in client modules.
  */
 export function assertNoClientProcessEnv(
   code: string,
@@ -145,15 +280,34 @@ export function assertNoClientProcessEnv(
     return;
   }
   const ast = parse(code);
+  const throwEnvViolation = (): never => {
+    throw new FrankenKitError(
+      `[frankenkit] Server-only environment variable access ("process.env") is not allowed in client module "${id}". Use import.meta.env.VITE_* for browser-exposed variables, or move server secrets into loader, action, route.ts, _middleware.ts, or *.server.ts.`,
+      { code: 'FRANKENKIT_BOUNDARY_VIOLATION', statusCode: 500 },
+    );
+  };
+
   visitAstNodes(ast, (node) => {
     if (isAllowedNodeEnvAccess(node)) {
       return false;
     }
     if (isProcessEnvMember(node)) {
-      throw new FrankenKitError(
-        `[frankenkit] Server-only environment variable access ("process.env") is not allowed in client module "${id}". Use import.meta.env.VITE_* for browser-exposed variables, or move server secrets into loader, action, route.ts, _middleware.ts, or *.server.ts.`,
-        { code: 'FRANKENKIT_BOUNDARY_VIOLATION', statusCode: 500 },
-      );
+      throwEnvViolation();
+    }
+    if (node.type === 'VariableDeclarator') {
+      const init = node['init'] as AstNode | undefined;
+      const varId = node['id'] as AstNode | undefined;
+      if (isProcessObject(init) && patternBindsProperty(varId, 'env')) {
+        throwEnvViolation();
+      }
+      if (
+        init?.type === 'Identifier' &&
+        typeof init['name'] === 'string' &&
+        GLOBAL_OBJECT_NAMES.has(init['name']) &&
+        patternBindsProperty(varId, 'process')
+      ) {
+        throwEnvViolation();
+      }
     }
     return true;
   });
@@ -161,19 +315,26 @@ export function assertNoClientProcessEnv(
 
 /**
  * Statically validates that any `export ... csrf` in an API `route.ts`/`route.js` file
- * is a boolean literal `const` (`export const csrf = false;` or `export const csrf = true;`).
+ * is a boolean literal `const` (`export const csrf = false;` or `export const csrf = true;`),
+ * rejecting destructured `csrf` exports and `export *` wildcard re-exports.
  */
 export function validateApiRouteCsrfExport(
   code: string,
   id: string,
   parse: (src: string) => AstNode,
 ): void {
-  if (!code.includes('csrf')) {
+  if (!code.includes('csrf') && !code.includes('*')) {
     return;
   }
   const ast = parse(code);
   const body = Array.isArray(ast['body']) ? (ast['body'] as readonly AstNode[]) : [];
   for (const stmt of body) {
+    if (stmt.type === 'ExportAllDeclaration' && stmt['exported'] == null) {
+      throw new FrankenKitError(
+        `[frankenkit] Wildcard re-export "export *" is not allowed in API route "${id}": declare handlers and optional "export const csrf = false;" explicitly.`,
+        { code: 'FRANKENKIT_INVALID_ROUTE_CONFIG', statusCode: 400 },
+      );
+    }
     if (stmt.type !== 'ExportNamedDeclaration') {
       continue;
     }
@@ -208,6 +369,15 @@ export function validateApiRouteCsrfExport(
               { code: 'FRANKENKIT_INVALID_ROUTE_CONFIG', statusCode: 400 },
             );
           }
+          continue;
+        }
+        const boundNames = new Set<string>();
+        collectBoundNamesFromPattern(varId, boundNames);
+        if (boundNames.has('csrf')) {
+          throw new FrankenKitError(
+            `[frankenkit] Invalid "csrf" export in API route "${id}": expected "export const csrf = false;" or "export const csrf = true;".`,
+            { code: 'FRANKENKIT_INVALID_ROUTE_CONFIG', statusCode: 400 },
+          );
         }
       }
     }

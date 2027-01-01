@@ -90,7 +90,7 @@ export async function tryServeStaticAsset(options: ServeStaticAssetOptions): Pro
   }
 
   const relativePath = decoded.replace(/^\/+/, '');
-  // Never serve build metadata (.vite/*) or SPA index.html directly; HTML routes go to SSR.
+  // Never serve build metadata (.vite/*), SPA index.html, or emitted source maps (*.map) directly.
   if (
     relativePath.length === 0 ||
     relativePath === 'index.html' ||
@@ -98,6 +98,13 @@ export async function tryServeStaticAsset(options: ServeStaticAssetOptions): Pro
     relativePath.startsWith('.vite/')
   ) {
     return false;
+  }
+  if (relativePath.toLowerCase().endsWith('.map')) {
+    res.statusCode = 404;
+    res.setHeader('content-type', 'text/plain; charset=utf-8');
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.end('Not Found');
+    return true;
   }
 
   const candidatePath = path.resolve(clientDirAbsolute, relativePath);
@@ -137,6 +144,7 @@ export async function tryServeStaticAsset(options: ServeStaticAssetOptions): Pro
     res.setHeader('content-type', getMimeType(realCandidate));
     res.setHeader('content-length', String(fileStat.size));
     res.setHeader('cache-control', cacheControl);
+    res.setHeader('x-content-type-options', 'nosniff');
 
     if (method === 'HEAD') {
       res.end();

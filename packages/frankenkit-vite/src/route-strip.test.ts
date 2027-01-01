@@ -145,6 +145,16 @@ export default function Route() {
     expect(result1?.map.version).toBe(3);
     expect(result1?.map.mappings.length).toBeGreaterThan(0);
 
+    const mapSource = result1?.map.sourcesContent[0] ?? '';
+    expect(mapSource).toContain('export default function Route()');
+    expect(mapSource).toContain('function sharedFormatter');
+    expect(mapSource).not.toContain('server-secret-token');
+    expect(mapSource).not.toContain('db.get');
+    expect(mapSource).not.toContain('db.save');
+    expect(mapSource).not.toContain('formatForServer');
+    expect(mapSource).not.toContain('./db.server.js');
+    expect(mapSource.split('\n')).toHaveLength(src.split('\n').length);
+
     const out = result1?.code ?? '';
     expect(out).toContain("import './style.css'");
     expect(out).toContain('sharedHelper');

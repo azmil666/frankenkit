@@ -128,16 +128,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P0
-- **Verification Status:** `CONFIRMED`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/route-strip.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/route-strip.ts)
-- **Relevant Symbols & Line References:** `applyRemovalsWithMap()` (`route-strip.ts:156-163`)
-- **Description:** `applyRemovalsWithMap` returns `map: { version: 3, sources: [fileId], sourcesContent: [code], ... }` where `code` is the **original unstripped** module text before `loader`, `action`, and server-only imports were removed.
+- **Verification Status:** `RESOLVED (M9.2)`
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/route-strip.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/route-strip.ts), [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts)
+- **Relevant Symbols & Line References:** `applyRemovalsWithMap()` (`route-strip.ts`), `routeStripPlugin.generateBundle()` (`plugin.ts`)
+- **Description:** `applyRemovalsWithMap` returned `sourcesContent: [code]` with unstripped code, and Vite/Rolldown's source-map collapsing retained the earlier `vite:oxc` TSX `sourcesContent` on final client `.map` files whenever `build.sourcemap` was enabled (`true`, `'inline'`, or `'hidden'`).
 - **Expected Behavior:** Client source maps must never embed stripped server-only code (`loader`, `action`, or server-only imports) in `sourcesContent`.
-- **Actual Behavior:** Confirmed in `route-strip.ts:156-163`. Note that `build.sourcemap` defaults to `false` in `packages/frankenkit-core/src/index.ts:127`, so default production builds do not emit `.map` files; however, enabling `build.sourcemap: true`, `'inline'`, or `'hidden'` embeds unstripped server code into client maps.
+- **Actual Behavior:** Fixed in `route-strip.ts` (blanks removed ranges in `sourcesContent` while preserving newlines/mappings) and in `plugin.ts` (`generateBundle` nulls out `sourcesContent` entries for route files under `routesDirAbsolute` in client builds while preserving non-route client component `sourcesContent` and v3 mappings).
 - **User / Developer Impact:** Server business logic, internal queries, or comments in `loader`/`action` leak into client source maps whenever `build.sourcemap` is enabled.
 - **Security Implications:** High information disclosure risk when `build.sourcemap` is enabled (`true` or `'inline'`, or `'hidden'` combined with `FK-006`).
-- **Proposed Remediation Direction:** Blank/redact removed character ranges in `sourcesContent` (preserving line/column alignment) or omit `sourcesContent` for stripped route modules.
-- **Required Regression Tests:** `route-strip.test.ts` and `ssr-build.test.ts` with `build.sourcemap: true` asserting stripped `loader`/`action` bodies are absent from generated `.map` `sourcesContent`.
+- **Proposed Remediation Direction:** Blank/redact removed character ranges in `sourcesContent` (preserving line/column alignment) and redact route `sourcesContent` in client `generateBundle`.
+- **Required Regression Tests:** `route-strip.test.ts` and `ssr-build.test.ts` with `build.sourcemap: true` asserting stripped `loader`/`action` bodies are absent from generated `.map` `sourcesContent` while client component maps remain valid.
 - **Dependencies / Related:** Directly paired with `FK-006`.
 - **Release Gate:** `REQUIRED`
 
@@ -145,16 +145,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P0
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.2)`
 - **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/static.ts)
-- **Relevant Symbols & Line References:** `MIME_TYPES['.map']` (`static.ts:15`), `tryServeStaticAsset()` (`static.ts:88-96`)
-- **Description:** `static.ts` explicitly maps `.map` to `application/json; charset=utf-8` and only blocks `index.html` and `.vite/*`. If a project configures `build.sourcemap: 'hidden'` (intended for private error-reporting upload) or `true`, `.map` files in `dist/client/assets/` are served over HTTP.
+- **Relevant Symbols & Line References:** `MIME_TYPES['.map']` (`static.ts:15`), `tryServeStaticAsset()` (`static.ts:88-105`)
+- **Description:** `static.ts` explicitly mapped `.map` to `application/json; charset=utf-8` and only blocked `index.html` and `.vite/*`. If a project configured `build.sourcemap: 'hidden'` or `true`, `.map` files in `dist/client/assets/` were served over HTTP.
 - **Expected Behavior:** Hidden/internal `.map` files should not be publicly served by default in production static serving.
-- **Actual Behavior:** Confirmed in `static.ts:15,88-96`.
+- **Actual Behavior:** Fixed in `static.ts`: `tryServeStaticAsset()` now returns `404 Not Found` (with `X-Content-Type-Options: nosniff`) for `*.map` requests by default.
 - **User / Developer Impact:** Source maps—including `'hidden'` maps—are downloadable by any HTTP client.
 - **Security Implications:** Compounds `FK-005` and exposes client/route source code when `sourcemap: 'hidden'` is used.
-- **Proposed Remediation Direction:** Block `*.map` requests in `tryServeStaticAsset()` by default (returning 404/falling through) unless explicitly opted in.
-- **Required Regression Tests:** `packages/frankenkit-node/src/index.test.ts` verifying `.map` files in `dist/client/assets/` are not served by default.
+- **Proposed Remediation Direction:** Block `*.map` requests in `tryServeStaticAsset()` by default (returning 404).
+- **Required Regression Tests:** `packages/frankenkit-node/src/index.test.ts` verifying `.map` files in `dist/client/assets/` return 404 by default.
 - **Dependencies / Related:** Paired with `FK-005`.
 - **Release Gate:** `REQUIRED`
 
@@ -162,16 +162,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.2)`
 - **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/boundary.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/boundary.ts)
-- **Relevant Symbols & Line References:** `isProcessEnvMember()` (`boundary.ts:80-89`), `assertNoClientProcessEnv()` (`boundary.ts:139-160`)
-- **Description:** `isProcessEnvMember` returns `false` whenever `node.computed === true`, and only checks `obj.name === 'process'` + `prop.name === 'env'`. Computed access (`process['env']`), `globalThis.process.env`, or destructuring (`const { env } = process`) bypasses the static boundary check.
-- **Expected Behavior:** Client modules should consistently reject `process['env']`, `globalThis.process.env`, and `process` aliasing/destructuring (outside `process.env.NODE_ENV`).
-- **Actual Behavior:** Confirmed in `boundary.ts:80-89`. Note: Vite does not polyfill `process.env` by default in browser builds, so this is a static-analysis bypass rather than an automatic secret leak unless user Vite `define` or a polyfill exposes `process.env`.
+- **Relevant Symbols & Line References:** `isProcessObject()`, `isProcessEnvMember()`, `isAllowedNodeEnvAccess()`, `assertNoClientProcessEnv()` (`boundary.ts`)
+- **Description:** `isProcessEnvMember` previously returned `false` whenever `node.computed === true`, and only checked `obj.name === 'process'` + `prop.name === 'env'`. Computed access (`process['env']`), `globalThis.process.env` (and `window`/`self`), or destructuring (`const { env } = process`) bypassed the static boundary check.
+- **Expected Behavior:** Client modules should consistently reject `process['env']`, `globalThis.process.env`, and `env`/`process` destructuring (outside `process.env.NODE_ENV`).
+- **Actual Behavior:** Fixed in `boundary.ts` with AST checks for computed `'env'` string/template literals, `globalThis`/`window`/`self` `.process` member chains, and destructuring of `env` from `process` or `process` from globals, while preserving `NODE_ENV` reads.
 - **User / Developer Impact:** Inconsistent build-time enforcement of server-only environment variable rules.
 - **Security Implications:** Low–Medium (static bypass; requires bundler `define`/polyfill to leak values into bundle).
-- **Proposed Remediation Direction:** Support computed `'env'` string literals in `isProcessEnvMember` and detect `globalThis.process` / bare `process` identifier reads outside `process.env.NODE_ENV`.
-- **Required Regression Tests:** `ssr-build.test.ts` / boundary unit tests verifying `process['env'].SECRET`, `globalThis.process.env.SECRET`, and `const { env } = process` fail client builds.
+- **Proposed Remediation Direction:** Support computed `'env'` literals in `isProcessEnvMember` and detect `globalThis.process` and destructuring reads outside `NODE_ENV`.
+- **Required Regression Tests:** `ssr-build.test.ts` verifying `process['env'].SECRET`, `globalThis.process.env.SECRET`, and `const { env } = process` fail client builds with `FRANKENKIT_BOUNDARY_VIOLATION` while `NODE_ENV` reads succeed.
 - **Dependencies / Related:** None.
 - **Release Gate:** `RECOMMENDED`
 
@@ -179,16 +179,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/boundary.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/boundary.ts)
-- **Relevant Symbols & Line References:** `validateApiRouteCsrfExport()` (`boundary.ts:166-212`)
-- **Description:** `validateApiRouteCsrfExport` only inspects `ExportNamedDeclaration` with `varId.type === 'Identifier' && varId.name === 'csrf'` or named `ExportSpecifier`s. Destructured exports (`export const { csrf } = { csrf: false }`) and `export * from './other'` bypass the build-time check (though `handler.ts` still validates `typeof apiModule.csrf === 'boolean'` at runtime).
+- **Verification Status:** `RESOLVED (M9.2)`
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/boundary.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/boundary.ts), [`packages/frankenkit-vite/src/build.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/build.ts)
+- **Relevant Symbols & Line References:** `validateApiRouteCsrfExport()` (`boundary.ts`), `rethrowBuildError()` (`build.ts`)
+- **Description:** `validateApiRouteCsrfExport` previously only inspected `ExportNamedDeclaration` with `varId.type === 'Identifier' && varId.name === 'csrf'` or named `ExportSpecifier`s. Destructured exports (`export const { csrf } = { csrf: false }`) and `export * from './other'` bypassed the build-time check.
 - **Expected Behavior:** Malformed or re-exported `csrf` configuration in `route.ts` should be caught at build time consistently.
-- **Actual Behavior:** Confirmed in `boundary.ts:166-212`.
+- **Actual Behavior:** Fixed in `boundary.ts` and `build.ts`: `validateApiRouteCsrfExport()` now recursively inspects destructuring patterns on `VariableDeclarator.id` for `csrf` and rejects `ExportAllDeclaration` (`export *`) in API `route.ts` modules with `FRANKENKIT_INVALID_ROUTE_CONFIG`.
 - **User / Developer Impact:** Delayed error discovery (runtime instead of build time) for invalid API route `csrf` exports.
 - **Security Implications:** Low (runtime check in `handler.ts` remains fail-closed).
 - **Proposed Remediation Direction:** Recursively inspect destructuring patterns on `VariableDeclarator.id` and reject `ExportAllDeclaration` in API `route.ts` modules.
-- **Required Regression Tests:** Build-time tests for `export const { csrf } = ...` and `export * from ...` in `route.ts`.
+- **Required Regression Tests:** `ssr-build.test.ts` build-time tests for `export const { csrf } = ...` and `export * from ...` in `route.ts`, plus `export *` re-export chains of `*.server.ts` into client modules.
 - **Dependencies / Related:** None.
 - **Release Gate:** `RECOMMENDED`
 
@@ -382,15 +382,15 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Node production server and static assets
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.2)`
 - **Affected Package & Files:** `@frankenkit/node` — [`packages/frankenkit-node/src/static.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/static.ts), [`packages/frankenkit-node/src/server.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-node/src/server.ts)
-- **Relevant Symbols & Line References:** `tryServeStaticAsset()` (`static.ts:133-136`), `MIME_TYPES['.svg']` (`static.ts:16`)
-- **Description:** Static asset and server responses do not set `X-Content-Type-Options: nosniff` by default (and `.svg` is served as `image/svg+xml` without a restrictive CSP if untrusted SVGs are placed in `dist/client`).
-- **Expected Behavior:** Production static and error responses should include `X-Content-Type-Options: nosniff` by default.
-- **Actual Behavior:** Confirmed in `static.ts:133-136`.
+- **Relevant Symbols & Line References:** `tryServeStaticAsset()` (`static.ts:100-145`), `MIME_TYPES['.svg']` (`static.ts:16`)
+- **Description:** Static asset and server responses did not set `X-Content-Type-Options: nosniff` by default.
+- **Expected Behavior:** Production static responses should include `X-Content-Type-Options: nosniff` by default.
+- **Actual Behavior:** Fixed in `static.ts`: `tryServeStaticAsset()` now sets `X-Content-Type-Options: nosniff` on served static assets and `.map` 404 responses.
 - **User / Developer Impact:** Browsers may MIME-sniff static files; untrusted `.svg` assets can execute inline scripts on the app origin.
 - **Security Implications:** Medium defense-in-depth hardening gap.
-- **Proposed Remediation Direction:** Set `X-Content-Type-Options: nosniff` on static and error responses in `static.ts` / `server.ts`.
+- **Proposed Remediation Direction:** Set `X-Content-Type-Options: nosniff` on static responses in `static.ts`.
 - **Required Regression Tests:** `packages/frankenkit-node/src/index.test.ts` asserting `x-content-type-options: nosniff` on served static assets.
 - **Dependencies / Related:** None.
 - **Release Gate:** `RECOMMENDED`

@@ -99,7 +99,9 @@ function rethrowBuildError(error: unknown, root: string, ssr: boolean): never {
       'Server-only environment variable access ("process.env") is not allowed in client module',
     );
   const isSsrRequired = message.includes('require "ssr: true" in frankenkit.config.ts');
-  const isInvalidRouteConfig = message.includes('Invalid "csrf" export in API route');
+  const isInvalidRouteConfig =
+    message.includes('Invalid "csrf" export in API route') ||
+    message.includes('Wildcard re-export "export *" is not allowed in API route');
   const code = isBoundary
     ? 'FRANKENKIT_BOUNDARY_VIOLATION'
     : isSsrRequired

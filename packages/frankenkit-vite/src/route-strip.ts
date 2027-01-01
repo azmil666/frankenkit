@@ -67,6 +67,27 @@ function mergeRanges(ranges: readonly RemovalRange[]): RemovalRange[] {
   return merged;
 }
 
+function buildRedactedSource(code: string, merged: readonly RemovalRange[]): string {
+  if (merged.length === 0) {
+    return code;
+  }
+  let redacted = '';
+  let cursor = 0;
+  for (const range of merged) {
+    if (range.start > cursor) {
+      redacted += code.slice(cursor, range.start);
+    }
+    // Preserve newlines so line/column mappings for kept client code stay exact while blanking stripped code.
+    const removedSlice = code.slice(range.start, range.end);
+    redacted += removedSlice.replace(/[^\n\r]/g, ' ');
+    cursor = range.end;
+  }
+  if (cursor < code.length) {
+    redacted += code.slice(cursor);
+  }
+  return redacted;
+}
+
 function applyRemovalsWithMap(
   code: string,
   ranges: readonly RemovalRange[],
@@ -151,12 +172,14 @@ function applyRemovalsWithMap(
     }
   }
 
+  const redactedSource = buildRedactedSource(code, merged);
+
   return {
     code: output,
     map: {
       version: 3,
       sources: [fileId],
-      sourcesContent: [code],
+      sourcesContent: [redactedSource],
       names: [],
       mappings: lineMappings.map((segs) => segs.join(',')).join(';'),
     },

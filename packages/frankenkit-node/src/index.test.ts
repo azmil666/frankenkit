@@ -1076,4 +1076,73 @@ describe('@frankenkit/node production server & static assets', () => {
     await Promise.all([closedA, closedB]);
     expect(multiServer.server.listening).toBe(false);
   });
+
+  it('blocks emitted .map files over HTTP by default and sets X-Content-Type-Options: nosniff on static assets', async () => {
+    const appDir = await makeTempDir('frankenkit-node-map-block-');
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+    const exampleDir = path.join(repoRoot, 'examples/basic');
+
+    await cp(exampleDir, appDir, {
+      recursive: true,
+      filter: (src) =>
+        !src.includes('node_modules') && !src.includes('dist') && !src.includes('.frankenkit'),
+    });
+    const nmDir = path.join(appDir, 'node_modules');
+    await mkdir(nmDir, { recursive: true });
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    const exampleNm = path.join(exampleDir, 'node_modules');
+    for (const entry of await readdir(exampleNm)) {
+      if (entry === '@frankenkit') continue;
+      await symlink(path.join(exampleNm, entry), path.join(nmDir, entry), dirSymlinkType);
+    }
+    const frankenkitScope = path.join(nmDir, '@frankenkit');
+    await mkdir(frankenkitScope, { recursive: true });
+    for (const pkg of ['core', 'router', 'vite', 'server', 'react']) {
+      await symlink(
+        path.join(repoRoot, `packages/frankenkit-${pkg}`),
+        path.join(frankenkitScope, pkg),
+        dirSymlinkType,
+      );
+    }
+
+    await writeFile(
+      path.join(appDir, 'frankenkit.config.ts'),
+      `import { defineConfig } from '@frankenkit/core';\nexport default defineConfig({ ssr: true });\n`,
+    );
+    await writeFile(
+      path.join(appDir, 'src/main.tsx'),
+      `import { hydrateFrankenKit } from '@frankenkit/react/client';\nimport routes from 'virtual:frankenkit/routes';\nimport './index.css';\nhydrateFrankenKit({ manifest: routes.manifest, modules: routes.modules });\n`,
+    );
+
+    const built = await buildProject({
+      root: appDir,
+      sourcemap: 'hidden',
+      logLevel: 'silent',
+    });
+
+    const clientAssetsDir = path.join(built.clientOutDir ?? '', 'assets');
+    const assetFiles = await readdir(clientAssetsDir);
+    const jsAsset = assetFiles.find((f) => f.endsWith('.js'));
+    const mapAsset = assetFiles.find((f) => f.endsWith('.js.map'));
+    expect(jsAsset).toBeDefined();
+    expect(mapAsset).toBeDefined();
+
+    const server = await startNodeServer({
+      root: appDir,
+      outDir: built.outDirAbsolute,
+      port: 0,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeNodeServers.push(server);
+
+    const jsRes = await fetch(`${server.url}assets/${jsAsset ?? ''}`);
+    expect(jsRes.status).toBe(200);
+    expect(jsRes.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const mapRes = await fetch(`${server.url}assets/${mapAsset ?? ''}`);
+    expect(mapRes.status).toBe(404);
+    expect(mapRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await mapRes.text()).toBe('Not Found');
+  });
 });

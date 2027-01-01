@@ -968,4 +968,200 @@ export default function HomePage() {
       code: 'FRANKENKIT_INVALID_ROUTE_CONFIG',
     });
   });
+
+  it('redacts stripped loader/action/server code from emitted client .map sourcesContent while keeping valid client source maps', async () => {
+    const appDir = await createSsrFixtureApp('frankenkit-m9-2-sourcemap-');
+
+    await writeFile(
+      path.join(appDir, 'src/db.server.ts'),
+      `import 'frankenkit/server-only';
+export const SERVER_MOD_MARKER = 'M92_SERVER_ONLY_MODULE_MARKER';
+export function querySecret(): string {
+  return SERVER_MOD_MARKER;
+}
+`,
+    );
+
+    await writeFile(
+      path.join(appDir, 'src/ClientWidget.tsx'),
+      `export function ClientWidget() {
+  return <main data-testid="client-marker">M92_CLIENT_VISIBLE_UI</main>;
+}
+`,
+    );
+
+    await writeFile(
+      path.join(appDir, 'app/routes/index.tsx'),
+      `import { querySecret } from '../../src/db.server.js';
+import { ClientWidget } from '../../src/ClientWidget.js';
+
+export async function loader() {
+  const secret = 'M92_LOADER_BODY_MARKER_' + querySecret();
+  return { secret };
+}
+
+export async function action() {
+  return { token: 'M92_ACTION_BODY_MARKER' };
+}
+
+export default function HomePage() {
+  return <ClientWidget />;
+}
+`,
+    );
+
+    // 1. Default production build omits .map files completely
+    const defaultBuild = await buildProject({
+      root: appDir,
+      outDir: 'dist-default',
+      logLevel: 'silent',
+    });
+    const defaultClientAssets = await readdir(path.join(defaultBuild.clientOutDir ?? '', 'assets'));
+    expect(defaultClientAssets.some((f) => f.endsWith('.map'))).toBe(false);
+
+    // 2. Build with sourcemap: true emits valid client .map files with zero server-only code
+    const mapBuild = await buildProject({
+      root: appDir,
+      outDir: 'dist-maps',
+      sourcemap: true,
+      logLevel: 'silent',
+    });
+    const mapClientAssetsDir = path.join(mapBuild.clientOutDir ?? '', 'assets');
+    const mapClientAssets = await readdir(mapClientAssetsDir);
+    const jsFiles = mapClientAssets.filter((f) => f.endsWith('.js'));
+    const mapFiles = mapClientAssets.filter((f) => f.endsWith('.js.map'));
+    expect(jsFiles.length).toBeGreaterThan(0);
+    expect(mapFiles.length).toBeGreaterThan(0);
+
+    for (const jsFile of jsFiles) {
+      const code = await readFile(path.join(mapClientAssetsDir, jsFile), 'utf8');
+      expect(code).not.toContain('M92_LOADER_BODY_MARKER');
+      expect(code).not.toContain('M92_ACTION_BODY_MARKER');
+      expect(code).not.toContain('M92_SERVER_ONLY_MODULE_MARKER');
+    }
+
+    let foundClientSourceInMap = false;
+    for (const mapFile of mapFiles) {
+      const rawMap = await readFile(path.join(mapClientAssetsDir, mapFile), 'utf8');
+      expect(rawMap).not.toContain('M92_LOADER_BODY_MARKER');
+      expect(rawMap).not.toContain('M92_ACTION_BODY_MARKER');
+      expect(rawMap).not.toContain('M92_SERVER_ONLY_MODULE_MARKER');
+
+      const parsed = JSON.parse(rawMap) as {
+        readonly version: number;
+        readonly sources: readonly string[];
+        readonly sourcesContent?: readonly (string | null)[];
+        readonly mappings: string;
+      };
+      expect(parsed.version).toBe(3);
+      expect(parsed.sources.length).toBeGreaterThan(0);
+      expect(parsed.mappings.length).toBeGreaterThan(0);
+      if (
+        parsed.sourcesContent?.some(
+          (c) => typeof c === 'string' && c.includes('M92_CLIENT_VISIBLE_UI'),
+        )
+      ) {
+        foundClientSourceInMap = true;
+      }
+    }
+    expect(foundClientSourceInMap).toBe(true);
+  });
+
+  it('blocks computed process["env"], globalThis.process.env, env destructuring, destructured csrf, and export * bypasses while preserving valid usage', async () => {
+    // 1. process['env'].SECRET -> FRANKENKIT_BOUNDARY_VIOLATION
+    const computedEnvDir = await createSsrFixtureApp('frankenkit-m9-2-computed-env-');
+    await writeFile(
+      path.join(computedEnvDir, 'app/routes/index.tsx'),
+      `export default function Home() { return <div>{process['env'].SECRET_KEY}</div>; }\n`,
+    );
+    await expect(buildProject({ root: computedEnvDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'FRANKENKIT_BOUNDARY_VIOLATION',
+    });
+
+    // 2. globalThis.process.env.SECRET -> FRANKENKIT_BOUNDARY_VIOLATION
+    const globalEnvDir = await createSsrFixtureApp('frankenkit-m9-2-global-env-');
+    await writeFile(
+      path.join(globalEnvDir, 'app/routes/index.tsx'),
+      `export default function Home() { return <div>{globalThis.process.env.SECRET_KEY}</div>; }\n`,
+    );
+    await expect(buildProject({ root: globalEnvDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'FRANKENKIT_BOUNDARY_VIOLATION',
+    });
+
+    // 3. const { env } = process -> FRANKENKIT_BOUNDARY_VIOLATION
+    const destructEnvDir = await createSsrFixtureApp('frankenkit-m9-2-destruct-env-');
+    await writeFile(
+      path.join(destructEnvDir, 'app/routes/index.tsx'),
+      `export default function Home() { const { env } = process; return <div>{env['SECRET_KEY']}</div>; }\n`,
+    );
+    await expect(buildProject({ root: destructEnvDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'FRANKENKIT_BOUNDARY_VIOLATION',
+    });
+
+    // 4. export const { csrf } = { csrf: false } in route.ts -> FRANKENKIT_INVALID_ROUTE_CONFIG
+    const destructCsrfDir = await createSsrFixtureApp('frankenkit-m9-2-destruct-csrf-');
+    await mkdir(path.join(destructCsrfDir, 'app/routes/api/destruct'), { recursive: true });
+    await writeFile(
+      path.join(destructCsrfDir, 'app/routes/api/destruct/route.ts'),
+      `export const { csrf } = { csrf: false };\nexport function GET() { return new Response('ok'); }\n`,
+    );
+    await expect(buildProject({ root: destructCsrfDir, logLevel: 'silent' })).rejects.toMatchObject(
+      {
+        code: 'FRANKENKIT_INVALID_ROUTE_CONFIG',
+      },
+    );
+
+    // 5. export * from './other' in route.ts -> FRANKENKIT_INVALID_ROUTE_CONFIG
+    const starApiDir = await createSsrFixtureApp('frankenkit-m9-2-star-api-');
+    await mkdir(path.join(starApiDir, 'app/routes/api/star'), { recursive: true });
+    await writeFile(
+      path.join(starApiDir, 'app/routes/api/star/other.ts'),
+      `export const csrf = false;\nexport function GET() { return new Response('ok'); }\n`,
+    );
+    await writeFile(
+      path.join(starApiDir, 'app/routes/api/star/route.ts'),
+      `export * from './other.js';\n`,
+    );
+    await expect(buildProject({ root: starApiDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'FRANKENKIT_INVALID_ROUTE_CONFIG',
+    });
+
+    // 6. Indirect re-export chain of *.server.ts into client module -> FRANKENKIT_BOUNDARY_VIOLATION
+    const chainDir = await createSsrFixtureApp('frankenkit-m9-2-reexport-chain-');
+    await writeFile(path.join(chainDir, 'src/secret.server.ts'), `export const k = 'SECRET';\n`);
+    await writeFile(path.join(chainDir, 'src/barrel.ts'), `export * from './secret.server.js';\n`);
+    await writeFile(
+      path.join(chainDir, 'app/routes/index.tsx'),
+      `import { k } from '../../src/barrel.js';\nexport default function Home() { return <div>{k}</div>; }\n`,
+    );
+    await expect(buildProject({ root: chainDir, logLevel: 'silent' })).rejects.toMatchObject({
+      code: 'FRANKENKIT_BOUNDARY_VIOLATION',
+    });
+
+    // 7. Valid NODE_ENV variants (computed and globalThis) + shared client re-export + valid server-only usage succeed
+    const validDir = await createSsrFixtureApp('frankenkit-m9-2-valid-');
+    await writeFile(path.join(validDir, 'src/shared-val.ts'), `export const sharedVal = 'OK';\n`);
+    await writeFile(
+      path.join(validDir, 'src/shared-barrel.ts'),
+      `export * from './shared-val.js';\n`,
+    );
+    await writeFile(
+      path.join(validDir, 'src/server-only.server.ts'),
+      `import 'frankenkit/server-only';\nexport function readServerEnv() { return process['env']['SECRET'] ?? 'srv'; }\n`,
+    );
+    await writeFile(
+      path.join(validDir, 'app/routes/index.tsx'),
+      `import { sharedVal } from '../../src/shared-barrel.js';
+import { readServerEnv } from '../../src/server-only.server.js';
+export function loader() { return { srv: readServerEnv() }; }
+export default function Home() {
+  const m1 = process['env']['NODE_ENV'];
+  const m2 = globalThis.process.env.NODE_ENV;
+  return <main>{sharedVal}:{m1}:{m2}</main>;
+}
+`,
+    );
+    const validRes = await buildProject({ root: validDir, logLevel: 'silent' });
+    expect(validRes.ssr).toBe(true);
+  });
 });

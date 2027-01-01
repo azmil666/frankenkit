@@ -550,6 +550,68 @@ export function frankenkit(options?: FrankenKitVitePluginOptions): Plugin[] {
 
       return stripped;
     },
+    generateBundle(_outputOptions, bundle) {
+      if (this.environment.name !== 'client') {
+        return;
+      }
+
+      const isRouteSource = (sourcePath: string, mapDir: string): boolean => {
+        const clean = sourcePath.split(/[?#]/, 1)[0] ?? sourcePath;
+        const resolved = path.resolve(mapDir, clean);
+        return isInsideDirectory(resolved, routesDirAbsolute);
+      };
+
+      const redactSourceMap = (
+        map: {
+          sources?: readonly (string | null)[];
+          sourcesContent?: (string | null)[];
+        },
+        mapDir: string,
+      ): boolean => {
+        if (!Array.isArray(map.sources) || !Array.isArray(map.sourcesContent)) {
+          return false;
+        }
+        let changed = false;
+        for (let i = 0; i < map.sources.length; i += 1) {
+          const src: unknown = map.sources[i];
+          if (
+            typeof src === 'string' &&
+            isRouteSource(src, mapDir) &&
+            map.sourcesContent[i] != null
+          ) {
+            map.sourcesContent[i] = null;
+            changed = true;
+          }
+        }
+        return changed;
+      };
+
+      for (const item of Object.values(bundle)) {
+        if (item.type === 'chunk' && item.map) {
+          const mapDir = path.dirname(path.resolve(clientOutDirAbsolute, item.fileName));
+          redactSourceMap(item.map, mapDir);
+          continue;
+        }
+        if (
+          item.type === 'asset' &&
+          item.fileName.endsWith('.map') &&
+          typeof item.source === 'string'
+        ) {
+          try {
+            const parsed = JSON.parse(item.source) as {
+              sources?: readonly (string | null)[];
+              sourcesContent?: (string | null)[];
+            };
+            const mapDir = path.dirname(path.resolve(clientOutDirAbsolute, item.fileName));
+            if (redactSourceMap(parsed, mapDir)) {
+              item.source = JSON.stringify(parsed);
+            }
+          } catch {
+            // Ignore non-JSON .map assets.
+          }
+        }
+      }
+    },
   };
 
   if (options?.react === false) {
