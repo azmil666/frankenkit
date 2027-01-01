@@ -333,7 +333,7 @@ export function createDevSsrMiddleware(
         const clientEnv = server.environments['client'];
         const entryStyles = collectDevCssForFiles(clientEnv, [clientEntry.absFile], normalizedBase);
 
-        let routesAssets: Record<string, ClientRouteAssetEntry> = {};
+        const routesAssets: Record<string, ClientRouteAssetEntry> = {};
         let mergedEntryStyles = entryStyles;
 
         const isApiRequest =
@@ -344,19 +344,55 @@ export function createDevSsrMiddleware(
         if (strippedPathname !== undefined && !isApiRequest) {
           const match = matchRoutes(baseBuild.manifest, strippedPathname);
           await warmupSsrModules(match, baseBuild);
-          const matchedFiles = getMatchedRouteFiles(match, baseBuild, options.routesDirAbsolute);
-          const routeCss = collectDevCssForFiles(ssrEnv, matchedFiles, normalizedBase);
+          const layoutMap = new Map(baseBuild.manifest.layouts.map((l) => [l.id, l.file]));
+
+          for (const layoutId of match.layoutIds) {
+            const layoutFile = layoutMap.get(layoutId);
+            if (!layoutFile) {
+              continue;
+            }
+            const css = collectDevCssForFiles(
+              ssrEnv,
+              [path.resolve(options.routesDirAbsolute, layoutFile)],
+              normalizedBase,
+            );
+            if (css.length > 0) {
+              routesAssets[layoutId] = { js: [], css, preloads: [] };
+            }
+          }
 
           if (match.route) {
-            routesAssets = {
-              [match.route.id]: {
-                js: [],
-                css: routeCss,
-                preloads: [],
-              },
-            };
-          } else if (routeCss.length > 0) {
-            mergedEntryStyles = [...new Set([...entryStyles, ...routeCss])];
+            const css = collectDevCssForFiles(
+              ssrEnv,
+              [path.resolve(options.routesDirAbsolute, match.route.file)],
+              normalizedBase,
+            );
+            if (css.length > 0) {
+              routesAssets[match.route.id] = { js: [], css, preloads: [] };
+            }
+          }
+
+          const notFoundId = match.notFoundRoute?.id ?? match.route?.notFoundId;
+          const notFoundRoute = notFoundId
+            ? baseBuild.manifest.notFounds.find((nf) => nf.id === notFoundId)
+            : undefined;
+          if (notFoundRoute) {
+            const css = collectDevCssForFiles(
+              ssrEnv,
+              [path.resolve(options.routesDirAbsolute, notFoundRoute.file)],
+              normalizedBase,
+            );
+            if (css.length > 0) {
+              routesAssets[notFoundRoute.id] = { js: [], css, preloads: [] };
+            }
+          }
+
+          if (!match.route && match.isNotFound && !match.notFoundRoute) {
+            const matchedFiles = getMatchedRouteFiles(match, baseBuild, options.routesDirAbsolute);
+            const routeCss = collectDevCssForFiles(ssrEnv, matchedFiles, normalizedBase);
+            if (routeCss.length > 0) {
+              mergedEntryStyles = [...new Set([...entryStyles, ...routeCss])];
+            }
           }
         }
 

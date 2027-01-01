@@ -57,6 +57,9 @@ export interface FrankenKitServerAppProps {
   readonly initialLoaderData?: Readonly<Record<string, unknown>> | undefined;
   readonly initialSearch?: unknown;
   readonly initialActionData?: unknown;
+  readonly initialNotFound?: boolean | undefined;
+  readonly initialNotFoundId?: string | undefined;
+  readonly initialLoadError?: unknown;
 }
 
 /**
@@ -70,6 +73,9 @@ export function FrankenKitServerApp({
   initialLoaderData,
   initialSearch,
   initialActionData,
+  initialNotFound,
+  initialNotFoundId,
+  initialLoadError,
 }: FrankenKitServerAppProps): ReactElement {
   const router = createRouter({
     manifest,
@@ -79,6 +85,9 @@ export function FrankenKitServerApp({
     ...(initialLoaderData !== undefined ? { initialLoaderData } : {}),
     ...(initialSearch !== undefined ? { initialSearch } : {}),
     ...(initialActionData !== undefined ? { initialActionData } : {}),
+    ...(initialNotFound !== undefined ? { initialNotFound } : {}),
+    ...(initialNotFoundId !== undefined ? { initialNotFoundId } : {}),
+    ...(initialLoadError !== undefined ? { initialLoadError } : {}),
   });
   return <FrankenKitRouter router={router} />;
 }
@@ -126,35 +135,54 @@ function buildEagerRegistryFromMatch(
 }
 
 function synthesizeManifestFromMatch(match: RouteMatchResult): RouteManifest {
-  return {
-    routes: match.route ? [match.route] : [],
-    layouts: match.layoutIds.map((id) => ({
+  const layouts = match.layoutIds.map((id, idx) => {
+    const dir = id.startsWith('routes/') ? id.slice('routes/'.length) : id;
+    const lastSlash = dir.lastIndexOf('/');
+    const layoutDir = lastSlash === -1 ? '' : dir.slice(0, lastSlash);
+    return {
       id,
       kind: 'layout' as const,
-      scopePath: '/',
-      dir: '',
-      file: `${id}.tsx`,
-      parentLayoutId: undefined,
-    })),
-    errors: [],
+      scopePath: layoutDir === '' ? '/' : `/${layoutDir}`,
+      dir: layoutDir,
+      file: layoutDir === '' ? '_layout.tsx' : `${layoutDir}/_layout.tsx`,
+      parentLayoutId: idx > 0 ? match.layoutIds[idx - 1] : undefined,
+    };
+  });
+
+  const errors = match.errorId
+    ? [
+        (() => {
+          const stripped = match.errorId.startsWith('routes/')
+            ? match.errorId.slice('routes/'.length)
+            : match.errorId;
+          const lastSlash = stripped.lastIndexOf('/');
+          const errorDir = lastSlash === -1 ? '' : stripped.slice(0, lastSlash);
+          let parentLayoutId: string | undefined;
+          for (const layout of layouts) {
+            if (errorDir === layout.dir || (layout.dir === '' && errorDir !== '')) {
+              parentLayoutId = layout.id;
+            } else if (errorDir.startsWith(`${layout.dir}/`)) {
+              parentLayoutId = layout.id;
+            }
+          }
+          return {
+            id: match.errorId,
+            kind: 'error' as const,
+            scopePath: errorDir === '' ? '/' : `/${errorDir}`,
+            dir: errorDir,
+            file: errorDir === '' ? '_error.tsx' : `${errorDir}/_error.tsx`,
+            parentLayoutId,
+          };
+        })(),
+      ]
+    : [];
+
+  return {
+    routes: match.route ? [match.route] : [],
+    layouts,
+    errors,
     notFounds: match.notFoundRoute ? [match.notFoundRoute] : [],
   };
-}
-
-function ServerErrorFallback({
-  error,
-  isProduction,
-}: {
-  readonly error: unknown;
-  readonly isProduction: boolean;
-}): ReactElement {
-  const message = !isProduction && error instanceof Error ? error.message : 'Internal Server Error';
-  return (
-    <main role="alert">
-      <h1>500 — Internal Server Error</h1>
-      <p>{message}</p>
-    </main>
-  );
 }
 
 /**
@@ -176,16 +204,43 @@ export function renderFrankenKitToStream(
   const manifest = options?.manifest ?? synthesizeManifestFromMatch(input.match);
   const eagerRegistry = buildEagerRegistryFromMatch(input.match, input.modules);
   const initialUrl = `${input.url.pathname}${input.url.search}${input.url.hash}`;
+  const isProduction = input.isProduction ?? true;
+  const isServerError = input.status >= 500 && input.status < 600 && input.error !== undefined;
+  const isNotFound = input.match.isNotFound;
+  const safeError = isServerError
+    ? isProduction
+      ? new Error('Internal Server Error')
+      : input.error
+    : undefined;
+  const serializedError = isServerError
+    ? {
+        message: isProduction
+          ? 'Internal Server Error'
+          : input.error instanceof Error
+            ? input.error.message
+            : 'Internal Server Error',
+        statusCode: input.status,
+      }
+    : undefined;
 
   const docContext: FrankenKitDocumentContextValue = {
     clientManifest: input.clientManifest,
-    routeId: input.match.route?.id ?? null,
+    routeId: isNotFound ? null : (input.match.route?.id ?? null),
+    layoutIds: input.match.layoutIds,
+    notFoundRouteId: isNotFound ? (input.match.notFoundRoute?.id ?? null) : null,
+    errorRouteId: isServerError ? (input.match.errorId ?? null) : null,
+    isNotFound,
     hydrationData: {
       initialUrl,
-      routeId: input.match.route?.id ?? null,
+      routeId: isNotFound ? null : (input.match.route?.id ?? null),
       params: input.match.params,
       statusCode: input.status,
       base: input.base,
+      ...(isNotFound ? { notFound: true } : {}),
+      ...(isNotFound && input.match.notFoundRoute?.id
+        ? { notFoundRouteId: input.match.notFoundRoute.id }
+        : {}),
+      ...(serializedError !== undefined ? { error: serializedError } : {}),
       ...(input.loaderData !== undefined ? { loaderData: input.loaderData } : {}),
       ...(input.search !== undefined ? { search: input.search } : {}),
       ...(input.actionData !== undefined ? { actionData: input.actionData } : {}),
@@ -197,31 +252,20 @@ export function renderFrankenKitToStream(
   };
 
   const DocumentComponent = options?.document ?? DefaultDocument;
-  const isProduction = input.isProduction ?? true;
-  let appContent: ReactNode;
-
-  if (input.status >= 500 && input.status < 600 && input.error !== undefined) {
-    const safeError = isProduction ? new Error('Internal Server Error') : input.error;
-    const errorBoundaryId = input.match.errorId ?? Object.keys(input.modules.errors)[0];
-    const ErrorComponent = errorBoundaryId ? input.modules.errors[errorBoundaryId] : undefined;
-    appContent = ErrorComponent ? (
-      <ErrorComponent error={safeError} reset={() => {}} />
-    ) : (
-      <ServerErrorFallback error={safeError} isProduction={isProduction} />
-    );
-  } else {
-    appContent = (
-      <FrankenKitServerApp
-        manifest={manifest}
-        modules={eagerRegistry}
-        initialUrl={initialUrl}
-        base={input.base}
-        initialLoaderData={input.loaderData}
-        initialSearch={input.search}
-        initialActionData={input.actionData}
-      />
-    );
-  }
+  const appContent = (
+    <FrankenKitServerApp
+      manifest={manifest}
+      modules={eagerRegistry}
+      initialUrl={initialUrl}
+      base={input.base}
+      initialLoaderData={input.loaderData}
+      initialSearch={input.search}
+      initialActionData={input.actionData}
+      initialNotFound={isNotFound}
+      initialNotFoundId={isNotFound ? input.match.notFoundRoute?.id : undefined}
+      initialLoadError={safeError}
+    />
+  );
 
   const element = (
     <FrankenKitDocumentProvider value={docContext}>
@@ -233,6 +277,7 @@ export function renderFrankenKitToStream(
     const passThrough = new PassThrough();
     let settled = false;
     let cleanedUp = false;
+    const pipeableRef: { current?: ReturnType<typeof renderToPipeableStream> } = {};
 
     const cleanup = (): void => {
       if (cleanedUp) {
@@ -253,7 +298,7 @@ export function renderFrankenKitToStream(
       if (!passThrough.destroyed) {
         passThrough.destroy(abortError);
       }
-      pipeable.abort();
+      pipeableRef.current?.abort();
       cleanup();
       if (!settled) {
         settled = true;
@@ -262,11 +307,11 @@ export function renderFrankenKitToStream(
     };
 
     const emitResponse = (): void => {
-      if (settled) {
+      if (settled || !pipeableRef.current) {
         return;
       }
       settled = true;
-      pipeable.pipe(passThrough);
+      pipeableRef.current.pipe(passThrough);
       const webStream = Readable.toWeb(passThrough) as ReadableStream<Uint8Array>;
       resolve(
         new Response(webStream, {
@@ -278,7 +323,12 @@ export function renderFrankenKitToStream(
       );
     };
 
-    const pipeable = renderToPipeableStream(element, {
+    input.request.signal.addEventListener('abort', onAbort, { once: true });
+    passThrough.once('close', cleanup);
+    passThrough.once('finish', cleanup);
+    passThrough.once('error', cleanup);
+
+    pipeableRef.current = renderToPipeableStream(element, {
       ...(options?.nonce !== undefined ? { nonce: options.nonce } : {}),
       onShellReady() {
         if (!options?.awaitAllReady) {
@@ -309,11 +359,6 @@ export function renderFrankenKitToStream(
         options?.onError?.(err);
       },
     });
-
-    input.request.signal.addEventListener('abort', onAbort, { once: true });
-    passThrough.once('close', cleanup);
-    passThrough.once('finish', cleanup);
-    passThrough.once('error', cleanup);
   });
 }
 

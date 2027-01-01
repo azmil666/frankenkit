@@ -214,6 +214,141 @@ export default function UserPage() {
     expect(missingHtml).toContain('Custom 404 SSR');
   });
 
+  it('emits multi-layout, leaf, and _not-found CSS without duplicates or unrelated route CSS in a real SSR build', async () => {
+    const appDir = await createSsrFixtureApp('frankenkit-ssr-links-real-');
+
+    await mkdir(path.join(appDir, 'app/routes/dashboard'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/root-layout.css'),
+      `.root-shell { padding: 8px; }\n`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/dashboard/dash-layout.css'),
+      `.dash-shell { display: grid; }\n`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/dashboard/dash-page.css'),
+      `.dash-page { color: rgb(1, 2, 3); }\n`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/not-found.css'),
+      `.not-found-page { color: rgb(9, 8, 7); }\n`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/other.css'),
+      `.other-page { color: rgb(5, 5, 5); }\n`,
+    );
+
+    await writeFile(
+      path.join(appDir, 'app/routes/_layout.tsx'),
+      `import { Outlet } from '@frankenkit/router';
+import './root-layout.css';
+export default function RootLayout() {
+  return <div className="root-shell"><Outlet /></div>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/dashboard/_layout.tsx'),
+      `import { Outlet } from '@frankenkit/router';
+import './dash-layout.css';
+export default function DashLayout() {
+  return <section className="dash-shell"><Outlet /></section>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/dashboard/index.tsx'),
+      `import './dash-page.css';
+export default function DashPage() {
+  return <h1 className="dash-page">Dashboard</h1>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/_not-found.tsx'),
+      `import './not-found.css';
+export default function NotFoundPage() {
+  return <h1 className="not-found-page">Missing 404</h1>;
+}
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'app/routes/other.tsx'),
+      `import './other.css';
+export default function OtherPage() {
+  return <h1 className="other-page">Other</h1>;
+}
+`,
+    );
+
+    const result = await buildProject({
+      root: appDir,
+      base: '/app/',
+      logLevel: 'silent',
+    });
+
+    const serverEntry = result.serverEntry ?? '';
+    const serverMod = (await import(pathToFileURL(serverEntry).href)) as {
+      default: Parameters<typeof createFrankenKitHandler>[0];
+    };
+    const serverBuild = serverMod.default;
+    const { entryStyles, routes } = serverBuild.clientManifest;
+
+    const rootLayoutCss = (routes['routes/_layout']?.css ?? []).filter(
+      (c) => !entryStyles.includes(c),
+    );
+    const dashLayoutCss = (routes['routes/dashboard/_layout']?.css ?? []).filter(
+      (c) => !entryStyles.includes(c),
+    );
+    const dashIndexCss = (routes['routes/dashboard/index']?.css ?? []).filter(
+      (c) => !entryStyles.includes(c),
+    );
+    const notFoundCss = (routes['routes/_not-found']?.css ?? []).filter(
+      (c) => !entryStyles.includes(c),
+    );
+    const otherCss = (routes['routes/other']?.css ?? []).filter((c) => !entryStyles.includes(c));
+
+    expect(rootLayoutCss.length).toBeGreaterThan(0);
+    expect(dashLayoutCss.length).toBeGreaterThan(0);
+    expect(dashIndexCss.length).toBeGreaterThan(0);
+    expect(notFoundCss.length).toBeGreaterThan(0);
+    expect(otherCss.length).toBeGreaterThan(0);
+
+    const handler = createFrankenKitHandler(serverBuild);
+
+    const dashRes = await handler(new Request('http://localhost/app/dashboard'));
+    expect(dashRes.status).toBe(200);
+    const dashHtml = await dashRes.text();
+    const dashStylesheets = [...dashHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(new Set(dashStylesheets).size).toBe(dashStylesheets.length);
+    for (const css of [...rootLayoutCss, ...dashLayoutCss, ...dashIndexCss]) {
+      expect(dashStylesheets).toContain(css);
+    }
+    for (const css of otherCss) {
+      expect(dashStylesheets).not.toContain(css);
+    }
+    for (const css of notFoundCss) {
+      expect(dashStylesheets).not.toContain(css);
+    }
+
+    const nfRes = await handler(new Request('http://localhost/app/no-such-page'));
+    expect(nfRes.status).toBe(404);
+    const nfHtml = await nfRes.text();
+    const nfStylesheets = [...nfHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(new Set(nfStylesheets).size).toBe(nfStylesheets.length);
+    for (const css of [...rootLayoutCss, ...notFoundCss]) {
+      expect(nfStylesheets).toContain(css);
+    }
+    for (const css of [...dashIndexCss, ...otherCss]) {
+      expect(nfStylesheets).not.toContain(css);
+    }
+  });
+
   it('maps transitive CSS and modulepreload dependencies in buildClientAssetManifest', () => {
     const viteManifest: Manifest = {
       'index.html': {

@@ -33,6 +33,7 @@ import type {
   Router,
   RouterLocation,
   RouterSnapshot,
+  SpecialRouteDefinition,
   SubmitFunction,
   SubmitOptions,
   SubmitTarget,
@@ -222,8 +223,27 @@ function DefaultNotFound(): ReactElement {
   );
 }
 
-function ThrowLoadError({ error }: { readonly error: unknown }): never {
-  throw error;
+function getNearestErrorSpec(
+  snapshot: RouterSnapshot,
+  manifest: RouteManifest,
+): SpecialRouteDefinition | undefined {
+  const applicableErrors = getApplicableErrors(snapshot.match, manifest);
+  if (applicableErrors.length === 0) {
+    return undefined;
+  }
+  return [...applicableErrors].sort(
+    (a, b) => b.dir.length - a.dir.length || a.id.localeCompare(b.id, 'en'),
+  )[0];
+}
+
+function renderLoadErrorFallback(
+  snapshot: RouterSnapshot,
+  errorSpec: SpecialRouteDefinition | undefined,
+): ReactElement {
+  const Fallback =
+    (errorSpec !== undefined ? snapshot.resolvedModules.errors[errorSpec.id] : undefined) ??
+    DefaultErrorFallback;
+  return <Fallback error={snapshot.loadError} reset={() => {}} />;
 }
 
 function renderAtDepth(
@@ -271,7 +291,8 @@ function renderAtDepth(
   }
 
   if (loadError !== undefined) {
-    return <ThrowLoadError error={loadError} />;
+    const nearestErrorSpec = getNearestErrorSpec(snapshot, manifest);
+    return renderLoadErrorFallback(snapshot, nearestErrorSpec);
   }
 
   if (match.isNotFound) {
@@ -317,6 +338,21 @@ export function Outlet(): ReactElement | null {
     .filter((e) => e.parentLayoutId === parentLayoutId)
     .sort((a, b) => b.dir.length - a.dir.length || a.id.localeCompare(b.id, 'en'));
   const activeErrorSpec = matchingErrors[0];
+
+  if (snapshot.loadError !== undefined && activeErrorSpec !== undefined) {
+    const nearestErrorSpec = getNearestErrorSpec(snapshot, router.manifest);
+    if (nearestErrorSpec?.id === activeErrorSpec.id) {
+      return (
+        <RouteErrorBoundary
+          key={activeErrorSpec.id}
+          fallback={snapshot.resolvedModules.errors[activeErrorSpec.id]}
+          resetKey={formatLocationUrl(snapshot.location)}
+        >
+          {renderLoadErrorFallback(snapshot, activeErrorSpec)}
+        </RouteErrorBoundary>
+      );
+    }
+  }
 
   const child = renderAtDepth(snapshot, router.manifest, depth);
   if (child === null || child === undefined) {
@@ -387,7 +423,13 @@ export function FrankenKitRouter(props: FrankenKitRouterProps): ReactElement {
     .filter((e) => e.parentLayoutId === undefined)
     .sort((a, b) => b.dir.length - a.dir.length || a.id.localeCompare(b.id, 'en'))[0];
 
-  const content = renderAtDepth(snapshot, router.manifest, 0);
+  const nearestErrorSpec = getNearestErrorSpec(snapshot, router.manifest);
+  const isRootLoadError =
+    snapshot.loadError !== undefined &&
+    (nearestErrorSpec === undefined || nearestErrorSpec.id === rootErrorSpec?.id);
+  const content = isRootLoadError
+    ? renderLoadErrorFallback(snapshot, rootErrorSpec)
+    : renderAtDepth(snapshot, router.manifest, 0);
   const resetKey = formatLocationUrl(snapshot.location);
 
   return (

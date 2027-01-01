@@ -5,6 +5,7 @@ import {
   type FrankenKitSecurityConfig,
 } from '@frankenkit/core';
 import {
+  getApplicableErrors,
   matchApiRoute,
   matchRoutes,
   normalizeBase,
@@ -171,6 +172,7 @@ async function resolveModulesForServerMatch(
   manifest: RouteManifest,
   registry: RouteModuleRegistry,
 ): Promise<ServerResolvedMatch> {
+  const applicableErrors = getApplicableErrors(match, manifest);
   const [layoutEntries, errorEntries, leafMod, notFoundMod] = await Promise.all([
     Promise.all(
       match.layoutIds.map(async (layoutId) => {
@@ -179,7 +181,7 @@ async function resolveModulesForServerMatch(
       }),
     ),
     Promise.all(
-      manifest.errors.map(async (errorSpec) => {
+      applicableErrors.map(async (errorSpec) => {
         const mod = await resolveModuleEntry<ErrorRouteModule>(
           errorSpec.id,
           registry.errors,

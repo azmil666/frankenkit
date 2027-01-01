@@ -576,6 +576,9 @@ export interface CreateRouterOptions {
   readonly initialLoaderData?: Readonly<Record<string, unknown>> | undefined;
   readonly initialSearch?: unknown;
   readonly initialActionData?: unknown;
+  readonly initialNotFound?: boolean | undefined;
+  readonly initialNotFoundId?: string | undefined;
+  readonly initialLoadError?: unknown;
   readonly dataLoading?: boolean | undefined;
   readonly fetchData?:
     ((targetUrl: string, signal: AbortSignal) => Promise<FrankenKitDataResponse>) | undefined;

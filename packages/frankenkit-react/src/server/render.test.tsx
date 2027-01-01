@@ -1,4 +1,10 @@
-import type { RouteManifest, RouteModuleRegistry } from '@frankenkit/router';
+import {
+  Link,
+  Outlet,
+  useLocation,
+  type RouteManifest,
+  type RouteModuleRegistry,
+} from '@frankenkit/router';
 import {
   createFrankenKitHandler,
   type FrankenKitServerBuild,
@@ -514,6 +520,460 @@ describe('@frankenkit/react/server', () => {
     const hydration = parseHydrationData(match?.[1] ?? '');
     expect(hydration.statusCode).toBe(500);
     expect(JSON.stringify(hydration)).not.toContain('postgres://');
+  });
+
+  it('validates notFound, notFoundRouteId, and error fields in hydration data', () => {
+    const serialized = serializeHydrationData({
+      initialUrl: '/missing-item',
+      routeId: null,
+      params: { id: 'missing-item' },
+      statusCode: 404,
+      base: '/app',
+      notFound: true,
+      notFoundRouteId: 'routes/_not-found',
+    });
+    expect(parseHydrationData(serialized)).toEqual({
+      initialUrl: '/missing-item',
+      routeId: null,
+      params: { id: 'missing-item' },
+      statusCode: 404,
+      base: '/app',
+      notFound: true,
+      notFoundRouteId: 'routes/_not-found',
+    });
+
+    const errSerialized = serializeHydrationData({
+      initialUrl: '/boom',
+      routeId: 'routes/boom',
+      params: {},
+      statusCode: 500,
+      base: '/',
+      error: { message: 'Internal Server Error', statusCode: 500 },
+    });
+    expect(parseHydrationData(errSerialized).error).toEqual({
+      message: 'Internal Server Error',
+      statusCode: 500,
+    });
+
+    expect(() =>
+      serializeHydrationData({
+        initialUrl: '/',
+        routeId: null,
+        params: {},
+        statusCode: 404,
+        base: '/',
+        notFound: 'yes' as unknown as boolean,
+      }),
+    ).toThrow('"notFound" must be a boolean');
+
+    expect(() =>
+      serializeHydrationData({
+        initialUrl: '/',
+        routeId: null,
+        params: {},
+        statusCode: 500,
+        base: '/',
+        error: { message: 'boom', statusCode: 500.5 },
+      }),
+    ).toThrow('"error.statusCode" must be an integer');
+  });
+
+  it('emits deduplicated layout, leaf, and _not-found CSS/preloads in deterministic order without unrelated route assets', async () => {
+    const multiLayoutManifest: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/dashboard/index',
+          path: '/dashboard',
+          file: 'dashboard/index.tsx',
+          segments: [{ kind: 'static', value: 'dashboard' }],
+          paramNames: [],
+          parentId: 'routes/dashboard/_layout',
+          layoutIds: ['routes/_layout', 'routes/dashboard/_layout'],
+          notFoundId: 'routes/_not-found',
+          isIndex: true,
+        },
+        {
+          id: 'routes/other',
+          path: '/other',
+          file: 'other.tsx',
+          segments: [{ kind: 'static', value: 'other' }],
+          paramNames: [],
+          parentId: 'routes/_layout',
+          layoutIds: ['routes/_layout'],
+          isIndex: false,
+        },
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+        {
+          id: 'routes/dashboard/_layout',
+          kind: 'layout',
+          scopePath: '/dashboard',
+          dir: 'dashboard',
+          file: 'dashboard/_layout.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+      errors: [],
+      notFounds: [
+        {
+          id: 'routes/_not-found',
+          kind: 'not-found',
+          scopePath: '/',
+          dir: '',
+          file: '_not-found.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+    };
+
+    const clientManifest: ClientAssetManifest = {
+      entryScript: '/app/assets/entry.js',
+      entryStyles: ['/app/assets/entry.css'],
+      routes: {
+        'routes/_layout': {
+          js: ['/app/assets/root-layout.js'],
+          css: ['/app/assets/root-layout.css', '/app/assets/shared.css'],
+          preloads: ['/app/assets/shared.js'],
+        },
+        'routes/dashboard/_layout': {
+          js: ['/app/assets/dash-layout.js'],
+          css: ['/app/assets/dash-layout.css', '/app/assets/shared.css'],
+          preloads: ['/app/assets/shared.js', '/app/assets/dash-dep.js'],
+        },
+        'routes/dashboard/index': {
+          js: ['/app/assets/dash-index.js'],
+          css: ['/app/assets/dash-index.css', '/app/assets/shared.css'],
+          preloads: ['/app/assets/shared.js', '/app/assets/dash-index-dep.js'],
+        },
+        'routes/_not-found': {
+          js: ['/app/assets/not-found.js'],
+          css: ['/app/assets/not-found.css', '/app/assets/shared.css'],
+          preloads: ['/app/assets/shared.js', '/app/assets/nf-dep.js'],
+        },
+        'routes/other': {
+          js: ['/app/assets/other.js'],
+          css: ['/app/assets/other.css'],
+          preloads: ['/app/assets/other-dep.js'],
+        },
+      },
+    };
+
+    const handler = createFrankenKitHandler({
+      manifest: multiLayoutManifest,
+      modules: {
+        layouts: {
+          'routes/_layout': { default: () => <Outlet /> },
+          'routes/dashboard/_layout': { default: () => <Outlet /> },
+        },
+        routes: {
+          'routes/dashboard/index': { default: () => <h1>Dashboard</h1> },
+          'routes/other': { default: () => <h1>Other</h1> },
+        },
+        notFounds: {
+          'routes/_not-found': { default: () => <h1>Custom 404</h1> },
+        },
+      },
+      clientManifest,
+      base: '/app/',
+      render: createFrankenKitServerRenderer({ manifest: multiLayoutManifest }),
+    });
+
+    // 1. Multi-layout page: entry -> root layout -> dash layout -> leaf, deduplicated, no other route
+    const dashRes = await handler(new Request('https://example.com/app/dashboard'));
+    expect(dashRes.status).toBe(200);
+    const dashHtml = await dashRes.text();
+    const dashCss = [...dashHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(dashCss).toEqual([
+      '/app/assets/entry.css',
+      '/app/assets/root-layout.css',
+      '/app/assets/shared.css',
+      '/app/assets/dash-layout.css',
+      '/app/assets/dash-index.css',
+    ]);
+    const dashPreloads = [...dashHtml.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(dashPreloads).toEqual([
+      '/app/assets/entry.js',
+      '/app/assets/shared.js',
+      '/app/assets/dash-dep.js',
+      '/app/assets/dash-index-dep.js',
+    ]);
+    expect(dashHtml).not.toContain('other.css');
+    expect(dashHtml).not.toContain('other-dep.js');
+
+    // 2. Not-found route: entry -> root layout -> _not-found, no unrelated route CSS
+    const nfRes = await handler(new Request('https://example.com/app/missing'));
+    expect(nfRes.status).toBe(404);
+    const nfHtml = await nfRes.text();
+    const nfCss = [...nfHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
+    expect(nfCss).toEqual([
+      '/app/assets/entry.css',
+      '/app/assets/root-layout.css',
+      '/app/assets/shared.css',
+      '/app/assets/not-found.css',
+    ]);
+    expect(nfHtml).not.toContain('dash-index.css');
+    expect(nfHtml).not.toContain('other.css');
+  });
+
+  it('renders custom _error.tsx with useLocation(), <Link>, and preserved layouts on 500 without leaking secrets', async () => {
+    const manifestWithLayoutError: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/boom',
+          path: '/boom',
+          file: 'boom.tsx',
+          segments: [{ kind: 'static', value: 'boom' }],
+          paramNames: [],
+          parentId: 'routes/_layout',
+          layoutIds: ['routes/_layout'],
+          errorId: 'routes/_error',
+          isIndex: false,
+        },
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      errors: [
+        {
+          id: 'routes/_error',
+          kind: 'error',
+          scopePath: '/',
+          dir: '',
+          file: '_error.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+      notFounds: [],
+    };
+
+    const handler = createFrankenKitHandler({
+      manifest: manifestWithLayoutError,
+      modules: {
+        layouts: {
+          'routes/_layout': {
+            default: () => (
+              <div data-shell="preserved">
+                <span>ShellHeader</span>
+                <Outlet />
+              </div>
+            ),
+          },
+        },
+        errors: {
+          'routes/_error': {
+            default: ({ error }) => {
+              const location = useLocation();
+              return (
+                <section data-err-boundary="custom">
+                  <p>{error instanceof Error ? error.message : 'err'}</p>
+                  <p data-loc>{location.pathname}</p>
+                  <Link to="/">Go Home</Link>
+                </section>
+              );
+            },
+          },
+        },
+        routes: {
+          'routes/boom': {
+            default: () => <div>NormalBoomPage</div>,
+            loader: () => {
+              throw new Error('secret-db-password-123');
+            },
+          },
+        },
+      },
+      clientManifest: TEST_CLIENT_MANIFEST,
+      base: '/app/',
+      mode: 'production',
+      render: createFrankenKitServerRenderer({ manifest: manifestWithLayoutError }),
+    });
+
+    const res = await handler(new Request('https://example.com/app/boom'));
+    expect(res.status).toBe(500);
+    const html = await res.text();
+    expect(html).toContain('ShellHeader');
+    expect(html).toContain('Internal Server Error');
+    expect(html).toContain('/app/boom');
+    expect(html).toContain('href="/app/"');
+    expect(html).not.toContain('NormalBoomPage');
+    expect(html).not.toContain('secret-db-password-123');
+
+    const match = html.match(/<script id="__FRANKENKIT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    const hydration = parseHydrationData(match?.[1] ?? '');
+    expect(hydration.statusCode).toBe(500);
+    expect(hydration.error).toEqual({
+      message: 'Internal Server Error',
+      statusCode: 500,
+    });
+    expect(JSON.stringify(hydration)).not.toContain('secret-db-password-123');
+  });
+
+  it('renders _not-found inside preserved layouts and excludes leaf CSS on loader-generated 404', async () => {
+    const manifestWithNotFound: RouteManifest = {
+      routes: [
+        {
+          id: 'routes/items/[id]',
+          path: '/items/[id]',
+          file: 'items/[id].tsx',
+          segments: [
+            { kind: 'static', value: 'items' },
+            { kind: 'dynamic', name: 'id' },
+          ],
+          paramNames: ['id'],
+          parentId: 'routes/_layout',
+          layoutIds: ['routes/_layout'],
+          notFoundId: 'routes/_not-found',
+          isIndex: false,
+        },
+      ],
+      layouts: [
+        {
+          id: 'routes/_layout',
+          kind: 'layout',
+          scopePath: '/',
+          dir: '',
+          file: '_layout.tsx',
+          parentLayoutId: undefined,
+        },
+      ],
+      errors: [],
+      notFounds: [
+        {
+          id: 'routes/_not-found',
+          kind: 'not-found',
+          scopePath: '/',
+          dir: '',
+          file: '_not-found.tsx',
+          parentLayoutId: 'routes/_layout',
+        },
+      ],
+    };
+
+    const handler = createFrankenKitHandler({
+      manifest: manifestWithNotFound,
+      modules: {
+        layouts: {
+          'routes/_layout': {
+            default: () => (
+              <div data-shell="nf">
+                <span>PersistentNav</span>
+                <Outlet />
+              </div>
+            ),
+          },
+        },
+        routes: {
+          'routes/items/[id]': {
+            default: () => <h1>ItemLeafPage</h1>,
+            loader: () => new Response(null, { status: 404 }),
+          },
+        },
+        notFounds: {
+          'routes/_not-found': {
+            default: () => <h1>Item Not Found 404</h1>,
+          },
+        },
+      },
+      clientManifest: {
+        entryScript: '/assets/entry.js',
+        entryStyles: ['/assets/entry.css'],
+        routes: {
+          'routes/_layout': {
+            js: ['/assets/layout.js'],
+            css: ['/assets/layout.css'],
+            preloads: [],
+          },
+          'routes/items/[id]': {
+            js: ['/assets/item.js'],
+            css: ['/assets/item.css'],
+            preloads: ['/assets/item-dep.js'],
+          },
+          'routes/_not-found': {
+            js: ['/assets/nf.js'],
+            css: ['/assets/nf.css'],
+            preloads: ['/assets/nf-dep.js'],
+          },
+        },
+      },
+      base: '/',
+      render: createFrankenKitServerRenderer({ manifest: manifestWithNotFound }),
+    });
+
+    const res = await handler(new Request('https://example.com/items/nope'));
+    expect(res.status).toBe(404);
+    const html = await res.text();
+    expect(html).toContain('PersistentNav');
+    expect(html).toContain('Item Not Found 404');
+    expect(html).not.toContain('ItemLeafPage');
+    expect(html).toContain('href="/assets/layout.css"');
+    expect(html).toContain('href="/assets/nf.css"');
+    expect(html).not.toContain('item.css');
+    expect(html).not.toContain('item-dep.js');
+
+    const match = html.match(/<script id="__FRANKENKIT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    const hydration = parseHydrationData(match?.[1] ?? '');
+    expect(hydration.statusCode).toBe(404);
+    expect(hydration.routeId).toBeNull();
+    expect(hydration.notFound).toBe(true);
+    expect(hydration.notFoundRouteId).toBe('routes/_not-found');
+  });
+
+  it('cleans up abort listener on request.signal when onShellError fires', async () => {
+    const controller = new AbortController();
+    const req = new Request('https://example.com/', { signal: controller.signal });
+    const addSpy = vi.spyOn(req.signal, 'addEventListener');
+    const removeSpy = vi.spyOn(req.signal, 'removeEventListener');
+    await expect(
+      renderFrankenKitToStream({
+        request: req,
+        url: new URL('https://example.com/'),
+        pathname: '/',
+        match: {
+          pathname: '/',
+          route: TEST_MANIFEST.routes[0],
+          params: {},
+          layoutIds: [],
+          errorId: undefined,
+          notFoundRoute: undefined,
+          isNotFound: false,
+        },
+        modules: {
+          layouts: {},
+          leaf: () => {
+            throw new Error('SyncShellError');
+          },
+          errors: {},
+          notFound: undefined,
+        },
+        status: 200,
+        clientManifest: TEST_CLIENT_MANIFEST,
+        base: '/',
+      }),
+    ).rejects.toThrow('SyncShellError');
+
+    const addedAbort = addSpy.mock.calls.filter(([type]) => type === 'abort').length;
+    const removedAbort = removeSpy.mock.calls.filter(([type]) => type === 'abort').length;
+    expect(addedAbort).toBe(1);
+    expect(removedAbort).toBe(1);
   });
 
   it('sanitizes 502 and 503 errors in direct renderFrankenKitToStream() calls when isProduction is true', async () => {

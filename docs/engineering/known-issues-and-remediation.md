@@ -21,6 +21,7 @@
 FrankenKit is a pre-beta (`0.1.0`), pure-ESM, TypeScript-strict React 19 + Vite 8 framework with an acyclic 8-package monorepo architecture, deterministic file-based routing, out-of-band type generation, AST-based client route stripping, opt-in streaming SSR, Web Fetch request/middleware handling, fail-closed CSRF/body-limit protections, and descriptor-hardened Node static serving.
 
 **Previously Reported Verification Baseline** _(not rerun during this documentation task)_:
+
 - `CI=true pnpm test`: 28 test files / 203 tests passed
 - `pnpm test:compat`: 1 test file / 2 compatibility tests passed
 - `pnpm test:e2e`: 13 Playwright E2E tests passed
@@ -31,6 +32,7 @@ FrankenKit is a pre-beta (`0.1.0`), pure-ESM, TypeScript-strict React 19 + Vite 
 - `docker/verify.mjs`: Pending (local Docker daemon unavailable)
 
 **Main Engineering Risk Areas:**
+
 1. **Production SSR Asset & Hydration Parity:** `<Links />` omits layout and `_not-found` assets in production manifests, while loader-triggered 404s and 500 error pages can mismatch or lose `RouterContext` on SSR/hydration.
 2. **Source Maps & Static Boundaries:** Stripped `loader`/`action` code can remain inside `sourcesContent` when source maps are enabled, `.map` files are served if emitted, and static AST checks have computed/destructured bypasses.
 3. **Dev SSR vs Production Runtime Parity:** `dev-ssr.ts` overwrites multi-value `Set-Cookie`, lacks `drain` backpressure and abort cancellation, and splits `</head>` across chunks naively.
@@ -47,9 +49,10 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 1. Production Rendering and Asset Handling
 
 #### FK-001 — Production `<Links />` omits matched layout and `_not-found` CSS/preloads
+
 - **Category:** Production rendering and asset handling
 - **Initial Priority:** P0
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.1)`
 - **Affected Package & Files:** `@frankenkit/react` — [`packages/frankenkit-react/src/server/document.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/document.tsx), [`packages/frankenkit-vite/src/manifest.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/manifest.ts)
 - **Relevant Symbols & Line References:** `Links()` (`document.tsx:177-187`), `buildClientAssetManifest()` (`manifest.ts:103-124`)
 - **Description:** `manifest.ts` populates per-module CSS and modulepreload hints in `clientManifest.routes[entry.id]` for layouts, error boundaries, and `_not-found` routes. However, `Links()` in `document.tsx:177` only looks up `clientManifest.routes[routeId]` (the matched leaf route ID), ignoring `layoutIds` and `notFoundRoute.id`.
@@ -67,9 +70,10 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 2. SSR, Error Boundaries, and Hydration
 
 #### FK-002 — Loader-generated 404 responses cause SSR/client hydration mismatch
+
 - **Category:** SSR, error boundaries, and hydration
 - **Initial Priority:** P0
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.1)`
 - **Affected Package & Files:** `@frankenkit/react`, `@frankenkit/server` — [`packages/frankenkit-react/src/server/render.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/render.tsx), [`packages/frankenkit-react/src/client/hydrate.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/client/hydrate.tsx), [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `renderFrankenKitToStream()` (`render.tsx:177-189`), `hydrateFrankenKit()` (`hydrate.tsx:100-141`), `renderNotFoundFromLoader()` (`handler.ts:1098-1127`)
 - **Description:** When a loader throws a 404 `Response`, `handler.ts` renders the `_not-found` boundary with HTTP 404, but `render.tsx:177-181` still serializes `hydrationData.routeId = input.match.route?.id ?? null` and `statusCode: 404` without instructing `hydrateFrankenKit()` to render `_not-found`.
@@ -83,9 +87,10 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `REQUIRED`
 
 #### FK-003 — SSR 5xx error rendering bypasses `FrankenKitRouter` / `RouterContext` and `_layout` wrappers
+
 - **Category:** SSR, error boundaries, and hydration
 - **Initial Priority:** P0
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.1)`
 - **Affected Package & Files:** `@frankenkit/react`, `@frankenkit/server` — [`packages/frankenkit-react/src/server/render.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/render.tsx), [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
 - **Relevant Symbols & Line References:** `renderFrankenKitToStream()` (`render.tsx:203-211`), `resolveModulesForServerMatch()` (`handler.ts:174-186`)
 - **Description:** When `input.status >= 500 && input.error !== undefined`, `render.tsx:203-211` renders `<ErrorComponent error={safeError} reset={() => {}} />` directly instead of `<FrankenKitServerApp>`. Any custom `_error.tsx` calling `useLocation()`, `useParams()`, `useNavigate()`, or rendering `<Link>` throws `FRANKENKIT_ROUTER_CONTEXT_MISSING`. It also drops parent `_layout.tsx` wrappers and falls back to `Object.keys(input.modules.errors)[0]` when `match.errorId` is unset (which can pick an unrelated error boundary because `handler.ts:177-186` eagerly loads all `manifest.errors`).
@@ -99,9 +104,10 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `REQUIRED`
 
 #### FK-004 — `render.tsx` registers `abort` listener after `renderToPipeableStream()`
+
 - **Category:** SSR, error boundaries, and hydration
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.1)`
 - **Affected Package & Files:** `@frankenkit/react` — [`packages/frankenkit-react/src/server/render.tsx`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-react/src/server/render.tsx)
 - **Relevant Symbols & Line References:** `renderFrankenKitToStream()` (`render.tsx:297-300`)
 - **Description:** `input.request.signal.addEventListener('abort', onAbort, { once: true })` is reportedly attached after `renderToPipeableStream(...)`. If `onShellError` fires synchronously inside `renderToPipeableStream`, `cleanup()` can run before the listener is registered, leaving an uncleaned listener on `request.signal`.
@@ -119,6 +125,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 3. Source Maps and Client/Server Boundaries
 
 #### FK-005 — Stripped `loader`/`action` source retained in `sourcesContent` of client source maps
+
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P0
 - **Verification Status:** `CONFIRMED`
@@ -135,6 +142,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `REQUIRED`
 
 #### FK-006 — Production static server serves `.map` files publicly when emitted
+
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P0
 - **Verification Status:** `CONFIRMED`
@@ -151,6 +159,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `REQUIRED`
 
 #### FK-007 — `process['env']` and `globalThis.process.env` bypass client `process.env` boundary check
+
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -167,6 +176,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `RECOMMENDED`
 
 #### FK-008 — Destructured `csrf` export and `export *` bypass static API route `csrf` validation
+
 - **Category:** Source maps and client/server boundaries
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -187,6 +197,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 4. Development SSR and Streaming
 
 #### FK-009 — `dev-ssr.ts` overwrites multi-value `Set-Cookie` headers
+
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -203,6 +214,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `REQUIRED`
 
 #### FK-010 — `dev-ssr.ts` lacks stream backpressure (`drain`) and abort reader cancellation
+
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -219,6 +231,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `RECOMMENDED`
 
 #### FK-011 — `dev-ssr.ts` `</head>` Vite client injection fails if split across chunks or multi-byte UTF-8
+
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -239,6 +252,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 5. Loaders, Actions, and Middleware
 
 #### FK-012 — Loaders returning 2xx `Response.json(..., { headers })` discard headers and `Set-Cookie`
+
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -254,7 +268,8 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Dependencies / Related:** Related to `FK-009`, `FK-013`.
 - **Release Gate:** `RECOMMENDED`
 
-#### FK-013 — Middleware returning a `Response` *after* `await next()` breaks `/__frankenkit/data`
+#### FK-013 — Middleware returning a `Response` _after_ `await next()` breaks `/__frankenkit/data`
+
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
 - **Verification Status:** `UNVERIFIED`
@@ -271,6 +286,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `RECOMMENDED`
 
 #### FK-014 — `assertJsonSerializable` enforced on `/__frankenkit/data` but not on initial SSR render
+
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
 - **Verification Status:** `UNVERIFIED`
@@ -287,6 +303,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `RECOMMENDED`
 
 #### FK-015 — Unmatched 404 routes skip root `_middleware.ts` & raw `request` passed to loaders
+
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
@@ -307,6 +324,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 6. Router and Navigation
 
 #### FK-016 — `prependBase` / `buildHref` breaks hash-only (`#section`) and query-only targets
+
 - **Category:** Router and navigation
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -323,6 +341,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `RECOMMENDED`
 
 #### FK-017 — Trailing-slash and hash-only navigations trigger redundant `/__frankenkit/data` fetches
+
 - **Category:** Router and navigation
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
@@ -339,6 +358,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `OPTIONAL`
 
 #### FK-018 — `FrankenKitRouter` leaks internally created `Router` on unmount & `NotFoundComponent` inherits parent `RouteIdContext`
+
 - **Category:** Router and navigation
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
@@ -359,6 +379,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 7. Node Production Server and Static Assets
 
 #### FK-019 — Missing default `X-Content-Type-Options: nosniff` on static/server responses
+
 - **Category:** Node production server and static assets
 - **Initial Priority:** P1
 - **Verification Status:** `CONFIRMED`
@@ -375,6 +396,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `RECOMMENDED`
 
 #### FK-020 — Missing `ETag`/`304`, `Range` (`206`), compression, and proxy keep-alive timeout configuration
+
 - **Category:** Node production server and static assets
 - **Initial Priority:** P3
 - **Verification Status:** `PARTIALLY CONFIRMED`
@@ -391,6 +413,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `OPTIONAL`
 
 #### FK-021 — `Host` comma handling asymmetry & prototype-key lookup on raw query/param bags
+
 - **Category:** Node production server and static assets
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
@@ -411,6 +434,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 8. Vite Integration and Configuration
 
 #### FK-022 — Custom `vite.config.*` calling `frankenkit()` without options silently ignores `frankenkit.config.ts`
+
 - **Category:** Vite integration and configuration
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
@@ -427,12 +451,13 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `RECOMMENDED`
 
 #### FK-023 — `routeStripPlugin` (`enforce: 'post'`) runs after `@vitejs/plugin-react`, affecting Fast Refresh & `validateSearch`
+
 - **Category:** Vite integration and configuration
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
 - **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts), [`packages/frankenkit-vite/src/route-strip.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/route-strip.ts)
 - **Relevant Symbols & Line References:** `frankenkit()` (`plugin.ts:517, 559`), `route-strip.ts:24`
-- **Description:** Reportedly, because `routeStripPlugin` has `enforce: 'post'` (to parse compiled JS after TS/JSX), `@vitejs/plugin-react` inspects route modules *before* `loader`/`action` are stripped, causing Fast Refresh to detect non-component exports and fall back to full-page reloads. `validateSearch` is also not stripped or handled for Fast Refresh. Also `dev-ssr.ts` reportedly lacks `optimizeDeps` hints and can hit cold-start `entryStyles: []` before `/src/main.tsx` is requested.
+- **Description:** Reportedly, because `routeStripPlugin` has `enforce: 'post'` (to parse compiled JS after TS/JSX), `@vitejs/plugin-react` inspects route modules _before_ `loader`/`action` are stripped, causing Fast Refresh to detect non-component exports and fall back to full-page reloads. `validateSearch` is also not stripped or handled for Fast Refresh. Also `dev-ssr.ts` reportedly lacks `optimizeDeps` hints and can hit cold-start `entryStyles: []` before `/src/main.tsx` is requested.
 - **Expected Behavior:** Editing route components in dev should preserve React state via Fast Refresh where possible, and cold SSR requests should include entry CSS.
 - **Actual Behavior:** Needs independent reproduction in a dev-server HMR test.
 - **User / Developer Impact:** Full-page reloads instead of Fast Refresh when editing routes with `loader`/`action`/`validateSearch`.
@@ -447,6 +472,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 9. CLI and Scaffolding
 
 #### FK-024 — CLI unknown top-level flags exit `0`, fragile `argv.indexOf()` slicing, and `PORT` error wording
+
 - **Category:** CLI and scaffolding
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
@@ -467,6 +493,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 10. TypeScript and Developer Experience
 
 #### FK-025 — Extensionless generated imports in `typegen.ts` break `moduleResolution: "NodeNext"`
+
 - **Category:** TypeScript and developer experience
 - **Initial Priority:** P2
 - **Verification Status:** `CONFIRMED`
@@ -483,6 +510,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `OPTIONAL`
 
 #### FK-026 — `useLoaderData<typeof loader>()` / `useActionData<typeof action>()` inference & `useRouteLoaderData` string typing
+
 - **Category:** TypeScript and developer experience
 - **Initial Priority:** P2
 - **Verification Status:** `UNVERIFIED`
@@ -503,6 +531,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 11. Documentation and Project Status
 
 #### FK-027 — Four invalid or non-existent API code examples in `apps/website/src/data/docs.ts`
+
 - **Category:** Documentation and project status
 - **Initial Priority:** P0
 - **Verification Status:** `CONFIRMED`
@@ -523,6 +552,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `REQUIRED`
 
 #### FK-028 — Stale pre-M8 statements in `docs/project-status.md` and `docs/roadmap.md`
+
 - **Category:** Documentation and project status
 - **Initial Priority:** P1
 - **Verification Status:** `UNVERIFIED`
@@ -543,6 +573,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 ### 12. Deployment, Packaging, and Architecture
 
 #### FK-029 — Production Docker SSR image pulls `@frankenkit/vite` and `@vitejs/plugin-react` via `@frankenkit/cli`
+
 - **Category:** Deployment, packaging, and architecture
 - **Initial Priority:** P2
 - **Verification Status:** `CONFIRMED`
@@ -559,6 +590,7 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 - **Release Gate:** `OPTIONAL`
 
 #### FK-030 — Docker SSR container verification (`docker/verify.mjs`) pending daemon availability
+
 - **Category:** Deployment, packaging, and architecture
 - **Initial Priority:** P0
 - **Verification Status:** `CONFIRMED`
@@ -580,27 +612,27 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 These capabilities are missing or deferred by design and must **not** be treated as bugs without an explicit product decision:
 
-| Capability | Classification | Notes |
-|---|---|---|
-| React Server Components (RSC) & `"use server"` Server Actions | **Deferred roadmap capability** | Out of scope for M0–M8; listed under M9 exploration in [`docs/roadmap.md`](file:///Users/azmilmohammed/Desktop/cairn/docs/roadmap.md). |
-| RPC layer (typed client-server RPC) | **Deferred roadmap capability** | M9 exploration; current data/mutations use `loader`, `action`, and `route.ts`. |
-| Static Site Generation (SSG / prerendering) | **Deferred roadmap capability** | M9 exploration. |
-| Selective hydration | **Deferred roadmap capability** | M9 exploration; React 19 streaming + `<Suspense>` is inherited from React. |
-| Non-Node deployment adapters (Cloudflare, Vercel, Bun, Deno) | **Deferred roadmap capability** | `@frankenkit/server` uses Web Fetch `Request`/`Response` to enable future adapters, while `@frankenkit/node` is the only shipped runtime adapter today. |
-| Fetcher-style forms (`<Form navigate={false}>` / `useFetcher`) | **Potential future enhancement** | Documented as not yet implemented in `README.md`. |
-| Advanced HTTP optimizations (`Range` 206, `gzip`/`br` compression, CDN `ETag`) | **Requires product decision** | Commonly offloaded to reverse proxy/CDN; optional for `@frankenkit/node` (`FK-020`). |
-| Optional route segments (`[[param]]`) | **Intentionally out of scope** | Explicitly rejected with diagnostic error in `scanner.ts`. |
+| Capability                                                                     | Classification                   | Notes                                                                                                                                                   |
+| ------------------------------------------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React Server Components (RSC) & `"use server"` Server Actions                  | **Deferred roadmap capability**  | Out of scope for M0–M8; listed under M9 exploration in [`docs/roadmap.md`](file:///Users/azmilmohammed/Desktop/cairn/docs/roadmap.md).                  |
+| RPC layer (typed client-server RPC)                                            | **Deferred roadmap capability**  | M9 exploration; current data/mutations use `loader`, `action`, and `route.ts`.                                                                          |
+| Static Site Generation (SSG / prerendering)                                    | **Deferred roadmap capability**  | M9 exploration.                                                                                                                                         |
+| Selective hydration                                                            | **Deferred roadmap capability**  | M9 exploration; React 19 streaming + `<Suspense>` is inherited from React.                                                                              |
+| Non-Node deployment adapters (Cloudflare, Vercel, Bun, Deno)                   | **Deferred roadmap capability**  | `@frankenkit/server` uses Web Fetch `Request`/`Response` to enable future adapters, while `@frankenkit/node` is the only shipped runtime adapter today. |
+| Fetcher-style forms (`<Form navigate={false}>` / `useFetcher`)                 | **Potential future enhancement** | Documented as not yet implemented in `README.md`.                                                                                                       |
+| Advanced HTTP optimizations (`Range` 206, `gzip`/`br` compression, CDN `ETag`) | **Requires product decision**    | Commonly offloaded to reverse proxy/CDN; optional for `@frankenkit/node` (`FK-020`).                                                                    |
+| Optional route segments (`[[param]]`)                                          | **Intentionally out of scope**   | Explicitly rejected with diagnostic error in `scanner.ts`.                                                                                              |
 
 ---
 
 ## F. Prioritization Summary
 
-| Priority | Meaning | Release Expectation | Issue IDs (Provisional) |
-|---|---|---|---|
-| **P0** | Correctness or security issue with substantial impact (or unverified release gate) | Must resolve/verify before public `0.1.0` beta if confirmed | `FK-001`, `FK-002`, `FK-003`, `FK-005`, `FK-006`, `FK-027`, `FK-030` |
-| **P1** | Important framework behavior or developer-facing defect | Resolve before public beta where applicable | `FK-007`, `FK-008`, `FK-009`, `FK-010`, `FK-011`, `FK-012`, `FK-013`, `FK-014`, `FK-016`, `FK-019`, `FK-026`, `FK-028` |
-| **P2** | Compatibility, usability, or reliability improvement | Planned follow-up | `FK-004`, `FK-015`, `FK-017`, `FK-018`, `FK-021`, `FK-022`, `FK-023`, `FK-024`, `FK-025`, `FK-029` |
-| **P3** | Optional enhancement | No immediate release requirement | `FK-020` |
+| Priority | Meaning                                                                            | Release Expectation                                         | Issue IDs (Provisional)                                                                                                |
+| -------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **P0**   | Correctness or security issue with substantial impact (or unverified release gate) | Must resolve/verify before public `0.1.0` beta if confirmed | `FK-001`, `FK-002`, `FK-003`, `FK-005`, `FK-006`, `FK-027`, `FK-030`                                                   |
+| **P1**   | Important framework behavior or developer-facing defect                            | Resolve before public beta where applicable                 | `FK-007`, `FK-008`, `FK-009`, `FK-010`, `FK-011`, `FK-012`, `FK-013`, `FK-014`, `FK-016`, `FK-019`, `FK-026`, `FK-028` |
+| **P2**   | Compatibility, usability, or reliability improvement                               | Planned follow-up                                           | `FK-004`, `FK-015`, `FK-017`, `FK-018`, `FK-021`, `FK-022`, `FK-023`, `FK-024`, `FK-025`, `FK-029`                     |
+| **P3**   | Optional enhancement                                                               | No immediate release requirement                            | `FK-020`                                                                                                               |
 
 _Note: All priorities are provisional until `UNVERIFIED` items are independently reproduced._
 
@@ -609,6 +641,7 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 ## G. Proposed Remediation Roadmap
 
 ### M9.1 — Production Assets and SSR Hydration Correctness
+
 - **Issue IDs:** `FK-001`, `FK-002`, `FK-003`, `FK-004`
 - **Affected Packages:** `@frankenkit/react`, `@frankenkit/server`, `@frankenkit/vite`
 - **Scope:** Aggregate `layoutIds` and `notFoundRoute` assets in `<Links />`; serialize 404/error state in `#__FRANKENKIT_DATA__` for `hydrateFrankenKit()`; render `_error.tsx` inside router/layout context; register `abort` listener before `renderToPipeableStream()`.
@@ -618,6 +651,7 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 - **Must Remain Unchanged:** Public `<Html>`, `<Head>`, `<Meta>`, `<Links>`, `<Scripts>`, `hydrateFrankenKit()`, and production 5xx message sanitization.
 
 ### M9.2 — Source-Map Exposure and Client/Server Boundary Hardening
+
 - **Issue IDs:** `FK-005`, `FK-006`, `FK-007`, `FK-008`, `FK-019`
 - **Affected Packages:** `@frankenkit/vite`, `@frankenkit/node`
 - **Scope:** Redact/omit stripped `loader`/`action` ranges from `sourcesContent` in `route-strip.ts`; block `*.map` static serving by default in `static.ts`; add `X-Content-Type-Options: nosniff`; close `process['env']` / `globalThis.process` and destructured/`export *` `csrf` static bypasses in `boundary.ts`.
@@ -627,6 +661,7 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 - **Must Remain Unchanged:** Default `build.sourcemap: false`, `process.env.NODE_ENV` allowance, and `export const csrf = false` runtime behavior.
 
 ### M9.3 — Development SSR Streaming and Response Parity
+
 - **Issue IDs:** `FK-009`, `FK-010`, `FK-011`, `FK-022`, `FK-023`
 - **Affected Packages:** `@frankenkit/vite`
 - **Scope:** Forward `getSetCookie()` in `dev-ssr.ts`; handle stream `drain` backpressure, abort `reader.cancel()`, and post-headers error handling; make `</head>` injection chunk- and UTF-8-safe; resolve `frankenkit.config.*` precedence when `vite.config.*` calls `frankenkit()`.
@@ -636,6 +671,7 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 - **Must Remain Unchanged:** SPA dev server behavior and `buildProject({ ssr })` override precedence.
 
 ### M9.4 — Loader, Action, Middleware, and Serialization Correctness
+
 - **Issue IDs:** `FK-012`, `FK-013`, `FK-014`, `FK-015`
 - **Affected Packages:** `@frankenkit/server`, `@frankenkit/router`
 - **Scope:** Forward `Set-Cookie` and safe headers from 2xx loader `Response`s; normalize middleware post-`next()` `Response`s on `/__frankenkit/data`; enforce `assertJsonSerializable()` on initial SSR render; pass `effectiveRequest` to loaders and clarify 404 middleware behavior.
@@ -645,6 +681,7 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 - **Must Remain Unchanged:** `loader`/`action` signature, CSRF validation order, and `RequestContext` `AsyncLocalStorage` isolation.
 
 ### M9.5 — Documentation and API Example Corrections
+
 - **Issue IDs:** `FK-027`, `FK-028`
 - **Affected Packages / Areas:** `apps/website`, `docs/`
 - **Scope:** Fix the four invalid/non-existent snippets in `apps/website/src/data/docs.ts`; reconcile `docs/project-status.md` and `docs/roadmap.md` with M8 completion and M9 remediation milestones.
@@ -654,6 +691,7 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 - **Must Remain Unchanged:** Historical M0–M8 ADRs and `research/` / `docs/audits/` / `docs/benchmarks/`.
 
 ### M9.6 — Router, CLI, NodeNext, and Production Server Improvements
+
 - **Issue IDs:** `FK-016`, `FK-017`, `FK-018`, `FK-020`, `FK-021`, `FK-024`, `FK-025`, `FK-026`, `FK-029`
 - **Affected Packages:** `@frankenkit/router`, `@frankenkit/cli`, `create-frankenkit`, `@frankenkit/node`, `@frankenkit/core`
 - **Scope:** Fix `#hash` `prependBase`, redundant hash/trailing-slash fetches, router `dispose()` on unmount, `_not-found` `RouteIdContext`, and `dataLoading: false` `validateSearch`; improve CLI flag/subcommand/error handling and package-manager detection; evaluate `NodeNext` typegen extensions and `useLoaderData<typeof loader>()` inference; optionally add `ETag`/`304` and `keepAliveTimeoutMs`.
@@ -663,6 +701,7 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 - **Must Remain Unchanged:** Package names, lockstep `0.1.0` versioning, and acyclic dependency graph.
 
 ### M9.7 — Full Regression, Consumer, Deployment, and Release Verification
+
 - **Issue IDs:** `FK-030` + all M9.1–M9.6 gates
 - **Affected Packages / Areas:** Entire monorepo, `compat/`, `e2e/`, `docker/`, `scripts/`
 - **Scope:** Run full sequential verification (`format:check`, `build`, `typecheck`, `lint`, `CI=true pnpm test`, `pnpm test:compat`, `pnpm test:e2e`, `pnpm verify:packages`, `pnpm verify:npm-consumer`, `pnpm bench:budgets`, `node docker/verify.mjs`) and final release-readiness audit.

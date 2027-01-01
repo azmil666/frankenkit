@@ -24,7 +24,7 @@ export function generateVirtualServerEntryModule(
     `export const base = ${JSON.stringify(base)};`,
     `export const mode = ${JSON.stringify(mode)};`,
     `export const security = ${JSON.stringify(security)};`,
-    'export const render = createFrankenKitServerRenderer();',
+    'export const render = createFrankenKitServerRenderer({ manifest });',
     'export { manifest, modules, serverRoutes, clientManifest };',
     '',
     'export const build = {',

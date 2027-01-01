@@ -6,6 +6,14 @@ import { assertJsonSerializable, FrankenKitError, isPlainJsonObject } from '@fra
 export const FRANKENKIT_HYDRATION_DATA_ID = '__FRANKENKIT_DATA__';
 
 /**
+ * Sanitized SSR error state serialized in `#__FRANKENKIT_DATA__`.
+ */
+export interface FrankenKitHydrationError {
+  readonly message: string;
+  readonly statusCode: number;
+}
+
+/**
  * Hydration payload embedded by SSR and consumed by `hydrateFrankenKit()`.
  */
 export interface FrankenKitHydrationData {
@@ -17,6 +25,9 @@ export interface FrankenKitHydrationData {
   readonly loaderData?: Readonly<Record<string, unknown>> | undefined;
   readonly search?: unknown;
   readonly actionData?: unknown;
+  readonly notFound?: boolean | undefined;
+  readonly notFoundRouteId?: string | null | undefined;
+  readonly error?: FrankenKitHydrationError | undefined;
 }
 
 const HTML_ESCAPE_RE = /[<>&\u2028\u2029]/g;
@@ -130,6 +141,68 @@ function validateHydrationData(raw: unknown): FrankenKitHydrationData {
     actionData = raw['actionData'];
   }
 
+  let notFound: boolean | undefined;
+  if (raw['notFound'] !== undefined) {
+    if (typeof raw['notFound'] !== 'boolean') {
+      throw new FrankenKitError(
+        'Invalid FrankenKit hydration payload: "notFound" must be a boolean.',
+        {
+          code: 'FRANKENKIT_SERIALIZATION_ERROR',
+          statusCode: 500,
+        },
+      );
+    }
+    notFound = raw['notFound'];
+  }
+
+  let notFoundRouteId: string | null | undefined;
+  if (raw['notFoundRouteId'] !== undefined) {
+    if (raw['notFoundRouteId'] !== null && typeof raw['notFoundRouteId'] !== 'string') {
+      throw new FrankenKitError(
+        'Invalid FrankenKit hydration payload: "notFoundRouteId" must be a string or null.',
+        {
+          code: 'FRANKENKIT_SERIALIZATION_ERROR',
+          statusCode: 500,
+        },
+      );
+    }
+    notFoundRouteId = raw['notFoundRouteId'];
+  }
+
+  let error: FrankenKitHydrationError | undefined;
+  if (raw['error'] !== undefined) {
+    if (!isPlainJsonObject(raw['error'])) {
+      throw new FrankenKitError(
+        'Invalid FrankenKit hydration payload: "error" must be a plain object.',
+        {
+          code: 'FRANKENKIT_SERIALIZATION_ERROR',
+          statusCode: 500,
+        },
+      );
+    }
+    const errMessage = raw['error']['message'];
+    const errStatusCode = raw['error']['statusCode'];
+    if (typeof errMessage !== 'string') {
+      throw new FrankenKitError(
+        'Invalid FrankenKit hydration payload: "error.message" must be a string.',
+        {
+          code: 'FRANKENKIT_SERIALIZATION_ERROR',
+          statusCode: 500,
+        },
+      );
+    }
+    if (typeof errStatusCode !== 'number' || !Number.isInteger(errStatusCode)) {
+      throw new FrankenKitError(
+        'Invalid FrankenKit hydration payload: "error.statusCode" must be an integer.',
+        {
+          code: 'FRANKENKIT_SERIALIZATION_ERROR',
+          statusCode: 500,
+        },
+      );
+    }
+    error = { message: errMessage, statusCode: errStatusCode };
+  }
+
   return {
     initialUrl,
     routeId,
@@ -139,6 +212,9 @@ function validateHydrationData(raw: unknown): FrankenKitHydrationData {
     ...(loaderData !== undefined ? { loaderData } : {}),
     ...(search !== undefined ? { search } : {}),
     ...(actionData !== undefined ? { actionData } : {}),
+    ...(notFound !== undefined ? { notFound } : {}),
+    ...(notFoundRouteId !== undefined ? { notFoundRouteId } : {}),
+    ...(error !== undefined ? { error } : {}),
   };
 }
 

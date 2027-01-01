@@ -27,7 +27,12 @@ export {
   sortRoutes,
   type ApiRouteMatchResult,
 } from './matcher.js';
-export { createRouter, formatLocationUrl, parseLocationString } from './router.js';
+export {
+  createRouter,
+  formatLocationUrl,
+  getApplicableErrors,
+  parseLocationString,
+} from './router.js';
 export type {
   ActionArgs,
   ActionFunction,

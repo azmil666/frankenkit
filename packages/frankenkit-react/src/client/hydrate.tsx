@@ -72,9 +72,9 @@ function toPreloadError(error: unknown): Error {
   });
 }
 
-function waitForInitialRoutePreload(router: Router): Promise<void> {
+function waitForInitialRoutePreload(router: Router, initialLoadError: unknown): Promise<void> {
   const initial = router.getSnapshot();
-  if (initial.loadError !== undefined) {
+  if (initial.loadError !== undefined && initial.loadError !== initialLoadError) {
     return Promise.reject(toPreloadError(initial.loadError));
   }
   if (!initial.isNavigating) {
@@ -84,7 +84,7 @@ function waitForInitialRoutePreload(router: Router): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const unsubscribe = router.subscribe(() => {
       const snap = router.getSnapshot();
-      if (snap.loadError !== undefined) {
+      if (snap.loadError !== undefined && snap.loadError !== initialLoadError) {
         unsubscribe();
         reject(toPreloadError(snap.loadError));
         return;
@@ -116,6 +116,14 @@ export async function hydrateFrankenKit(options: HydrateFrankenKitOptions): Prom
       ? `${window.location.pathname}${window.location.search}`
       : undefined;
 
+  const initialLoadError =
+    data.error !== undefined
+      ? new FrankenKitError(data.error.message, {
+          code: 'FRANKENKIT_SSR_ERROR',
+          statusCode: data.error.statusCode,
+        })
+      : undefined;
+
   const router = createRouter({
     manifest: options.manifest,
     modules: options.modules,
@@ -124,12 +132,15 @@ export async function hydrateFrankenKit(options: HydrateFrankenKitOptions): Prom
     ...(data.loaderData !== undefined ? { initialLoaderData: data.loaderData } : {}),
     ...(data.search !== undefined ? { initialSearch: data.search } : {}),
     ...(data.actionData !== undefined ? { initialActionData: data.actionData } : {}),
+    ...(data.notFound === true ? { initialNotFound: true } : {}),
+    ...(data.notFoundRouteId ? { initialNotFoundId: data.notFoundRouteId } : {}),
+    ...(initialLoadError !== undefined ? { initialLoadError } : {}),
     dataLoading: options.dataLoading ?? true,
     ...(options.fetchData !== undefined ? { fetchData: options.fetchData } : {}),
   });
 
   try {
-    await waitForInitialRoutePreload(router);
+    await waitForInitialRoutePreload(router, initialLoadError);
   } catch (error: unknown) {
     router.dispose();
     throw error;

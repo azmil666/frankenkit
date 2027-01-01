@@ -39,6 +39,10 @@ export interface FrankenKitLinkDescriptor {
 export interface FrankenKitDocumentContextValue {
   readonly clientManifest: ClientAssetManifest;
   readonly routeId: string | null;
+  readonly layoutIds?: readonly string[] | undefined;
+  readonly notFoundRouteId?: string | null | undefined;
+  readonly errorRouteId?: string | null | undefined;
+  readonly isNotFound?: boolean | undefined;
   readonly hydrationData: FrankenKitHydrationData;
   readonly title?: string | undefined;
   readonly meta?: readonly FrankenKitMetaDescriptor[] | undefined;
@@ -174,24 +178,49 @@ export function Meta(): ReactElement {
  * Renders deduplicated stylesheets and modulepreload hints from `ClientAssetManifest`.
  */
 export function Links(): ReactElement {
-  const { clientManifest, routeId, links } = useDocumentContext('Links');
-  const routeAssets = routeId !== null ? clientManifest.routes[routeId] : undefined;
+  const { clientManifest, routeId, layoutIds, notFoundRouteId, errorRouteId, isNotFound, links } =
+    useDocumentContext('Links');
+
+  const activeRouteIds: string[] = [];
+  const seenRouteIds = new Set<string>();
+  const addRouteId = (id: string | null | undefined): void => {
+    if (id !== null && id !== undefined && id.length > 0 && !seenRouteIds.has(id)) {
+      seenRouteIds.add(id);
+      activeRouteIds.push(id);
+    }
+  };
+
+  if (layoutIds) {
+    for (const layoutId of layoutIds) {
+      addRouteId(layoutId);
+    }
+  }
+  if (isNotFound) {
+    addRouteId(notFoundRouteId);
+  } else if (errorRouteId !== undefined && errorRouteId !== null) {
+    addRouteId(errorRouteId);
+  } else {
+    addRouteId(routeId);
+  }
 
   const stylesheetUrls = new Set<string>();
   for (const href of clientManifest.entryStyles) {
     if (isSafeAssetUrl(href)) stylesheetUrls.add(href);
-  }
-  if (routeAssets) {
-    for (const href of routeAssets.css) {
-      if (isSafeAssetUrl(href)) stylesheetUrls.add(href);
-    }
   }
 
   const preloadUrls = new Set<string>();
   if (isSafeAssetUrl(clientManifest.entryScript)) {
     preloadUrls.add(clientManifest.entryScript);
   }
-  if (routeAssets) {
+
+  for (const activeId of activeRouteIds) {
+    const routeAssets = clientManifest.routes[activeId];
+    if (!routeAssets) {
+      continue;
+    }
+    for (const href of routeAssets.css) {
+      if (isSafeAssetUrl(href)) stylesheetUrls.add(href);
+    }
     for (const href of routeAssets.preloads) {
       if (isSafeAssetUrl(href)) preloadUrls.add(href);
     }

@@ -187,7 +187,7 @@ function collectSynchronouslyCachedModules(
   }
 
   let leaf: RouteModule['default'] | undefined;
-  if (match.route) {
+  if (match.route && !match.isNotFound) {
     const mod = getCachedOrEager(match.route.id, registry.routes);
     if (mod) {
       leaf = mod.default;
@@ -259,7 +259,7 @@ async function loadModulesForMatch(
         return [errorSpec.id, mod?.default] as const;
       }),
     ),
-    match.route
+    match.route && !match.isNotFound
       ? loadEntry<RouteModule>(match.route.id, registry.routes, 'route')
       : Promise.resolve(undefined),
     match.isNotFound && match.notFoundRoute
@@ -281,7 +281,7 @@ async function loadModulesForMatch(
     }
   }
 
-  if (match.route && !leafMod) {
+  if (match.route && !match.isNotFound && !leafMod) {
     throw new FrankenKitError(`Missing route module for "${match.route.id}".`, {
       code: 'FRANKENKIT_MISSING_ROUTE_MODULE',
       statusCode: 500,
@@ -468,16 +468,40 @@ export function createRouter(options: CreateRouterOptions): Router {
     return matchRoutes(manifest, strippedPathname);
   }
 
+  function buildNotFoundMatch(
+    match: RouteMatchResult,
+    explicitNotFoundId?: string,
+  ): RouteMatchResult {
+    const notFoundId = explicitNotFoundId ?? match.notFoundRoute?.id ?? match.route?.notFoundId;
+    const notFoundRoute = notFoundId
+      ? manifest.notFounds.find((nf) => nf.id === notFoundId)
+      : undefined;
+    return {
+      ...match,
+      notFoundRoute,
+      isNotFound: true,
+    };
+  }
+
   function buildInitialSnapshot(location: RouterLocation): RouterSnapshot {
-    const match = matchLocation(location);
+    let match = matchLocation(location);
+    if (options.initialNotFound === true && !match.isNotFound) {
+      match = buildNotFoundMatch(match, options.initialNotFoundId);
+    }
     const { resolved, hasPending } = collectSynchronouslyCachedModules(
       match,
       manifest,
       registry,
       moduleCache,
     );
-    let loadError: unknown;
-    if (!hasPending && match.route && !resolved.leaf) {
+    let loadError: unknown = options.initialLoadError;
+    if (
+      loadError === undefined &&
+      !hasPending &&
+      match.route &&
+      !match.isNotFound &&
+      !resolved.leaf
+    ) {
       loadError = new FrankenKitError(`Missing route module for "${match.route.id}".`, {
         code: 'FRANKENKIT_MISSING_ROUTE_MODULE',
         statusCode: 500,
@@ -513,7 +537,12 @@ export function createRouter(options: CreateRouterOptions): Router {
 
   async function syncToLocation(
     location: RouterLocation,
-    syncOptions?: { readonly skipDataFetch?: boolean; readonly redirectDepth?: number },
+    syncOptions?: {
+      readonly skipDataFetch?: boolean;
+      readonly redirectDepth?: number;
+      readonly initialMatchOverride?: RouteMatchResult | undefined;
+      readonly initialLoadError?: unknown;
+    },
   ): Promise<void> {
     if (isDisposed()) {
       return;
@@ -522,7 +551,7 @@ export function createRouter(options: CreateRouterOptions): Router {
     activeAbortController = undefined;
 
     const currentNavId = ++navigationId;
-    const match = matchLocation(location);
+    const match = syncOptions?.initialMatchOverride ?? matchLocation(location);
     const { resolved, hasPending } = collectSynchronouslyCachedModules(
       match,
       manifest,
@@ -534,8 +563,8 @@ export function createRouter(options: CreateRouterOptions): Router {
     const shouldFetchData = isDataEnabled && syncOptions?.skipDataFetch !== true && inBase;
 
     if (!hasPending && !shouldFetchData) {
-      let loadError: unknown;
-      if (match.route && !resolved.leaf) {
+      let loadError: unknown = syncOptions?.initialLoadError;
+      if (loadError === undefined && match.route && !match.isNotFound && !resolved.leaf) {
         loadError = new FrankenKitError(`Missing route module for "${match.route.id}".`, {
           code: 'FRANKENKIT_MISSING_ROUTE_MODULE',
           statusCode: 500,
@@ -566,7 +595,7 @@ export function createRouter(options: CreateRouterOptions): Router {
 
     snapshot = {
       ...snapshot,
-      loadError: undefined,
+      loadError: syncOptions?.initialLoadError,
       isNavigating: true,
       navigation: { state: 'loading', location },
     };
@@ -627,15 +656,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         }
 
         if ('__frankenkitNotFound' in dataResult) {
-          const notFoundId = match.notFoundRoute?.id ?? match.route?.notFoundId;
-          const notFoundRoute = notFoundId
-            ? manifest.notFounds.find((nf) => nf.id === notFoundId)
-            : undefined;
-          const notFoundMatch: RouteMatchResult = {
-            ...match,
-            notFoundRoute,
-            isNotFound: true,
-          };
+          const notFoundMatch = buildNotFoundMatch(match);
           const notFoundModules = await loadModulesForMatch(
             notFoundMatch,
             manifest,
@@ -684,7 +705,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         loaderData: snapshot.loaderData,
         search: snapshot.search,
         actionData: syncOptions?.skipDataFetch ? snapshot.actionData : undefined,
-        loadError: undefined,
+        loadError: syncOptions?.initialLoadError,
         isNavigating: false,
         navigation: { state: 'idle' },
       };
@@ -709,7 +730,13 @@ export function createRouter(options: CreateRouterOptions): Router {
   }
 
   if (snapshot.isNavigating) {
-    void syncToLocation(snapshot.location, { skipDataFetch: true });
+    void syncToLocation(snapshot.location, {
+      skipDataFetch: true,
+      ...(options.initialNotFound === true ? { initialMatchOverride: snapshot.match } : {}),
+      ...(options.initialLoadError !== undefined
+        ? { initialLoadError: options.initialLoadError }
+        : {}),
+    });
   }
 
   function handlePopState(): void {
@@ -861,15 +888,7 @@ export function createRouter(options: CreateRouterOptions): Router {
         }
 
         if ('__frankenkitNotFound' in dataResult) {
-          const notFoundId = match.notFoundRoute?.id ?? match.route?.notFoundId;
-          const notFoundRoute = notFoundId
-            ? manifest.notFounds.find((nf) => nf.id === notFoundId)
-            : undefined;
-          const notFoundMatch: RouteMatchResult = {
-            ...match,
-            notFoundRoute,
-            isNotFound: true,
-          };
+          const notFoundMatch = buildNotFoundMatch(match);
           const notFoundModules = await loadModulesForMatch(
             notFoundMatch,
             manifest,
