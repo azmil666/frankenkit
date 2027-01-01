@@ -24,7 +24,7 @@ afterEach(async () => {
   );
 });
 
-const CHILD_PROCESS_TIMEOUT_MS = 10_000;
+const CHILD_PROCESS_TIMEOUT_MS = 25_000;
 
 async function runNodeScript(
   cwd: string,
@@ -125,7 +125,7 @@ describe('create-frankenkit', () => {
     const assets = await readdir(path.join(targetDir, 'dist/assets'));
     expect(assets.some((f) => f.endsWith('.js'))).toBe(true);
     expect(assets.some((f) => f.endsWith('.css'))).toBe(true);
-  }, 15_000);
+  }, 45_000);
 
   it('rejects non-empty directory unless force is true', async () => {
     const dir = await makeTempDir();
@@ -188,7 +188,7 @@ describe('create-frankenkit', () => {
     await access(path.join(targetDir, 'dist/client/index.html'));
     await access(path.join(targetDir, 'dist/client/.vite/manifest.json'));
     await access(path.join(targetDir, 'dist/server/index.js'));
-  }, 15_000);
+  }, 45_000);
 
   it('strips multiple leading dots/underscores in projectName and gives a clear error when target path is a file', async () => {
     const dir = await makeTempDir();

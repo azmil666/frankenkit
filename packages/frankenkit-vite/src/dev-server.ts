@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { FrankenKitError } from '@frankenkit/core';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
@@ -167,6 +168,16 @@ async function createAndListenViteServer(
   };
 }
 
+function normalizeComparablePath(filePath: string): string {
+  let resolved: string;
+  try {
+    resolved = realpathSync.native(filePath);
+  } catch {
+    resolved = path.resolve(filePath);
+  }
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
 function isAlreadyWatchedByVite(
   viteServer: ViteDevServer,
   configFile: string | undefined,
@@ -174,9 +185,9 @@ function isAlreadyWatchedByVite(
   if (!configFile) {
     return false;
   }
-  const resolvedConfigFile = path.resolve(configFile);
+  const resolvedConfigFile = normalizeComparablePath(configFile);
   return viteServer.config.configFileDependencies.some(
-    (dep) => path.resolve(dep) === resolvedConfigFile,
+    (dep) => normalizeComparablePath(dep) === resolvedConfigFile,
   );
 }
 

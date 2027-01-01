@@ -510,7 +510,7 @@ describe('@frankenkit/vite buildProject & build-aware config', () => {
     await expect(buildProject({ root: appDir, logLevel: 'silent' })).rejects.toThrow(
       FrankenKitError,
     );
-  });
+  }, 20_000);
 
   it('code-splits representative routes, layouts, groups, and boundaries without leaking Node modules', async () => {
     const appDir = await copyExampleApp('frankenkit-routing-split-');

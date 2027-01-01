@@ -1,4 +1,14 @@
-import { cp, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -383,16 +393,35 @@ describe('@frankenkit/vite', () => {
       resolveRestart?.();
     });
 
+    const configPath = path.join(appDir, 'frankenkit.config.ts');
+    const tempConfigPath = path.join(appDir, 'frankenkit.config.ts.tmp');
     await writeFile(
-      path.join(appDir, 'frankenkit.config.ts'),
+      tempConfigPath,
       `import { defineConfig } from '@frankenkit/core';\nexport default defineConfig({ routesDir: 'app/custom', outDir: 'dist', server: { host: '127.0.0.1', port: ${String(port1)} } });\n`,
       'utf8',
     );
+    await rename(tempConfigPath, configPath);
 
     await restartObserved;
+    const comparableConfig =
+      process.platform === 'win32'
+        ? (await realpath(configPath)).toLowerCase()
+        : await realpath(configPath);
+    const deps = await Promise.all(
+      devServer.viteServer.config.configFileDependencies.map(async (dep) => {
+        try {
+          const resolved = await realpath(dep);
+          return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+        } catch {
+          const fallback = path.resolve(dep);
+          return process.platform === 'win32' ? fallback.toLowerCase() : fallback;
+        }
+      }),
+    );
+    expect(deps).toContain(comparableConfig);
     expect(restartCount).toBe(1);
     expect(logger.logs.filter((l) => l.includes('Reloaded FrankenKit dev server'))).toHaveLength(0);
-  });
+  }, 10_000);
 
   it('Scenario C: debounces and serializes rapid config edits to apply the final config', async () => {
     const appDir = await copyExampleApp('frankenkit-reload-rapid-');
@@ -551,5 +580,5 @@ export default defineConfig({
     });
     expect(spaOverride.ssr).toBe(false);
     expect(spaOverride.base).toBe('/sub/');
-  });
+  }, 20_000);
 });

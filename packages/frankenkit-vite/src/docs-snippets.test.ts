@@ -1,19 +1,64 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { generateRouteTypes } from '@frankenkit/router/typegen';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DOC_PAGES } from '../../../apps/website/src/data/docs.js';
 
-const execFileAsync = promisify(execFile);
 const tempDirs: string[] = [];
+
+const TSC_TIMEOUT_MS = 12_000;
+
+async function runTsc(
+  tscEntry: string,
+  cwd: string,
+): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
+  return await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [tscEntry, '--noEmit'], {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, TSC_TIMEOUT_MS);
+
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+
+    child.once('close', (exitCode) => {
+      clearTimeout(timer);
+      if (timedOut) {
+        reject(new Error(`tsc timed out after ${String(TSC_TIMEOUT_MS)}ms and was terminated.`));
+        return;
+      }
+      resolve({ stdout, stderr, exitCode });
+    });
+  });
+}
 
 afterEach(async () => {
   await Promise.all(
-    tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 3 })),
+    tempDirs
+      .splice(0)
+      .map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })),
   );
 });
 
@@ -100,7 +145,8 @@ describe('apps/website documentation code snippets', () => {
 
     const fixtureRequire = createRequire(path.join(appDir, 'package.json'));
     const tscEntry = fixtureRequire.resolve('typescript/bin/tsc');
-    const result = await execFileAsync(process.execPath, [tscEntry, '--noEmit'], { cwd: appDir });
+    const result = await runTsc(tscEntry, appDir);
+    expect(result.exitCode, `${result.stdout}\n${result.stderr}`).toBe(0);
     expect(result.stderr).toBe('');
-  });
+  }, 15_000);
 });
