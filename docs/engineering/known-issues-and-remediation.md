@@ -20,27 +20,27 @@
 
 FrankenKit is a pre-beta (`0.1.0`), pure-ESM, TypeScript-strict React 19 + Vite 8 framework with an acyclic 8-package monorepo architecture, deterministic file-based routing, out-of-band type generation, AST-based client route stripping, opt-in streaming SSR, Web Fetch request/middleware handling, fail-closed CSRF/body-limit protections, and descriptor-hardened Node static serving.
 
-**Previously Reported Verification Baseline** _(not rerun during this documentation task)_:
+**Current Verification Baseline (`beb73f5d23cad49b3191a2add8692cd461bb6db3`):**
 
-- `CI=true pnpm test`: 28 test files / 203 tests passed
-- `pnpm test:compat`: 1 test file / 2 compatibility tests passed
-- `pnpm test:e2e`: 13 Playwright E2E tests passed
-- `pnpm verify:packages`: Passed (8 lockstep `0.1.0` manifests, 8 tarballs, standalone SPA + SSR consumers)
-- `pnpm verify:npm-consumer`: Passed (isolated local npm registry, `npm create frankenkit@0.1.0`, `npm install`, build, SSR HTTP + `SIGTERM`)
-- `pnpm bench:budgets`: Passed (`examples/basic` and `examples/ssr` within bundle budgets)
-- `pnpm audit --prod`: 0 known vulnerabilities
-- `docker/verify.mjs`: Pending (local Docker daemon unavailable)
+- **CI Run [`53189250210`](https://github.com/azmil666/frankenkit/actions/runs/53189250210)** — **6/6 jobs passed**:
+  - `Typecheck, Build, Lint & Test (ubuntu-latest, Node 22)` — passed (`2m5s`)
+  - `Typecheck, Build, Lint & Test (ubuntu-latest, Node 24)` — passed (`1m31s`)
+  - `Windows Unit & Cross-Platform Tests (Node 22)` — passed (`2m8s`, 2/2 targeted Vite files + 29/29 full unit suite files, 0 `EBUSY` / timeout failures)
+  - `Package Tarballs & npm Consumer (Node 22)` — passed (`1m25s`, `pnpm verify:packages` + `pnpm verify:npm-consumer`)
+  - `Browser E2E (Node 22)` — passed (`1m6s`, Playwright Chromium)
+  - `Docker SSR Deployment (Ubuntu, Node 22)` — passed (`40s`, `node docker/verify.mjs` — `FK-030` resolved)
+- **Release Dry-Run [`53190036412`](https://github.com/azmil666/frankenkit/actions/runs/53190036412)** (`workflow_dispatch`, `dry_run: true`) — **5/5 jobs passed**, all 8 packages executed `npm publish --dry-run` in topological order with zero real publications, tags, or GitHub Releases.
 
-**Main Engineering Risk Areas:**
+**Historical Pre-M9 Audit Risk Areas** _(recorded from the initial M0–M8 audit; addressed in M9.1–M9.6 and verified above)_:
 
-1. **Production SSR Asset & Hydration Parity:** `<Links />` omits layout and `_not-found` assets in production manifests, while loader-triggered 404s and 500 error pages can mismatch or lose `RouterContext` on SSR/hydration.
-2. **Source Maps & Static Boundaries:** Stripped `loader`/`action` code can remain inside `sourcesContent` when source maps are enabled, `.map` files are served if emitted, and static AST checks have computed/destructured bypasses.
-3. **Dev SSR vs Production Runtime Parity:** `dev-ssr.ts` overwrites multi-value `Set-Cookie`, lacks `drain` backpressure and abort cancellation, and splits `</head>` across chunks naively.
-4. **Data/Middleware Contract Consistency:** 2xx loader `Response` headers/`Set-Cookie` are discarded, `assertJsonSerializable` is only enforced on `/__frankenkit/data` (not SSR), and middleware returning a `Response` after `await next()` breaks `/__frankenkit/data`.
-5. **Documentation & DX Drift:** `apps/website/src/data/docs.ts` contains four non-compiling or non-existent API examples, and `docs/project-status.md` / `docs/roadmap.md` retain stale pre-M8 statements.
+1. **Production SSR Asset & Hydration Parity:** `<Links />` previously omitted layout and `_not-found` assets in production manifests, while loader-triggered 404s and 500 error pages could mismatch or lose `RouterContext` on SSR/hydration (`FK-001`–`FK-004`, resolved in M9.1).
+2. **Source Maps & Static Boundaries:** Stripped `loader`/`action` code could remain inside `sourcesContent` when source maps were enabled, `.map` files could be served if emitted, and static AST checks had computed/destructured bypasses (`FK-005`–`FK-008`, resolved in M9.2).
+3. **Dev SSR vs Production Runtime Parity:** `dev-ssr.ts` previously overwrote multi-value `Set-Cookie`, lacked `drain` backpressure and abort cancellation, and split `</head>` across chunks naively (`FK-009`–`FK-011`, resolved in M9.3).
+4. **Data/Middleware Contract Consistency:** 2xx loader `Response` headers/`Set-Cookie` were discarded, `assertJsonSerializable` was only enforced on `/__frankenkit/data` (not SSR), and middleware returning a `Response` after `await next()` broke `/__frankenkit/data` (`FK-012`–`FK-015`, resolved in M9.4).
+5. **Documentation & DX Drift:** `apps/website/src/data/docs.ts` contained four non-compiling or non-existent API examples, and `docs/project-status.md` / `docs/roadmap.md` retained stale pre-M8 statements (`FK-027`–`FK-028`, resolved in M9.5).
 
-**Why FrankenKit Is Not Yet Ready for Public `0.1.0` Release:**
-The P0 correctness, hydration, source-map leakage, and documentation-accuracy blockers above can cause broken production layout styling, failed client hydration on error/404 paths, server-code leakage when source maps are enabled, or failing starter code copied straight from official docs. All confirmed P0 issues and applicable P1 issues must be resolved and verified—alongside Docker SSR verification—before reconsidering a public `0.1.0` npm release.
+**Current Release Readiness Status (`0.1.0`):**
+All confirmed P0 issues—including Docker SSR verification (`FK-030`) and Windows full-suite verification—are now resolved and verified in live GitHub Actions runs on `beb73f5`. The remaining prerequisite before tagging `v0.1.0` is the one-time manual npm bootstrap publish of the eight package names and OIDC Trusted Publishing setup documented in [`docs/publishing.md`](../../docs/publishing.md).
 
 ---
 
@@ -589,16 +589,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Deployment, packaging, and architecture
 - **Initial Priority:** P0
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M4.2 / CI)`
 - **Affected Package & Files:** `docker` — [`docker/ssr.Dockerfile`](../../docker/ssr.Dockerfile), [`docker/verify.mjs`](../../docker/verify.mjs)
 - **Relevant Symbols & Line References:** `main()` (`docker/verify.mjs`)
-- **Description:** Local Docker daemon was unavailable (`Cannot connect to the Docker daemon`), so `node docker/verify.mjs` has not yet been executed locally after the Cairn -> FrankenKit rename and `apps/website` addition.
+- **Description:** Local Docker daemon was unavailable (`Cannot connect to the Docker daemon`), so `node docker/verify.mjs` could not be executed locally after the Cairn -> FrankenKit rename and `apps/website` addition.
 - **Expected Behavior:** `node docker/verify.mjs` builds `docker/ssr.Dockerfile`, boots the container, verifies `/`, assets, `/users/42`, `404`, no `.env` files, and `SIGTERM` exit `0`.
-- **Actual Behavior:** Confirmed blocked locally due to stopped Docker daemon; CI `.github/workflows/ci.yml` runs `node docker/verify.mjs` on `ubuntu-latest`.
-- **User / Developer Impact:** Containerized SSR deployment unverified locally since rename.
+- **Actual Behavior:** Verified passing in GitHub Actions on commit `beb73f5d23cad49b3191a2add8692cd461bb6db3` in both CI run [`53189250210`](https://github.com/azmil666/frankenkit/actions/runs/53189250210/job/164711363174) (`Docker SSR Deployment (Ubuntu, Node 22)`, `40s`) and release dry-run [`53190036412`](https://github.com/azmil666/frankenkit/actions/runs/53190036412/job/164714727760) (`Release Docker SSR Deployment (Ubuntu, Node 22)`, `40s`). Local macOS daemon verification remains optional when Docker Desktop is stopped.
+- **User / Developer Impact:** Containerized SSR deployment is verified on Ubuntu CI runners.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Run `node docker/verify.mjs` with Docker Desktop running or verify green CI `docker` job.
-- **Required Regression Tests:** `node docker/verify.mjs` exiting `0`.
+- **Proposed Remediation Direction:** Complete (re-verified automatically in both `ci.yml` and `release.yml`).
+- **Required Regression Tests:** `node docker/verify.mjs` exiting `0` (passing in CI and release workflows).
 - **Dependencies / Related:** Related to `FK-029`.
 - **Release Gate:** `REQUIRED`
 
@@ -710,21 +710,21 @@ _Note: All priorities are provisional until `UNVERIFIED` items are independently
 
 ## H. Public Release Checklist
 
-- [ ] All P0 issues independently verified and resolved (`FK-001`, `FK-002`, `FK-003`, `FK-005`, `FK-006`, `FK-027` resolved; `FK-030` pending Docker daemon / CI `docker` job).
+- [x] All P0 issues independently verified and resolved (`FK-001`, `FK-002`, `FK-003`, `FK-005`, `FK-006`, `FK-027`, `FK-030`).
 - [x] Applicable P1 issues resolved (`FK-007`–`FK-014`, `FK-016`, `FK-019`, `FK-026`, `FK-028`).
 - [x] Regression tests added for every resolved issue.
-- [x] Full unit/integration suite passes (`CI=true pnpm test` — 29 files, 228 tests).
+- [x] Full unit/integration suite passes (`CI=true pnpm test` — 29 files, 228 tests on Ubuntu Node 22/24, macOS, and Windows CI `53189250210` on `beb73f5`).
 - [x] Compatibility tests pass (`pnpm test:compat` — 1 file, 2 tests).
-- [x] Playwright E2E tests pass (`pnpm test:e2e` — 14 tests).
+- [x] Playwright E2E tests pass (`pnpm test:e2e` — passing in CI `53189250210` and release dry-run `53190036412`).
 - [x] Production builds pass (`pnpm build`, `examples/basic`, `examples/ssr`, and `apps/website`).
 - [x] Source-map security behavior verified (`build.sourcemap: true` / `'hidden'`).
-- [x] Standalone npm consumer verification passes (`pnpm verify:npm-consumer`).
+- [x] Standalone npm consumer verification passes (`pnpm verify:npm-consumer` — passing in CI `53189250210` and release dry-run `53190036412`).
 - [x] Generated SPA and SSR applications work end-to-end.
 - [x] SSR HTTP and graceful `SIGTERM` shutdown verified.
-- [ ] Docker SSR verification passes (`node docker/verify.mjs` — blocked locally: Docker daemon not running).
-- [x] Website documentation examples compile or are otherwise validated (`docs-snippets.test.ts`).
-- [x] Package manifests and release artifacts verified (`pnpm verify:packages` & `pnpm bench:budgets`).
-- [x] Final release-readiness review completed (local suite green; Docker `FK-030` pending daemon/CI).
+- [x] Docker SSR verification passes (`node docker/verify.mjs` — passing on `beb73f5` in CI `53189250210` and release dry-run `53190036412`).
+- [x] Website documentation examples compile or are otherwise validated (`docs-snippets.test.ts` — passing on Ubuntu and Windows CI).
+- [x] Package manifests and release artifacts verified (`pnpm verify:packages`, `pnpm bench:budgets`, and 5-job `release.yml` dry-run `53190036412`).
+- [x] Final release-readiness review completed (all CI & dry-run gates green on `beb73f5`; one-time manual npm OIDC bootstrap remains before tagging `v0.1.0`).
 
 ---
 

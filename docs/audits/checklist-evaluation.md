@@ -2,7 +2,7 @@
 
 - **Audit Date**: 2026-12-30 (Reconciled post-M6)
 - **Audited Baseline**: `main` (post-M6, `ee33ac2` + M4 `buildProject({ ssr })` override fix)
-- **Source Checklist**: [post-implementation-audit-checklist.md](file:///Users/azmilmohammed/Desktop/cairn/research/checklists/post-implementation-audit-checklist.md) (preserved unmodified)
+- **Source Checklist**: [post-implementation-audit-checklist.md](../../research/checklists/post-implementation-audit-checklist.md) (preserved unmodified)
 
 ## Status Legend
 
@@ -212,5 +212,5 @@
 
 ## 9. Final Framework Comparison & 10. Final Acceptance Criteria
 
-- **Framework Comparison**: Qualitative comparison is documented in [framework-comparison.md](file:///Users/azmilmohammed/Desktop/cairn/docs/architecture/framework-comparison.md). Quantitative cells (startup, HMR, build time, initial JS payload, hydration performance) remain **`Not measured`**.
+- **Framework Comparison**: Qualitative comparison is documented in [framework-comparison.md](../architecture/framework-comparison.md). Quantitative cells (startup, HMR, build time, initial JS payload, hydration performance) remain **`Not measured`**.
 - **Final Acceptance Criteria (Pre-M7 Gate)**: **M1–M6 COMPLETE; READY FOR M7**. Core routing, CSR/SSR rendering, hydration, route loaders/actions/`<Form>`, AST server-export stripping, and M6.5 security hardening (CSRF, proxy origin, `maxBodyBytes`, production 5xx sanitization) are implemented and verified. Remaining gaps are scoped to M7 (`route.ts` API endpoints, `_middleware.ts`) or pre-release / post-M7 work (`static.ts` `open()` hardening, `publint` / npm publishing, third-party React compatibility tests, and performance benchmarks).

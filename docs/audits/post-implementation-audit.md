@@ -31,7 +31,7 @@
 1. `packages/cairn-cli/src/index.ts` (`handleDev`) → `packages/cairn-vite/src/dev-server.ts` (`startDevServer`).
 2. `loadCairnConfig()` loads/validates `cairn.config.*`. If no `vite.config.*` exists, `cairn({ config })` is injected; if `vite.config.*` exists, it is delegated to Vite directly.
 3. `packages/cairn-vite/src/plugin.ts` (`cairn:routes`) runs `generateRouteTypes()` (`@cairn/router/typegen`) on `buildStart` and `configureServer`, watches `app/routes/` (or nearest existing parent if missing), and invalidates `virtual:cairn/routes` on `client` and `ssr` environments.
-4. When `ssr: true`, `cairn:foundation` sets `appType: 'custom'` and `configureServer` mounts `createDevSsrMiddleware()` ([dev-ssr.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/dev-ssr.ts)) as a post-middleware, executing `server.environments.ssr.runner.import('virtual:cairn/server-entry')` and collecting CSS from `EnvironmentModuleGraph` before streaming via `createCairnHandler()`.
+4. When `ssr: true`, `cairn:foundation` sets `appType: 'custom'` and `configureServer` mounts `createDevSsrMiddleware()` ([dev-ssr.ts](../../packages/frankenkit-vite/src/dev-ssr.ts)) as a post-middleware, executing `server.environments.ssr.runner.import('virtual:cairn/server-entry')` and collecting CSS from `EnvironmentModuleGraph` before streaming via `createCairnHandler()`.
 
 ### Routing & Hydration
 
@@ -41,24 +41,24 @@
 
 ### Production Build & Node Serving (`cairn build` → `cairn start`)
 
-1. `cairn build` → `buildProject()` ([build.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/build.ts)):
+1. `cairn build` → `buildProject()` ([build.ts](../../packages/frankenkit-vite/src/build.ts)):
    - `ssr: false`: runs Vite 8 `build()` → `dist/`.
    - `ssr: true`: runs `createBuilder()` (`builder.environments.client` → `.vite/manifest.json` → `buildClientAssetManifest()` → `builder.environments.ssr` → `dist/server/index.js`), restoring `process.env.NODE_ENV` in `finally`.
-2. `cairn start` → `startNodeServer()` ([server.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/server.ts)):
-   - Serves static assets from `dist/client/` ([static.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/static.ts)), converts remaining requests to Web `Request` ([request.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/request.ts)), delegates to `createCairnHandler()`, and streams `Response` via `pipeline(Readable.fromWeb(...), res)` ([response.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/response.ts)).
+2. `cairn start` → `startNodeServer()` ([server.ts](../../packages/frankenkit-node/src/server.ts)):
+   - Serves static assets from `dist/client/` ([static.ts](../../packages/frankenkit-node/src/static.ts)), converts remaining requests to Web `Request` ([request.ts](../../packages/frankenkit-node/src/request.ts)), delegates to `createCairnHandler()`, and streams `Response` via `pipeline(Readable.fromWeb(...), res)` ([response.ts](../../packages/frankenkit-node/src/response.ts)).
 
 ---
 
 ## 3. Security & Reliability Findings
 
-| Severity          | Area                 | Finding                                                                                                                                                                                                    | Location                                                                                               |
-| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Low**           | Static assets        | **Open (Pre-M7)**: `createReadStream(candidatePath)` opens `candidatePath` after `realpath(candidatePath)` + `stat(realCandidate)` rather than opening `realCandidate` directly via `open()`.              | [static.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/static.ts#L117-L150)     |
-| **Resolved**      | Dev SSR              | **Resolved in M6.4 / M6.5.3**: `dev-ssr.ts` `toWebRequest()` now forwards streaming request bodies via `createLimitedNodeBodyStream()` with `duplex: 'half'` and enforces `security.maxBodyBytes`.         | [dev-ssr.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/dev-ssr.ts#L199-L205)   |
-| **Low**           | Boundary diagnostics | **Open**: Aliased boundary violations caught in `load(id)` omit the `importer` file path (though the build still fails with `CAIRN_BOUNDARY_VIOLATION`).                                                   | [boundary.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-vite/src/boundary.ts#L118-L124) |
-| **Informational** | Request context      | `Symbol.for('cairn.requestContextStorage')` shares `AsyncLocalStorage` across `src/` and `dist/` in the same Node process; concurrent request isolation is verified in `dev-ssr.test.ts`.                  | [context.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-server/src/context.ts#L16-L23)   |
-| **Informational** | HTML serialization   | `serializeHydrationData()` escapes `<`, `>`, `&`, `\u2028`, `\u2029` to prevent `</script>` breakout XSS.                                                                                                  | `packages/cairn-react/src/shared/hydration-data.ts`                                                    |
-| **Informational** | Reverse proxy        | `@cairn/node` and dev SSR default `security.trustProxy` to `false` (ignoring `X-Forwarded-Host` / `X-Forwarded-Proto`), with opt-in `trustProxy: true` validation and strict `security.origin` precedence. | [request.ts](file:///Users/azmilmohammed/Desktop/cairn/packages/cairn-node/src/request.ts)             |
+| Severity          | Area                 | Finding                                                                                                                                                                                                    | Location                                                                |
+| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| **Low**           | Static assets        | **Open (Pre-M7)**: `createReadStream(candidatePath)` opens `candidatePath` after `realpath(candidatePath)` + `stat(realCandidate)` rather than opening `realCandidate` directly via `open()`.              | [static.ts](../../packages/frankenkit-node/src/static.ts#L117-L150)     |
+| **Resolved**      | Dev SSR              | **Resolved in M6.4 / M6.5.3**: `dev-ssr.ts` `toWebRequest()` now forwards streaming request bodies via `createLimitedNodeBodyStream()` with `duplex: 'half'` and enforces `security.maxBodyBytes`.         | [dev-ssr.ts](../../packages/frankenkit-vite/src/dev-ssr.ts#L199-L205)   |
+| **Low**           | Boundary diagnostics | **Open**: Aliased boundary violations caught in `load(id)` omit the `importer` file path (though the build still fails with `CAIRN_BOUNDARY_VIOLATION`).                                                   | [boundary.ts](../../packages/frankenkit-vite/src/boundary.ts#L118-L124) |
+| **Informational** | Request context      | `Symbol.for('cairn.requestContextStorage')` shares `AsyncLocalStorage` across `src/` and `dist/` in the same Node process; concurrent request isolation is verified in `dev-ssr.test.ts`.                  | [context.ts](../../packages/frankenkit-server/src/context.ts#L16-L23)   |
+| **Informational** | HTML serialization   | `serializeHydrationData()` escapes `<`, `>`, `&`, `\u2028`, `\u2029` to prevent `</script>` breakout XSS.                                                                                                  | `packages/cairn-react/src/shared/hydration-data.ts`                     |
+| **Informational** | Reverse proxy        | `@cairn/node` and dev SSR default `security.trustProxy` to `false` (ignoring `X-Forwarded-Host` / `X-Forwarded-Proto`), with opt-in `trustProxy: true` validation and strict `security.origin` precedence. | [request.ts](../../packages/frankenkit-node/src/request.ts)             |
 
 ---
 
