@@ -1,8 +1,9 @@
 # FrankenKit Project Status
 
-- **Updated Date**: 2026-12-31
-- **Current Commit**: `00da2bc` (`main`)
+- **Updated Date**: 2027-01-01
+- **Current Branch**: `main`
 - **Completed Milestones**: M0 (Research & ADRs), M1 (Repository Foundation), M2 (Dev Engine & HMR), M3 (File-Based Routing & Typegen), M4 (Production Build), M5 (Opt-In SSR, React Streaming & Hydration, Vite Multi-Env Build & Dev SSR, `@frankenkit/node` & `frankenkit start`, SSR Docs & `examples/ssr`), M6 (Route Data Contracts, AST Stripping, Loaders, Actions, Forms, Security Hardening & E2E Coverage), M7 (M7.1–M7.4 API Routes, Middleware, Static `open()` Hardening, Shutdown & SSR Scaffolding), and M8 (M8.1–M8.6: Windows CI Portability, Route-Level Bundle Diagnostics, Performance Benchmarking Suite + Bundle Budgets, Third-Party React Compatibility Suite, Docker SSR Deployment, and npm Packaging, Standalone Consumer Verification & OIDC Release Workflow).
+- **Active Remediation**: M9.1–M9.5 completed/in progress per [`docs/engineering/known-issues-and-remediation.md`](engineering/known-issues-and-remediation.md) prior to public `0.1.0` npm release.
 - **Maturity**: Milestone-complete through M8 / pre-beta (packages are release-ready locally and in CI, not yet published to public npm).
 - **Identity Migration**: Originally developed under the working name **Cairn** (`@cairn/*`, `create-cairn`, `cairn`) through M0–M8.6, and migrated to **FrankenKit** (`@frankenkit/*`, `create-frankenkit`, `frankenkit`). Historical `research/`, `docs/audits/`, and `docs/benchmarks/` artifacts retain the original M0–M8 Cairn naming.
 
@@ -41,8 +42,8 @@
 ### Partially Implemented / Known Limitations
 
 - **Static-serving OS race**: Portable `node:fs/promises` `realpath()` -> `open()` leaves a narrow kernel-level window if an attacker with write access mutates `dist/client/` between those two syscalls (`openat2`/`RESOLVE_BENEATH` is out of scope).
-- **Standalone scaffolding outside the monorepo**: `@frankenkit/*` packages are not yet published to npm; standalone scaffolded projects require local tarball overrides (`docs/development-workflow.md`), and scaffold tests verify `typegen`, `tsc --noEmit`, and `frankenkit build` via workspace symlinks.
-- **E2E coverage**: `route.ts` and `_middleware.ts` are covered by Vitest unit/dev-SSR/production-build tests, with no dedicated M7 Playwright E2E spec yet.
+- **Standalone scaffolding outside the monorepo**: `@frankenkit/*` packages are not yet published to public npm; standalone SPA/SSR consumer flows are verified via `pnpm verify:packages` (tarballs) and `pnpm verify:npm-consumer` (isolated local npm registry).
+- **E2E coverage**: 14 Playwright browser tests cover routing, hydration (including loader 404 and 500 `_error.tsx`), native/enhanced actions, loaders, production preview, security, third-party React compatibility, and `examples/ssr`; `route.ts` and `_middleware.ts` are covered by Vitest unit/dev-SSR/production-build tests.
 - **Form submission modes**: `<Form>` supports full navigation and revalidation, while non-navigating fetcher-style `<Form navigate={false}>` remains deferred.
 
 ### Missing / Deferred (Not Implemented)
@@ -52,14 +53,16 @@
 
 ---
 
-## 3. Test & CI Evidence (HEAD `00da2bc`)
+## 3. Test & CI Evidence
 
 - `pnpm format:check`, `pnpm build`, `pnpm typecheck`, `pnpm lint`: **Passed** (exit code `0`).
-- `CI=true pnpm test`: **26 Vitest files / 190 tests passed, 0 errors**.
-- `pnpm test:e2e`: **12 Playwright browser tests passed** across 8 spec files (`actions-enhanced.spec.ts`, `actions-native.spec.ts`, `hydration.spec.ts`, `loaders.spec.ts`, `production.spec.ts`, `routing.spec.ts`, `security.spec.ts`, `ssr-example.spec.ts`).
+- `CI=true pnpm test`: **28 Vitest files / 220 tests passed, 0 errors**.
+- `pnpm test:compat`: **1 Vitest file / 2 compatibility tests passed**.
+- `pnpm test:e2e`: **14 Playwright browser tests passed** across 9 spec files (`actions-enhanced.spec.ts`, `actions-native.spec.ts`, `compat.spec.ts`, `hydration.spec.ts`, `loaders.spec.ts`, `production.spec.ts`, `routing.spec.ts`, `security.spec.ts`, `ssr-example.spec.ts`).
+- `pnpm verify:packages` & `pnpm verify:npm-consumer`: **Passed** (8 lockstep `0.1.0` manifests, 8 tarballs, standalone SPA + SSR consumers).
 
 ---
 
 ## 4. Next Recommended Milestone
 
-**M8 — Performance Benchmarking, Bundle Diagnostics & Ecosystem Compatibility** — Measure FrankenKit against reference frameworks with reproducible benchmarks, add route-level bundle diagnostics, run third-party React compatibility smoke tests, verify Windows CI, and prepare npm package publishing.
+**M9.6–M9.7 — Remaining Remediation, Docker SSR Verification & Public `0.1.0` Release Gate** — Complete remaining P1/P2 remediation items in [`docs/engineering/known-issues-and-remediation.md`](engineering/known-issues-and-remediation.md), run `node docker/verify.mjs` with Docker available, and execute the full release-readiness gate prior to publishing `0.1.0` to public npm.

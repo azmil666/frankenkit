@@ -534,20 +534,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Documentation and project status
 - **Initial Priority:** P0
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.5)`
 - **Affected Package & Files:** `apps/website` — [`apps/website/src/data/docs.ts`](file:///Users/azmilmohammed/Desktop/cairn/apps/website/src/data/docs.ts)
-- **Relevant Symbols & Line References:** `DOC_PAGES` (`docs.ts:127, 160, 179, 466`)
-- **Description:** Four examples in the website documentation do not compile or reference non-existent APIs:
-  1. `docs.ts:127`: `<Link to={href('/users/[id]', { id: '42' })}>` fails typechecking once `FrankenKitRouteRegistry` is augmented (`ResolvedHref` is not assignable to `LinkProps['to']`; must be `<Link to="/users/[id]" params={{ id: '42' }}>`).
-  2. `docs.ts:160`: `useLoaderData<typeof loader>()` returns the loader function type rather than `Route.LoaderData`.
-  3. `docs.ts:179`: `useActionData<typeof action>()` returns the action function type rather than `Route.ActionData`.
-  4. `docs.ts:466`: Lists `<Document>` under `@frankenkit/react`, which does not exist (`packages/frankenkit-react/src/server/index.ts` exports `FrankenKitDocumentProvider`, `Html`, `Head`, `Meta`, `Links`, `Scripts`).
+- **Relevant Symbols & Line References:** `DOC_PAGES` (`docs.ts`)
+- **Description:** Four examples in the website documentation did not compile or referenced non-existent APIs (`<Link to={href(...)}>`, `useLoaderData<typeof loader>()`, `useActionData<typeof action>()`, and `<Document>`).
 - **Expected Behavior:** Every code example in `apps/website/src/data/docs.ts` must reflect actual exported APIs and compile cleanly in a typechecked FrankenKit project.
-- **Actual Behavior:** Confirmed by inspecting `docs.ts:127,160,179` and `apps/website` build errors earlier when `href()` was passed to `<Link to>`.
+- **Actual Behavior:** Fixed in `apps/website/src/data/docs.ts`: updated `<Link>` to `to="/users/[id]" params={{ id: '42' }}`, updated `useLoaderData<Route.LoaderData>()` and `useActionData<Route.ActionData>()`, and replaced `<Document>` with `<Html>/<Head>/<Meta>/<Links>/<Scripts>`.
 - **User / Developer Impact:** Developers copying official documentation examples immediately hit TypeScript errors.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Update the four snippets in `apps/website/src/data/docs.ts` (and align with `FK-026` if `typeof loader` inference is added).
-- **Required Regression Tests:** Typecheck extracted website documentation snippets against workspace packages (or add a docs-snippet check).
+- **Proposed Remediation Direction:** Update the four snippets in `apps/website/src/data/docs.ts` and typecheck snippets against `@frankenkit/*`.
+- **Required Regression Tests:** `packages/frankenkit-vite/src/docs-snippets.test.ts` typechecking every TS/TSX snippet in `DOC_PAGES` with `tsc --noEmit`, plus `pnpm --filter frankenkit-website build`.
 - **Dependencies / Related:** Related to `FK-026`.
 - **Release Gate:** `REQUIRED`
 
@@ -555,12 +551,12 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Documentation and project status
 - **Initial Priority:** P1
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.5)`
 - **Affected Package & Files:** Root docs — [`docs/project-status.md`](file:///Users/azmilmohammed/Desktop/cairn/docs/project-status.md), [`docs/roadmap.md`](file:///Users/azmilmohammed/Desktop/cairn/docs/roadmap.md)
-- **Relevant Symbols & Line References:** `docs/project-status.md:3-65`, `docs/roadmap.md:16`
-- **Description:** Reportedly, `docs/project-status.md` still cites pre-M8 test counts (26 Vitest files / 12 Playwright tests) and lists M8 as the next milestone at line 65, while `docs/roadmap.md:16` says `Current Position: Post-M7... M8 is the next planned phase` even though lines 135–146 mark M8 complete.
+- **Relevant Symbols & Line References:** `docs/project-status.md`, `docs/roadmap.md`
+- **Description:** `docs/project-status.md` cited pre-M8 test counts and listed M8 as the next milestone, while `docs/roadmap.md:16` said `Current Position: Post-M7... M8 is the next planned phase` even though M8 was marked complete.
 - **Expected Behavior:** Project status and roadmap headers should accurately reflect completed M8.1–M8.6 work and current test counts.
-- **Actual Behavior:** Needs full line-by-line review of `docs/project-status.md` and `docs/roadmap.md`.
+- **Actual Behavior:** Fixed in `docs/project-status.md` and `docs/roadmap.md`: reconciled test/CI evidence, standalone consumer verification status, and M8 completion + M9.1–M9.7 pre-release remediation status.
 - **User / Developer Impact:** Misleading project status for contributors and reviewers.
 - **Security Implications:** None.
 - **Proposed Remediation Direction:** Reconcile `docs/project-status.md` and `docs/roadmap.md` with M8 completion and this M9 remediation plan.

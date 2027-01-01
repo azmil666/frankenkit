@@ -12,7 +12,7 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 ---
 
 > [!NOTE]
-> **Current Position**: Post-M7 (pre-beta). Milestones M0–M7 are implemented and verified; M8 is the next planned phase and M9 remains deferred.
+> **Current Position**: Post-M8 / M9 Remediation (pre-beta). Milestones M0–M8 are implemented and verified; M9.1–M9.7 pre-release remediation is tracked in [`docs/engineering/known-issues-and-remediation.md`](engineering/known-issues-and-remediation.md), and optional M9 exploration features remain deferred.
 
 ## M1 — Repository Foundation _(Completed)_
 
@@ -144,6 +144,13 @@ This roadmap translates the Milestone 0 architectural research and ADRs (`resear
 - **Dependencies**: M6–M7.
 - **Acceptance Criteria**: Reproducible benchmark results published in `docs/`; CI runs bundle-budget checks, third-party library smoke tests, and Windows verification; packages publish cleanly.
 - **Explicit Non-Goals**: Speculative AI optimization rewrites or silent rendering-mode mutations.
+
+---
+
+## M9.1–M9.7 — Pre-Release Remediation _(In Progress)_
+
+- **Objective**: Resolve P0/P1 engineering audit findings (production SSR asset/hydration parity, source-map/boundary hardening, dev SSR parity, loader/middleware/serialization consistency, documentation example accuracy, and final Docker/consumer release checks) prior to public `0.1.0` npm release.
+- **Reference**: [`docs/engineering/known-issues-and-remediation.md`](engineering/known-issues-and-remediation.md).
 
 ---
 

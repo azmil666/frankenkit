@@ -130,14 +130,16 @@ pnpm --filter frankenkit-example-ssr dev`,
           filename: 'app/routes/users/[id].tsx',
           language: 'tsx',
           code: `import type { ReactElement } from 'react';
-import { Link, href } from '@frankenkit/router';
+import { Link } from '@frankenkit/router';
 import type { Route } from './+types/[id]';
 
 export default function UserPage({ params }: Route.ComponentProps): ReactElement {
   return (
     <section>
       <h1>User {params.id}</h1>
-      <Link to={href('/users/[id]', { id: '42' })}>View #42</Link>
+      <Link to="/users/[id]" params={{ id: '42' }}>
+        View #42
+      </Link>
     </section>
   );
 }`,
@@ -170,7 +172,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 export default function DashboardPage() {
-  const data = useLoaderData<typeof loader>();
+  const data = useLoaderData<Route.LoaderData>();
   return <p>Loaded at {data.serverTime}</p>;
 }`,
         },
@@ -196,7 +198,7 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function ContactPage() {
-  const actionData = useActionData<typeof action>();
+  const actionData = useActionData<Route.ActionData>();
   const navigation = useNavigation();
   return (
     <Form method="post">
@@ -467,7 +469,7 @@ docker run --rm -p 3000:3000 frankenkit-ssr`,
             ],
             [
               '@frankenkit/react',
-              'React 19 renderFrankenKitToStream(), <Document>, hydrateFrankenKit()',
+              'React 19 renderFrankenKitToStream(), <Html>/<Head>/<Meta>/<Links>/<Scripts>, hydrateFrankenKit()',
             ],
             [
               '@frankenkit/vite',
