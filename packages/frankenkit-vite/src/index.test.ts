@@ -494,16 +494,14 @@ describe('@frankenkit/vite', () => {
     const repoRoot = path.resolve(import.meta.dirname, '../../..');
     const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
     const frankenkitScope = path.join(appDir, 'node_modules', '@frankenkit');
-    await symlink(
-      path.join(repoRoot, 'packages/frankenkit-server'),
-      path.join(frankenkitScope, 'server'),
-      dirSymlinkType,
-    );
-    await symlink(
-      path.join(repoRoot, 'packages/frankenkit-react'),
-      path.join(frankenkitScope, 'react'),
-      dirSymlinkType,
-    );
+    for (const pkg of ['server', 'react']) {
+      await rm(path.join(frankenkitScope, pkg), { recursive: true, force: true });
+      await symlink(
+        path.join(repoRoot, `packages/frankenkit-${pkg}`),
+        path.join(frankenkitScope, pkg),
+        dirSymlinkType,
+      );
+    }
     await writeFile(
       path.join(appDir, 'frankenkit.config.ts'),
       `import { defineConfig } from '@frankenkit/core';

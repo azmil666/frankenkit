@@ -1178,4 +1178,154 @@ describe('@frankenkit/server M7.3 API dispatch & middleware execution', () => {
       process.off('unhandledRejection', onUnhandled);
     }
   });
+
+  it('normalizes middleware post-next() Responses on __frankenkit/data, preserves cloned data envelopes, and runs root middleware on 404 routes', async () => {
+    const rootMwCalls: string[] = [];
+    const pageRoute: RouteDefinition = {
+      id: 'routes/page',
+      path: '/page',
+      file: 'page.tsx',
+      segments: [{ kind: 'static', value: 'page' }],
+      paramNames: [],
+      parentId: undefined,
+      layoutIds: [],
+      errorId: undefined,
+      notFoundId: undefined,
+      middlewareIds: ['routes/_middleware'],
+      isIndex: false,
+    };
+
+    const handler = createFrankenKitHandler({
+      manifest: {
+        routes: [pageRoute],
+        layouts: [],
+        errors: [],
+        notFounds: [
+          {
+            id: 'routes/_not-found',
+            kind: 'not-found',
+            scopePath: '/',
+            dir: '',
+            file: '_not-found.tsx',
+            parentLayoutId: undefined,
+          },
+        ],
+      },
+      modules: {
+        routes: {
+          'routes/page': () =>
+            Promise.resolve({
+              default: () => null,
+              loader: ({ context }: LoaderArgs) => ({
+                tag: context.locals['mwTag'],
+                ok: true,
+              }),
+            }),
+        },
+        layouts: {},
+        errors: {},
+        notFounds: {
+          'routes/_not-found': () => Promise.resolve({ default: () => null }),
+        },
+      },
+      clientManifest: EMPTY_CLIENT_MANIFEST,
+      base: '/app',
+      render: (input) =>
+        new Response(`status:${String(input.status)}`, {
+          status: input.status,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+      serverRoutes: {
+        apiRoutes: [],
+        middlewares: [makeMiddleware('routes/_middleware', '/')],
+        modules: {
+          apiRoutes: {},
+          middlewares: {
+            'routes/_middleware': () =>
+              Promise.resolve({
+                default: async (ctx, next) => {
+                  rootMwCalls.push(ctx.url.pathname);
+                  ctx.locals['mwTag'] = 'root-mw';
+                  const mode = ctx.headers.get('x-mw-mode');
+                  const res = await next();
+                  if (mode === 'post-next-redirect') {
+                    return new Response(null, {
+                      status: 302,
+                      headers: { location: '/app/login' },
+                    });
+                  }
+                  if (mode === 'post-next-unauth') {
+                    return new Response('Denied', { status: 401, statusText: 'Unauthorized' });
+                  }
+                  if (mode === 'post-next-notfound') {
+                    return new Response(null, { status: 404 });
+                  }
+                  const wrapped = new Response(res.body, {
+                    status: res.status,
+                    statusText: res.statusText,
+                    headers: new Headers(res.headers),
+                  });
+                  wrapped.headers.set('x-mw-wrapped', 'yes');
+                  return wrapped;
+                },
+              }),
+          },
+        },
+      },
+    });
+
+    // 1. Middleware calls await next() and returns redirect -> normalized to __frankenkitRedirect
+    const redirDataRes = await handler(
+      new Request('http://localhost/app/__frankenkit/data?url=%2Fapp%2Fpage', {
+        headers: { 'x-mw-mode': 'post-next-redirect' },
+      }),
+    );
+    expect(redirDataRes.status).toBe(200);
+    expect(await redirDataRes.json()).toEqual({
+      __frankenkitRedirect: true,
+      location: '/app/login',
+      status: 302,
+    });
+
+    // 2. Middleware calls await next() and returns 401 -> normalized to __frankenkitError
+    const unauthDataRes = await handler(
+      new Request('http://localhost/app/__frankenkit/data?url=%2Fapp%2Fpage', {
+        headers: { 'x-mw-mode': 'post-next-unauth' },
+      }),
+    );
+    expect(unauthDataRes.status).toBe(401);
+    expect(await unauthDataRes.json()).toEqual({
+      __frankenkitError: true,
+      message: 'Unauthorized',
+      status: 401,
+    });
+
+    // 3. Middleware calls await next() and returns 404 -> normalized to __frankenkitNotFound
+    const nfDataRes = await handler(
+      new Request('http://localhost/app/__frankenkit/data?url=%2Fapp%2Fpage', {
+        headers: { 'x-mw-mode': 'post-next-notfound' },
+      }),
+    );
+    expect(nfDataRes.status).toBe(404);
+    expect(await nfDataRes.json()).toEqual({ __frankenkitNotFound: true, status: 404 });
+
+    // 4. Middleware calls await next() and wraps/clones the downstream data Response -> preserved without internal header leak
+    const wrappedDataRes = await handler(
+      new Request('http://localhost/app/__frankenkit/data?url=%2Fapp%2Fpage'),
+    );
+    expect(wrappedDataRes.status).toBe(200);
+    expect(wrappedDataRes.headers.get('x-mw-wrapped')).toBe('yes');
+    expect(wrappedDataRes.headers.get('x-frankenkit-data-envelope')).toBeNull();
+    expect(await wrappedDataRes.json()).toEqual({
+      loaderData: { 'routes/page': { tag: 'root-mw', ok: true } },
+      search: {},
+    });
+
+    // 5. Unmatched 404 route runs root _middleware.ts on SSR and __frankenkit/data
+    const nfSsrRes = await handler(new Request('http://localhost/app/no-such-page'));
+    expect(nfSsrRes.status).toBe(404);
+    expect(nfSsrRes.headers.get('x-mw-wrapped')).toBe('yes');
+    expect(await nfSsrRes.text()).toBe('status:404');
+    expect(rootMwCalls).toContain('/app/no-such-page');
+  });
 });

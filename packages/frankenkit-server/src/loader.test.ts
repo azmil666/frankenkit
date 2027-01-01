@@ -399,7 +399,10 @@ describe('@frankenkit/server M6.3 loader execution & __frankenkit/data', () => {
         {
           manifest,
           modules,
-          render: () => new Response('ok'),
+          render: (input) =>
+            new Response(input.error instanceof Error ? input.error.message : 'ok', {
+              status: input.status,
+            }),
         },
         { mode: 'development' },
       );
@@ -421,7 +424,10 @@ describe('@frankenkit/server M6.3 loader execution & __frankenkit/data', () => {
         {
           manifest,
           modules,
-          render: () => new Response('ok'),
+          render: (input) =>
+            new Response(input.error instanceof Error ? input.error.message : 'ok', {
+              status: input.status,
+            }),
         },
         { mode: 'production' },
       );
@@ -435,6 +441,88 @@ describe('@frankenkit/server M6.3 loader execution & __frankenkit/data', () => {
         message: 'Internal Server Error',
         status: 500,
       });
+
+      // Initial SSR render enforces the exact same assertJsonSerializable contract
+      const ssrDevRes = await devHandler(new Request('https://example.com/bad'));
+      expect(ssrDevRes.status, `ssr dev ${testCase.name}`).toBe(500);
+      expect(await ssrDevRes.text()).toContain('loaderData');
+
+      const ssrProdRes = await prodHandler(new Request('https://example.com/bad'));
+      expect(ssrProdRes.status, `ssr prod ${testCase.name}`).toBe(500);
+      expect(await ssrProdRes.text()).toBe('Internal Server Error');
     }
+  });
+
+  it('forwards Set-Cookie (single and multi-value) and custom headers from 2xx loader Response.json on SSR and __frankenkit/data', async () => {
+    const modules: RouteModuleRegistry = {
+      layouts: {
+        'routes/_layout': {
+          default: () => null,
+          loader: () => {
+            const headers = new Headers();
+            headers.append('set-cookie', 'layout_c=1; Path=/');
+            headers.set('x-layout-hdr', 'from-layout');
+            return Response.json({ app: 'FrankenKit' }, { headers });
+          },
+        },
+      },
+      routes: {
+        'routes/plain': {
+          default: () => null,
+          loader: () => {
+            const headers = new Headers();
+            headers.append('set-cookie', 'leaf_a=alpha; Path=/');
+            headers.append('set-cookie', 'leaf_b=beta; HttpOnly');
+            headers.set('x-leaf-hdr', 'from-leaf');
+            return Response.json({ ok: true }, { headers });
+          },
+        },
+      },
+    };
+
+    const handler = createFrankenKitHandler({
+      manifest: MANIFEST,
+      modules,
+      clientManifest: CLIENT_MANIFEST,
+      base: '/app',
+      render: (input) =>
+        new Response(JSON.stringify(input.loaderData), {
+          status: input.status,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+    });
+
+    const ssrRes = await handler(new Request('https://example.com/app/plain'));
+    expect(ssrRes.status).toBe(200);
+    expect(ssrRes.headers.get('x-layout-hdr')).toBe('from-layout');
+    expect(ssrRes.headers.get('x-leaf-hdr')).toBe('from-leaf');
+    expect(ssrRes.headers.getSetCookie()).toEqual([
+      'layout_c=1; Path=/',
+      'leaf_a=alpha; Path=/',
+      'leaf_b=beta; HttpOnly',
+    ]);
+    expect(await ssrRes.json()).toEqual({
+      'routes/_layout': { app: 'FrankenKit' },
+      'routes/plain': { ok: true },
+    });
+
+    const dataRes = await handler(
+      new Request('https://example.com/app/__frankenkit/data?url=%2Fapp%2Fplain'),
+    );
+    expect(dataRes.status).toBe(200);
+    expect(dataRes.headers.get('x-layout-hdr')).toBe('from-layout');
+    expect(dataRes.headers.get('x-leaf-hdr')).toBe('from-leaf');
+    expect(dataRes.headers.getSetCookie()).toEqual([
+      'layout_c=1; Path=/',
+      'leaf_a=alpha; Path=/',
+      'leaf_b=beta; HttpOnly',
+    ]);
+    expect(await dataRes.json()).toEqual({
+      loaderData: {
+        'routes/_layout': { app: 'FrankenKit' },
+        'routes/plain': { ok: true },
+      },
+      search: {},
+    });
   });
 });

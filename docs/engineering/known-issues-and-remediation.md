@@ -255,15 +255,15 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.4)`
 - **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
-- **Relevant Symbols & Line References:** `executeLoadersForMatch()` (`handler.ts:276-295`)
-- **Description:** When a loader returns a 2xx `Response`, `executeLoadersForMatch` parses its JSON body and discards `value.headers`, whereas `interpretActionResponse` forwards action `Response` headers and `Set-Cookie`.
-- **Expected Behavior:** 2xx `Response` objects returned by loaders (or the documented loader contract) should either forward safe headers/`Set-Cookie` consistently with actions or explicitly document the restriction.
-- **Actual Behavior:** Confirmed in `handler.ts:276-295` (headers not forwarded).
-- **User / Developer Impact:** Developers returning `Response.json(data, { headers: { 'set-cookie': ... } })` from a loader silently lose cookies and headers.
-- **Security Implications:** Auth/session cookies set in loaders are silently dropped.
-- **Proposed Remediation Direction:** Collect and forward `Set-Cookie` and safe custom headers from 2xx loader `Response`s onto the SSR and `/__frankenkit/data` responses (matching `copyForwardedHeaders` for actions).
+- **Relevant Symbols & Line References:** `executeLoadersForMatch()`, `withForwardedHeaders()` (`handler.ts`)
+- **Description:** When a loader returned a 2xx JSON `Response`, `executeLoadersForMatch` parsed its JSON body and discarded `value.headers`.
+- **Expected Behavior:** 2xx `Response` objects returned by loaders should forward `Set-Cookie` and safe custom headers consistently with actions.
+- **Actual Behavior:** Fixed in `handler.ts`: `executeLoadersForMatch` collects `Set-Cookie` (including multi-value) and safe custom headers via `copyForwardedHeaders()` and forwards them onto both SSR and `/__frankenkit/data` responses.
+- **User / Developer Impact:** Developers returning `Response.json(data, { headers: { 'set-cookie': ... } })` from a loader silently lost cookies and headers.
+- **Security Implications:** Auth/session cookies set in loaders are now preserved.
+- **Proposed Remediation Direction:** Collect and forward `Set-Cookie` and safe custom headers from 2xx loader `Response`s onto SSR and `/__frankenkit/data` responses.
 - **Required Regression Tests:** `loader.test.ts` verifying single and multi-value `Set-Cookie` and custom headers from loader `Response.json(...)` on both SSR and `/__frankenkit/data`.
 - **Dependencies / Related:** Related to `FK-009`, `FK-013`.
 - **Release Gate:** `RECOMMENDED`
@@ -272,16 +272,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
-- **Verification Status:** `UNVERIFIED`
-- **Affected Package & Files:** `@frankenkit/server`, `@frankenkit/router` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts), [`packages/frankenkit-router/src/router.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-router/src/router.ts)
-- **Relevant Symbols & Line References:** `handleDataEndpointRequest()` (`handler.ts:846-929`), `parseDataEndpointResponse()` (`router.ts:302`)
-- **Description:** Reportedly, `handleDataEndpointRequest` only wraps `resultRes` into `toDataEndpointResponseResult()` when `!terminalCompleted`. If middleware calls `await next()` (`terminalCompleted = true`) and then returns a redirect or error `Response` instead of the downstream response, the raw `Response` is returned directly to `defaultFetchData`, causing `parseDataEndpointResponse` to fail expecting JSON.
+- **Verification Status:** `RESOLVED (M9.4)`
+- **Affected Package & Files:** `@frankenkit/server`, `@frankenkit/router` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
+- **Relevant Symbols & Line References:** `handleDataEndpointRequest()` (`handler.ts`)
+- **Description:** `handleDataEndpointRequest` previously only wrapped `resultRes` into `toDataEndpointResponseResult()` when `!terminalCompleted`. If middleware called `await next()` (`terminalCompleted = true`) and then returned a redirect, 404, or error `Response`, the raw `Response` was returned directly to `defaultFetchData`.
 - **Expected Behavior:** Any redirect/error/not-found `Response` returned by middleware on `/__frankenkit/data` should be normalized into the JSON descriptor contract (`__frankenkitRedirect`, `__frankenkitNotFound`, `__frankenkitError`).
-- **Actual Behavior:** Needs independent reproduction in `api-middleware.test.ts`.
+- **Actual Behavior:** Fixed in `handler.ts`: `handleDataEndpointRequest` tracks terminal data envelopes (including middleware-cloned wrappers via a stripped internal envelope marker) and normalizes any other `Response` returned by middleware—before or after `await next()`—through `toDataEndpointResponseResult()`.
 - **User / Developer Impact:** Client-side navigation fails with a parse error when middleware overrides a downstream response after `await next()`.
 - **Security Implications:** None.
 - **Proposed Remediation Direction:** Normalize non-data-envelope `Response`s returned from the middleware chain on `/__frankenkit/data` regardless of `terminalCompleted`.
-- **Required Regression Tests:** `api-middleware.test.ts` test where middleware calls `await next()` and returns `redirect('/login')` during a `/__frankenkit/data` request.
+- **Required Regression Tests:** `api-middleware.test.ts` test where middleware calls `await next()` and returns `redirect('/app/login')`, `401`, `404`, or a wrapped 200 JSON response during a `/__frankenkit/data` request.
 - **Dependencies / Related:** Related to `FK-012`.
 - **Release Gate:** `RECOMMENDED`
 
@@ -289,16 +289,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P1
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.4)`
 - **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
-- **Relevant Symbols & Line References:** `handleDataEndpointRequest()` (`handler.ts:908-915`), SSR render path (`handler.ts:1220-1244`)
-- **Description:** Reportedly, `assertJsonSerializable()` is called on `loaderData`/`actionData` for `/__frankenkit/data` requests, but not before passing `loaderData`/`actionData` into `render()` on initial SSR, allowing non-JSON values (`Date`, `Map`, class instances) to succeed on SSR and fail only on client navigation.
+- **Relevant Symbols & Line References:** `assertSerializableRouteData()`, `handleDataEndpointRequest()`, SSR render path (`handler.ts`)
+- **Description:** `assertJsonSerializable()` was called on `loaderData`/`actionData` for `/__frankenkit/data` requests, but not before passing `loaderData`/`actionData` into `render()` on initial SSR.
 - **Expected Behavior:** Initial SSR and `/__frankenkit/data` should enforce the exact same JSON serializability contract.
-- **Actual Behavior:** Needs independent verification against `handler.ts:1220-1244`.
+- **Actual Behavior:** Fixed in `handler.ts`: extracted `assertSerializableRouteData()` and invoked it on both `/__frankenkit/data` and initial SSR render paths (normal and not-found).
 - **User / Developer Impact:** Bugs in loader/action return types pass SSR testing and fail unexpectedly during client-side navigation.
 - **Security Implications:** None.
 - **Proposed Remediation Direction:** Run `assertJsonSerializable()` on SSR `loaderData` and `actionData` before invoking `build.render(...)`.
-- **Required Regression Tests:** `loader.test.ts` / `error-sanitization.test.ts` verifying non-serializable `loaderData` fails consistently on both SSR and `/__frankenkit/data`.
+- **Required Regression Tests:** `loader.test.ts` verifying non-serializable `loaderData` fails consistently with 500 on both SSR and `/__frankenkit/data`.
 - **Dependencies / Related:** None.
 - **Release Gate:** `RECOMMENDED`
 
@@ -306,15 +306,15 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Loaders, actions, and middleware
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
+- **Verification Status:** `RESOLVED (M9.4)`
 - **Affected Package & Files:** `@frankenkit/server` — [`packages/frankenkit-server/src/handler.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-server/src/handler.ts)
-- **Relevant Symbols & Line References:** `handler.ts:253-273, 847, 1165, 1174`
-- **Description:** Two minor runtime inconsistencies reported: (1) when `match.route` is `undefined` (404), `match.route?.middlewareIds` is `undefined`, so root `_middleware.ts` does not run on 404 requests; (2) `executeLoadersForMatch` receives raw `request` rather than `effectiveRequest` (body-bounded `Request`) and awaits all `Promise.allSettled` loaders even if `request.signal` aborts mid-flight.
-- **Expected Behavior:** Clarify/align root middleware execution on 404s and pass `effectiveRequest` consistently to loaders.
-- **Actual Behavior:** Not yet reproduced.
+- **Relevant Symbols & Line References:** `resolveMiddlewareIdsForMatch()`, `handleDataEndpointRequest()`, SSR handler (`handler.ts`)
+- **Description:** Unmatched 404 routes previously skipped root/ancestor `_middleware.ts` because `match.route?.middlewareIds` was `undefined`, and SSR `executeLoadersForMatch` / `renderNotFoundFromLoader` received raw `request` instead of `effectiveRequest`.
+- **Expected Behavior:** Root/applicable non-group `_middleware.ts` runs on 404s (matching layout/error 404 scoping), and `effectiveRequest` is passed consistently to loaders and `build.render`.
+- **Actual Behavior:** Fixed in `handler.ts`: `resolveMiddlewareIdsForMatch()` resolves non-group prefix middlewares on unmatched 404 routes, and `effectiveRequest` is passed consistently to `executeLoadersForMatch` and `renderNotFoundFromLoader`.
 - **User / Developer Impact:** Missing `locals` / logging / security headers from root `_middleware.ts` on 404 responses.
 - **Security Implications:** Low (depends on whether security headers are attached in `_middleware.ts`).
-- **Proposed Remediation Direction:** Document or attach root `_middleware.ts` on unmatched 404s and pass `effectiveRequest` to `executeLoadersForMatch`.
+- **Proposed Remediation Direction:** Attach applicable non-group `_middleware.ts` on unmatched 404s and pass `effectiveRequest` consistently.
 - **Required Regression Tests:** `api-middleware.test.ts` covering root `_middleware.ts` on 404 routes.
 - **Dependencies / Related:** None.
 - **Release Gate:** `OPTIONAL`

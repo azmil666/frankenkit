@@ -242,7 +242,59 @@ function parseRawSearchParams(url: URL): RawSearchParams {
 
 type ExecuteLoadersResult =
   | { readonly response: Response }
-  | { readonly loaderData: Readonly<Record<string, unknown>>; readonly search: unknown };
+  | {
+      readonly loaderData: Readonly<Record<string, unknown>>;
+      readonly search: unknown;
+      readonly headers?: Headers | undefined;
+    };
+
+function assertSerializableRouteData(
+  loaderData: Readonly<Record<string, unknown>>,
+  search: unknown,
+  actionData?: unknown,
+): void {
+  const seen = new Set<object>();
+  assertJsonSerializable(loaderData, 'loaderData', seen);
+  if (search !== undefined) {
+    assertJsonSerializable(search, 'search', seen);
+  }
+  if (actionData !== undefined) {
+    assertJsonSerializable(actionData, 'actionData', seen);
+  }
+}
+
+function hasGroupSegment(dir: string): boolean {
+  if (dir.length === 0) {
+    return false;
+  }
+  return dir.split('/').some((seg) => seg.startsWith('(') && seg.endsWith(')'));
+}
+
+function isScopePrefix(scopePath: string, pathname: string): boolean {
+  if (scopePath === '/') {
+    return true;
+  }
+  return pathname === scopePath || pathname.startsWith(`${scopePath}/`);
+}
+
+function resolveMiddlewareIdsForMatch(
+  match: RouteMatchResult,
+  middlewares: readonly MiddlewareDefinition[] | undefined,
+): readonly string[] | undefined {
+  if (match.route) {
+    return match.route.middlewareIds;
+  }
+  if (!middlewares || middlewares.length === 0) {
+    return undefined;
+  }
+  const matching = middlewares
+    .filter((m) => !hasGroupSegment(m.dir) && isScopePrefix(m.scopePath, match.pathname))
+    .sort((a, b) => a.scopePath.length - b.scopePath.length || a.id.localeCompare(b.id, 'en'))
+    .map((m) => m.id);
+  return matching.length > 0 ? matching : undefined;
+}
+
+const DATA_ENVELOPE_HEADER = 'x-frankenkit-data-envelope';
 
 async function executeLoadersForMatch(
   request: Request,
@@ -297,6 +349,7 @@ async function executeLoadersForMatch(
   );
 
   const loaderData: Record<string, unknown> = {};
+  let forwardedHeaders: Headers | undefined;
   for (const outcome of settled) {
     if (outcome.status === 'rejected') {
       const responseErr = unwrapResponseError(outcome.reason);
@@ -316,6 +369,8 @@ async function executeLoadersForMatch(
       const contentType = value.headers.get('content-type') ?? '';
       if (contentType.includes('application/json')) {
         loaderData[id] = await value.json();
+        forwardedHeaders ??= new Headers();
+        copyForwardedHeaders(value.headers, forwardedHeaders);
         continue;
       }
       return { response: value };
@@ -323,7 +378,11 @@ async function executeLoadersForMatch(
     loaderData[id] = value;
   }
 
-  return { loaderData, search: validatedSearch };
+  return {
+    loaderData,
+    search: validatedSearch,
+    ...(forwardedHeaders !== undefined ? { headers: forwardedHeaders } : {}),
+  };
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -849,13 +908,18 @@ async function handleDataEndpointRequest(
 
   return runWithRequestContext(context, async () => {
     try {
-      let terminalCompleted = false as boolean;
+      const dataEnvelopeResponses = new WeakSet<Response>();
+      const markEnvelope = (res: Response): Response => {
+        dataEnvelopeResponses.add(res);
+        res.headers.set(DATA_ENVELOPE_HEADER, '1');
+        return res;
+      };
+
       const resultRes = await executeMiddlewareChain(
-        match.route?.middlewareIds,
+        resolveMiddlewareIdsForMatch(match, build.serverRoutes?.middlewares),
         build,
         context,
         async () => {
-          terminalCompleted = true;
           const serverMatch = await resolveModulesForServerMatch(
             match,
             build.manifest,
@@ -868,12 +932,16 @@ async function handleDataEndpointRequest(
 
           if (MUTATION_METHODS.has(method)) {
             if (match.isNotFound) {
-              return Response.json({ __frankenkitNotFound: true, status: 404 }, { status: 404 });
+              return markEnvelope(
+                Response.json({ __frankenkitNotFound: true, status: 404 }, { status: 404 }),
+              );
             }
             if (typeof serverMatch.leafModule?.action !== 'function') {
-              return Response.json(
-                { __frankenkitError: true, message: 'Method Not Allowed', status: 405 },
-                { status: 405, headers: { allow: 'GET, HEAD' } },
+              return markEnvelope(
+                Response.json(
+                  { __frankenkitError: true, message: 'Method Not Allowed', status: 405 },
+                  { status: 405, headers: { allow: 'GET, HEAD' } },
+                ),
               );
             }
             const actionResult = await executeActionForMatch(
@@ -884,13 +952,17 @@ async function handleDataEndpointRequest(
               context,
             );
             if (wasBodyLimitExceeded(request)) {
-              return createPayloadTooLargeResponse(true);
+              return markEnvelope(createPayloadTooLargeResponse(true));
             }
             if (actionResult.kind === 'response') {
-              return toDataEndpointResponseResult(actionResult.response, isProduction);
+              return markEnvelope(
+                toDataEndpointResponseResult(actionResult.response, isProduction),
+              );
             }
             if (actionResult.kind === 'not-found') {
-              return Response.json({ __frankenkitNotFound: true, status: 404 }, { status: 404 });
+              return markEnvelope(
+                Response.json({ __frankenkitNotFound: true, status: 404 }, { status: 404 }),
+              );
             }
             actionData = actionResult.actionData;
             actionStatus = actionResult.status;
@@ -905,17 +977,10 @@ async function handleDataEndpointRequest(
             context,
           );
           if ('response' in loaderResult) {
-            return toDataEndpointResponseResult(loaderResult.response, isProduction);
+            return markEnvelope(toDataEndpointResponseResult(loaderResult.response, isProduction));
           }
 
-          const seen = new Set<object>();
-          assertJsonSerializable(loaderResult.loaderData, 'loaderData', seen);
-          if (loaderResult.search !== undefined) {
-            assertJsonSerializable(loaderResult.search, 'search', seen);
-          }
-          if (actionData !== undefined) {
-            assertJsonSerializable(actionData, 'actionData', seen);
-          }
+          assertSerializableRouteData(loaderResult.loaderData, loaderResult.search, actionData);
 
           const jsonRes = Response.json(
             {
@@ -926,13 +991,23 @@ async function handleDataEndpointRequest(
             },
             { status: match.isNotFound ? 404 : actionStatus },
           );
-          return withForwardedHeaders(jsonRes, actionHeaders);
+          const withLoaderHeaders = withForwardedHeaders(jsonRes, loaderResult.headers);
+          return markEnvelope(withForwardedHeaders(withLoaderHeaders, actionHeaders));
         },
       );
-      if (!terminalCompleted) {
-        return toDataEndpointResponseResult(resultRes, isProduction);
+      if (dataEnvelopeResponses.has(resultRes) || resultRes.headers.has(DATA_ENVELOPE_HEADER)) {
+        if (!resultRes.headers.has(DATA_ENVELOPE_HEADER)) {
+          return resultRes;
+        }
+        const cleanHeaders = new Headers(resultRes.headers);
+        cleanHeaders.delete(DATA_ENVELOPE_HEADER);
+        return new Response(resultRes.body, {
+          status: resultRes.status,
+          statusText: resultRes.statusText,
+          headers: cleanHeaders,
+        });
       }
-      return resultRes;
+      return toDataEndpointResponseResult(resultRes, isProduction);
     } catch (error: unknown) {
       if (wasBodyLimitExceeded(request) || isPayloadTooLargeError(error)) {
         return createPayloadTooLargeResponse(true);
@@ -1177,7 +1252,7 @@ export function createFrankenKitHandler(
           isNotFound: true,
         };
         return build.render({
-          request,
+          request: effectiveRequest,
           url,
           pathname: strippedPathname,
           match: notFoundMatch,
@@ -1194,7 +1269,7 @@ export function createFrankenKitHandler(
 
       try {
         const response = await executeMiddlewareChain(
-          match.route?.middlewareIds,
+          resolveMiddlewareIdsForMatch(match, build.serverRoutes?.middlewares),
           build,
           context,
           async () => {
@@ -1205,13 +1280,13 @@ export function createFrankenKitHandler(
             );
             resolvedModules = serverMatch.resolvedModules;
 
-            const method = request.method.toUpperCase();
+            const method = effectiveRequest.method.toUpperCase();
             if (match.isNotFound) {
               if (!READ_METHODS.has(method)) {
                 return await renderNotFoundFromLoader();
               }
               const loaderResult = await executeLoadersForMatch(
-                request,
+                effectiveRequest,
                 url,
                 match,
                 serverMatch,
@@ -1223,8 +1298,9 @@ export function createFrankenKitHandler(
                 }
                 return sanitizeNativeServerResponse(loaderResult.response, isProduction);
               }
-              return await render({
-                request,
+              assertSerializableRouteData(loaderResult.loaderData, loaderResult.search);
+              const renderedNotFound = await render({
+                request: effectiveRequest,
                 url,
                 pathname: strippedPathname,
                 match,
@@ -1236,6 +1312,7 @@ export function createFrankenKitHandler(
                 loaderData: loaderResult.loaderData,
                 search: loaderResult.search,
               });
+              return withForwardedHeaders(renderedNotFound, loaderResult.headers);
             }
 
             const hasAction = typeof serverMatch.leafModule?.action === 'function';
@@ -1287,7 +1364,7 @@ export function createFrankenKitHandler(
             }
 
             const loaderResult = await executeLoadersForMatch(
-              request,
+              effectiveRequest,
               url,
               match,
               serverMatch,
@@ -1302,6 +1379,7 @@ export function createFrankenKitHandler(
                 actionHeaders,
               );
             }
+            assertSerializableRouteData(loaderResult.loaderData, loaderResult.search, actionData);
             const rendered = await render({
               request: effectiveRequest,
               url,
@@ -1316,7 +1394,10 @@ export function createFrankenKitHandler(
               search: loaderResult.search,
               ...(actionData !== undefined ? { actionData } : {}),
             });
-            return withForwardedHeaders(rendered, actionHeaders);
+            return withForwardedHeaders(
+              withForwardedHeaders(rendered, loaderResult.headers),
+              actionHeaders,
+            );
           },
         );
         return sanitizeNativeServerResponse(response, isProduction);
