@@ -1,10 +1,18 @@
-import type { ReactElement } from 'react';
+import { useId, type ReactElement } from 'react';
 
 export interface BrandMarkProps {
   readonly size?: number;
 }
 
 export function BrandMark({ size = 34 }: BrandMarkProps): ReactElement {
+  const uid = useId().replace(/:/g, '');
+  const bodyId = `fk-orb-body-${uid}`;
+  const causticId = `fk-orb-caustic-${uid}`;
+  const waveId = `fk-orb-wave-${uid}`;
+  const specId = `fk-orb-spec-${uid}`;
+  const rimId = `fk-orb-rim-${uid}`;
+  const clipId = `fk-orb-clip-${uid}`;
+
   return (
     <svg
       width={size}
@@ -15,61 +23,57 @@ export function BrandMark({ size = 34 }: BrandMarkProps): ReactElement {
       focusable="false"
     >
       <defs>
-        <linearGradient
-          id="fk-bm-shell"
-          x1="8"
-          y1="4"
-          x2="56"
-          y2="60"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#0ea5e9" />
-          <stop offset="52%" stopColor="#0284c7" />
-          <stop offset="100%" stopColor="#03396c" />
+        <radialGradient id={bodyId} cx="35%" cy="28%" r="68%">
+          <stop offset="0%" stopColor="#8beeff" />
+          <stop offset="22%" stopColor="#1ca7e8" />
+          <stop offset="54%" stopColor="#087ac1" />
+          <stop offset="82%" stopColor="#05396b" />
+          <stop offset="100%" stopColor="#031a34" />
+        </radialGradient>
+        <radialGradient id={causticId} cx="64%" cy="74%" r="52%">
+          <stop offset="0%" stopColor="#43d5e9" stopOpacity="0.72" />
+          <stop offset="48%" stopColor="#18a879" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#075b9a" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={waveId} x1="16" y1="48" x2="50" y2="26" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#18a879" stopOpacity="0.58" />
+          <stop offset="55%" stopColor="#9acd45" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#43d5e9" stopOpacity="0" />
         </linearGradient>
-        <linearGradient
-          id="fk-bm-sheen"
-          x1="32"
-          y1="5"
-          x2="32"
-          y2="33"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.82" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0.04" />
+        <linearGradient id={specId} x1="30" y1="7" x2="32" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.88" />
+          <stop offset="60%" stopColor="#e0f7ff" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
-        <linearGradient
-          id="fk-bm-lime"
-          x1="32"
-          y1="16"
-          x2="48"
-          y2="34"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#bef264" />
-          <stop offset="100%" stopColor="#10b981" />
+        <linearGradient id={rimId} x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#e0f9ff" stopOpacity="0.92" />
+          <stop offset="50%" stopColor="#43d5e9" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#18a879" stopOpacity="0.6" />
         </linearGradient>
+        <clipPath id={clipId}>
+          <circle cx="32" cy="32" r="26" />
+        </clipPath>
       </defs>
-      <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#fk-bm-shell)" />
-      <rect
-        x="5"
-        y="5"
-        width="54"
-        height="54"
-        rx="15"
-        stroke="#bae6fd"
-        strokeOpacity="0.7"
-        strokeWidth="1.5"
-      />
-      <path
-        d="M10 18C10 11.373 15.373 6 22 6H42C48.627 6 54 11.373 54 18V23C45 27.5 19 27.5 10 23V18Z"
-        fill="url(#fk-bm-sheen)"
-      />
-      <rect x="16" y="16" width="15" height="15" rx="4.5" fill="#e0f7ff" />
-      <rect x="33" y="16" width="15" height="15" rx="4.5" fill="url(#fk-bm-lime)" />
-      <rect x="16" y="33" width="32" height="15" rx="4.5" fill="#38bdf8" />
-      <path d="M27 23.5H37M32 23.5V40" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
-      <circle cx="32" cy="31.5" r="3.2" fill="#ffffff" />
+      <circle cx="32" cy="32" r="26" fill={`url(#${bodyId})`} />
+      <g clipPath={`url(#${clipId})`}>
+        <circle cx="32" cy="32" r="26" fill={`url(#${causticId})`} />
+        <path d="M7 40C15 32 27 31 37 36C46 40 53 34 58 26V59H7V40Z" fill={`url(#${waveId})`} />
+        <path
+          d="M11 23C14 12.5 23 7.5 34 8.2C43 8.8 49.5 14 51.5 21C44 26 20 26.5 11 23Z"
+          fill={`url(#${specId})`}
+        />
+        <ellipse
+          cx="22.5"
+          cy="17.5"
+          rx="6.5"
+          ry="3.4"
+          transform="rotate(-24 22.5 17.5)"
+          fill="#ffffff"
+          fillOpacity="0.68"
+        />
+        <circle cx="17.5" cy="22.5" r="1.7" fill="#ffffff" fillOpacity="0.82" />
+      </g>
+      <circle cx="32" cy="32" r="25.25" stroke={`url(#${rimId})`} strokeWidth="1.5" />
     </svg>
   );
 }

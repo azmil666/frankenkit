@@ -170,28 +170,33 @@ export default defineConfig({
 function renderFaviconSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="fk-fav-shell" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0ea5e9" />
-      <stop offset="55%" stop-color="#0284c7" />
-      <stop offset="100%" stop-color="#03396c" />
+    <radialGradient id="fk-fav-body" cx="35%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#8beeff" />
+      <stop offset="25%" stop-color="#1ca7e8" />
+      <stop offset="56%" stop-color="#087ac1" />
+      <stop offset="85%" stop-color="#05396b" />
+      <stop offset="100%" stop-color="#031a34" />
+    </radialGradient>
+    <radialGradient id="fk-fav-caustic" cx="64%" cy="74%" r="52%">
+      <stop offset="0%" stop-color="#43d5e9" stop-opacity="0.72" />
+      <stop offset="50%" stop-color="#18a879" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#075b9a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="fk-fav-spec" x1="30" y1="7" x2="32" y2="29" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
     </linearGradient>
-    <linearGradient id="fk-fav-sheen" x1="32" y1="5" x2="32" y2="33" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.82" />
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04" />
-    </linearGradient>
-    <linearGradient id="fk-fav-b" x1="32" y1="16" x2="48" y2="34" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#bef264" />
-      <stop offset="100%" stop-color="#10b981" />
-    </linearGradient>
+    <clipPath id="fk-fav-clip">
+      <circle cx="32" cy="32" r="27" />
+    </clipPath>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#fk-fav-shell)" />
-  <rect x="5" y="5" width="54" height="54" rx="15" stroke="#bae6fd" stroke-opacity="0.7" stroke-width="1.5" />
-  <path d="M10 18C10 11.373 15.373 6 22 6H42C48.627 6 54 11.373 54 18V23C45 27.5 19 27.5 10 23V18Z" fill="url(#fk-fav-sheen)" />
-  <rect x="16" y="16" width="15" height="15" rx="4.5" fill="#e0f7ff" />
-  <rect x="33" y="16" width="15" height="15" rx="4.5" fill="url(#fk-fav-b)" />
-  <rect x="16" y="33" width="32" height="15" rx="4.5" fill="#38bdf8" />
-  <path d="M27 23.5H37M32 23.5V40" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" />
-  <circle cx="32" cy="31.5" r="3.2" fill="#ffffff" />
+  <circle cx="32" cy="32" r="27" fill="url(#fk-fav-body)" />
+  <g clip-path="url(#fk-fav-clip)">
+    <circle cx="32" cy="32" r="27" fill="url(#fk-fav-caustic)" />
+    <path d="M11 23C14 12.5 23 7.5 34 8.2C43 8.8 49.5 14 51.5 21C44 26 20 26.5 11 23Z" fill="url(#fk-fav-spec)" />
+    <ellipse cx="22.5" cy="17.5" rx="6.5" ry="3.4" transform="rotate(-24 22.5 17.5)" fill="#ffffff" fill-opacity="0.72" />
+  </g>
+  <circle cx="32" cy="32" r="26.25" stroke="#b8edfa" stroke-opacity="0.78" stroke-width="1.5" />
 </svg>
 `;
 }
@@ -318,35 +323,35 @@ export default function HomePage(): ReactElement {
   return (
     <div className="fk-stack" data-route={destination}>
       <section className="fk-hero">
-        <div className="fk-hero-top">
-          <img src="/favicon.svg" alt="FrankenKit logo" width={54} height={54} />
-          <div>
-            <span className="fk-pill">Running on Vite 8 + React 19</span>
-            <h1>${projectName}</h1>
-          </div>
+        <div className="fk-hero-orb-wrap">
+          <img src="/favicon.svg" alt="FrankenKit blue glass orb" width={86} height={86} />
         </div>
-        <p className="fk-lead">
-          Your FrankenKit application is live. Edit <code>app/routes/index.tsx</code> to customize
-          this page with file-based routing powered by <code>@frankenkit/router</code> and{' '}
-          <code>virtual:frankenkit/routes</code>.
-        </p>
-        <div className="fk-actions">
-          <Link to="/about" className="fk-btn fk-btn-primary">
-            Explore Routing &amp; Files
-          </Link>
-          <a
-            href="https://github.com/azmil666/frankenkit"
-            target="_blank"
-            rel="noreferrer"
-            className="fk-btn fk-btn-glass"
-          >
-            Documentation
-          </a>
+        <div className="fk-hero-copy">
+          <span className="fk-pill">Running on Vite 8 + React 19</span>
+          <h1>${projectName}</h1>
+          <p className="fk-lead">
+            Your FrankenKit application is live. Edit <code>app/routes/index.tsx</code> to customize
+            this page with file-based routing powered by <code>@frankenkit/router</code> and{' '}
+            <code>virtual:frankenkit/routes</code>.
+          </p>
+          <div className="fk-actions">
+            <Link to="/about" className="fk-btn fk-btn-primary">
+              Explore Routing &amp; Files
+            </Link>
+            <a
+              href="https://github.com/azmil666/frankenkit"
+              target="_blank"
+              rel="noreferrer"
+              className="fk-btn fk-btn-glass"
+            >
+              Documentation
+            </a>
+          </div>
         </div>
       </section>
 
       <section className="fk-grid">
-        <div className="fk-panel">
+        <div className="fk-panel fk-panel-aqua">
           <h2>Interactive Counter</h2>
           <p className="fk-muted">
             Verify client reactivity and Fast Refresh in development or hydrated SSR.
@@ -354,7 +359,7 @@ export default function HomePage(): ReactElement {
           <div className="fk-counter-row">
             <button
               type="button"
-              className="fk-btn fk-btn-lime"
+              className="fk-btn fk-btn-emerald"
               onClick={() => setCount((c) => c + 1)}
             >
               Count: {count}
@@ -365,7 +370,7 @@ export default function HomePage(): ReactElement {
           </div>
         </div>
 
-        <div className="fk-panel">
+        <div className="fk-panel fk-panel-ice">
           <h2>Framework Capabilities</h2>
           <ul className="fk-list">
             <li>
@@ -383,7 +388,7 @@ export default function HomePage(): ReactElement {
         </div>
       </section>
 
-      <section className="fk-panel">
+      <section className="fk-panel fk-panel-tech">
         <h2>Project File Guide</h2>
         <div className="fk-files">
           <div>
@@ -418,7 +423,7 @@ import type { Route } from './+types/about';
 export default function AboutPage(): ReactElement {
   const destination: Route.Destination = '/about';
   return (
-    <section className="fk-panel fk-stack" data-route={destination}>
+    <section className="fk-panel fk-panel-ice fk-stack" data-route={destination}>
       <span className="fk-pill">File-Based Route</span>
       <h1>About</h1>
       <p>
@@ -447,16 +452,21 @@ dist/
 
 function renderIndexCss(): string {
   return `:root {
-  --fk-ink: #07203a;
-  --fk-muted: #3c5b78;
-  --fk-sky: #0ea5e9;
-  --fk-ocean: #0284c7;
-  --fk-lime: #84cc16;
+  --fk-ink: #071d38;
+  --fk-muted: #2c4e70;
+  --fk-ocean: #05264a;
+  --fk-cobalt: #087ac1;
+  --fk-aqua: #43d5e9;
+  --fk-ice: #b8edfa;
+  --fk-emerald: #18a879;
+  --fk-lime: #9acd45;
   font-family: 'Segoe UI', 'Avenir Next', system-ui, -apple-system, sans-serif;
   line-height: 1.6;
   color: var(--fk-ink);
-  background: radial-gradient(circle at 82% 8%, #d8f4ff 0%, transparent 40%),
-    linear-gradient(180deg, #dff4ff 0%, #f3faff 48%, #ffffff 100%);
+  background:
+    radial-gradient(circle at 84% 10%, rgba(67, 213, 233, 0.34) 0%, transparent 40%),
+    radial-gradient(circle at 14% 78%, rgba(24, 168, 121, 0.14) 0%, transparent 38%),
+    #cdebfb;
   min-height: 100%;
 }
 
@@ -474,14 +484,14 @@ body {
 code {
   padding: 0.12rem 0.38rem;
   border-radius: 6px;
-  background: #e6f4ff;
-  color: #035388;
+  background: rgba(8, 122, 193, 0.12);
+  color: #053b6e;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.86em;
 }
 
 .fk-shell {
-  width: min(960px, calc(100% - 2rem));
+  width: min(980px, calc(100% - 2rem));
   margin: 0 auto;
   padding: 1.25rem 0 3.5rem;
 }
@@ -497,18 +507,18 @@ code {
   gap: 1rem;
   padding: 0.6rem 1rem;
   border-radius: 9999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(226, 245, 255, 0.82));
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 12px 30px -16px rgba(3, 57, 108, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  background: linear-gradient(180deg, rgba(8, 122, 193, 0.68), rgba(5, 38, 74, 0.9));
+  border: 1px solid rgba(184, 237, 250, 0.45);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 32px -16px rgba(3, 24, 48, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
 .fk-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.6rem;
   font-weight: 750;
-  color: #03396c;
+  color: #ffffff;
   text-decoration: none;
 }
 
@@ -518,16 +528,18 @@ code {
 }
 
 .fk-nav-link {
-  padding: 0.38rem 0.85rem;
+  padding: 0.38rem 0.9rem;
   border-radius: 9999px;
   font-weight: 600;
   font-size: 0.92rem;
-  color: #1e4266;
+  color: #dcf4ff;
   text-decoration: none;
+  transition: background-color 150ms ease;
 }
 
 .fk-nav-link:hover {
-  background: rgba(186, 230, 253, 0.55);
+  background: rgba(67, 213, 233, 0.24);
+  color: #ffffff;
 }
 
 .fk-stack {
@@ -536,52 +548,64 @@ code {
 }
 
 .fk-hero {
-  padding: 2rem;
-  border-radius: 24px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: center;
+  padding: 2.15rem;
+  border-radius: 26px;
   color: #ffffff;
-  background: radial-gradient(circle at 86% 18%, rgba(163, 230, 53, 0.32), transparent 42%),
-    linear-gradient(145deg, #03254c 0%, #0284c7 68%, #38bdf8 100%);
-  border: 1px solid rgba(186, 230, 253, 0.55);
-  box-shadow: 0 22px 46px -20px rgba(3, 37, 76, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background:
+    radial-gradient(circle at 18% 35%, rgba(67, 213, 233, 0.28) 0%, transparent 46%),
+    radial-gradient(circle at 88% 82%, rgba(24, 168, 121, 0.26) 0%, transparent 42%),
+    var(--fk-ocean);
+  border: 1px solid rgba(184, 237, 250, 0.46);
+  box-shadow: 0 24px 54px -20px rgba(3, 24, 48, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.38);
 }
 
-.fk-hero-top {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
+.fk-hero-orb-wrap {
+  display: grid;
+  place-items: center;
+  padding: 0.85rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(67, 213, 233, 0.32) 0%, rgba(24, 168, 121, 0.14) 55%, transparent 72%);
+  animation: fk-orb-float 7s ease-in-out infinite;
 }
 
 .fk-hero h1 {
-  margin: 0.35rem 0 0;
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  margin: 0.45rem 0 0;
+  font-size: clamp(1.75rem, 3.2vw, 2.35rem);
   line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 
 .fk-lead {
-  margin: 1rem 0 1.4rem;
-  color: #e2f4ff;
-  max-width: 62ch;
+  margin: 0.85rem 0 1.35rem;
+  color: #dcf4ff;
+  max-width: 60ch;
 }
 
 .fk-hero code {
-  background: rgba(2, 21, 43, 0.48);
-  color: #bef264;
+  background: rgba(7, 29, 56, 0.72);
+  color: #b8edfa;
+  border: 1px solid rgba(67, 213, 233, 0.28);
 }
 
 .fk-pill {
   display: inline-block;
-  padding: 0.22rem 0.68rem;
+  padding: 0.24rem 0.75rem;
   border-radius: 9999px;
   font-size: 0.78rem;
   font-weight: 650;
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(67, 213, 233, 0.2);
+  border: 1px solid rgba(184, 237, 250, 0.44);
+  color: #e6f9ff;
 }
 
 .fk-panel .fk-pill {
-  background: #e0f2fe;
-  color: #0369a1;
-  border-color: #bae6fd;
+  background: #d7f1fc;
+  color: #075b9a;
+  border-color: rgba(8, 122, 193, 0.3);
   width: fit-content;
 }
 
@@ -592,18 +616,40 @@ code {
 }
 
 .fk-panel {
-  padding: 1.5rem;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid rgba(56, 189, 248, 0.28);
+  padding: 1.55rem;
+  border-radius: 22px;
   backdrop-filter: blur(12px);
-  box-shadow: 0 16px 36px -22px rgba(3, 37, 76, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.fk-panel-aqua {
+  background: rgba(196, 236, 252, 0.78);
+  border: 1px solid rgba(8, 122, 193, 0.28);
+  box-shadow: 0 16px 36px -20px rgba(5, 38, 74, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.fk-panel-ice {
+  background: rgba(242, 250, 255, 0.88);
+  border: 1px solid rgba(8, 122, 193, 0.22);
+  box-shadow: 0 16px 36px -20px rgba(5, 38, 74, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.fk-panel-tech {
+  background:
+    radial-gradient(circle at 92% 16%, rgba(67, 213, 233, 0.16), transparent 44%),
+    var(--fk-ink);
+  color: #e6f7ff;
+  border: 1px solid rgba(67, 213, 233, 0.34);
+  box-shadow: 0 20px 44px -22px rgba(3, 24, 48, 0.65);
 }
 
 .fk-panel h2 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.55rem;
   font-size: 1.15rem;
-  color: #03396c;
+  color: #05264a;
+}
+
+.fk-panel-tech h2 {
+  color: #ffffff;
 }
 
 .fk-muted {
@@ -622,7 +668,7 @@ code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.58rem 1.1rem;
+  padding: 0.58rem 1.15rem;
   border-radius: 9999px;
   font-family: inherit;
   font-size: 0.9rem;
@@ -630,7 +676,7 @@ code {
   text-decoration: none;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: transform 140ms ease, filter 140ms ease;
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
 }
 
 .fk-btn:active {
@@ -639,35 +685,37 @@ code {
 
 .fk-btn-primary {
   color: #ffffff;
-  background: linear-gradient(180deg, #38bdf8, #0284c7);
-  border-color: rgba(186, 230, 253, 0.7);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  background: linear-gradient(180deg, #1ca7e8, #075b9a);
+  border-color: rgba(184, 237, 250, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68);
 }
 
-.fk-btn-lime {
-  color: #052e16;
-  background: linear-gradient(180deg, #d9f99d, #84cc16);
-  border-color: rgba(236, 252, 203, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+.fk-btn-emerald {
+  color: #ffffff;
+  background: linear-gradient(180deg, #24c38e, #18a879);
+  border-color: rgba(167, 243, 208, 0.72);
+  box-shadow:
+    0 10px 22px -10px rgba(24, 168, 121, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .fk-btn-glass {
-  color: #07203a;
-  background: rgba(255, 255, 255, 0.78);
-  border-color: rgba(14, 116, 144, 0.25);
+  color: #05264a;
+  background: rgba(255, 255, 255, 0.76);
+  border-color: rgba(8, 122, 193, 0.28);
 }
 
 .fk-hero .fk-btn-glass {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(186, 230, 253, 0.5);
+  background: rgba(67, 213, 233, 0.16);
+  border-color: rgba(184, 237, 250, 0.48);
 }
 
 .fk-list {
   margin: 0;
   padding-left: 1.15rem;
   display: grid;
-  gap: 0.45rem;
+  gap: 0.48rem;
   color: var(--fk-muted);
 }
 
@@ -679,30 +727,53 @@ code {
 
 .fk-files > div {
   display: grid;
-  gap: 0.2rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 12px;
-  background: #f4fbff;
-  border: 1px solid #d2ecfb;
+  gap: 0.25rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  background: rgba(8, 122, 193, 0.18);
+  border: 1px solid rgba(184, 237, 250, 0.24);
+}
+
+.fk-files code {
+  background: rgba(5, 38, 74, 0.75);
+  color: #43d5e9;
+  width: fit-content;
 }
 
 .fk-files span {
   font-size: 0.84rem;
-  color: var(--fk-muted);
+  color: #b8edfa;
+}
+
+@keyframes fk-orb-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
 }
 
 @media (max-width: 700px) {
+  .fk-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.45rem;
+  }
+  .fk-hero-orb-wrap {
+    justify-self: start;
+  }
   .fk-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .fk-hero {
-    padding: 1.4rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fk-btn {
     transition: none;
+  }
+  .fk-hero-orb-wrap {
+    animation: none;
   }
 }
 `;

@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import { Link } from '@frankenkit/router';
+import { BrandMark } from '../../src/components/BrandMark.js';
 import { CodeBlock } from '../../src/components/CodeBlock.js';
 
 interface ExampleTab {
@@ -171,6 +172,9 @@ export default function HomePage(): ReactElement {
             <div className="fk-bubble fk-bubble-a" />
             <div className="fk-bubble fk-bubble-b" />
             <div className="fk-bubble fk-bubble-c" />
+            <div className="fk-hero-orb-stage">
+              <BrandMark size={104} />
+            </div>
             <div className="fk-aero-orb">
               <div className="fk-orb-header">
                 <span>frankenkit.config.ts</span>

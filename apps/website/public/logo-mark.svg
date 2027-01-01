@@ -1,39 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="fk-shell" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0ea5e9" />
-      <stop offset="52%" stop-color="#0284c7" />
-      <stop offset="100%" stop-color="#03396c" />
-    </linearGradient>
-    <linearGradient id="fk-sheen" x1="32" y1="5" x2="32" y2="33" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.82" />
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04" />
-    </linearGradient>
-    <linearGradient id="fk-facet-a" x1="16" y1="16" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#e0f7ff" />
-      <stop offset="100%" stop-color="#38bdf8" />
-    </linearGradient>
-    <linearGradient id="fk-facet-b" x1="32" y1="16" x2="48" y2="34" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#bef264" />
-      <stop offset="100%" stop-color="#10b981" />
-    </linearGradient>
-    <linearGradient id="fk-facet-c" x1="18" y1="32" x2="46" y2="50" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#67e8f9" />
-      <stop offset="100%" stop-color="#0284c7" />
-    </linearGradient>
-    <radialGradient id="fk-core" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0%" stop-color="#ffffff" />
-      <stop offset="55%" stop-color="#a5f3fc" />
-      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+    <radialGradient id="fk-orb-halo" cx="50%" cy="52%" r="50%">
+      <stop offset="55%" stop-color="#087ac1" stop-opacity="0.32" />
+      <stop offset="82%" stop-color="#43d5e9" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#05264a" stop-opacity="0" />
     </radialGradient>
+    <radialGradient id="fk-orb-body" cx="35%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#8beeff" />
+      <stop offset="22%" stop-color="#1ca7e8" />
+      <stop offset="54%" stop-color="#087ac1" />
+      <stop offset="82%" stop-color="#05396b" />
+      <stop offset="100%" stop-color="#031a34" />
+    </radialGradient>
+    <radialGradient id="fk-orb-caustic" cx="64%" cy="74%" r="52%">
+      <stop offset="0%" stop-color="#43d5e9" stop-opacity="0.72" />
+      <stop offset="48%" stop-color="#18a879" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#075b9a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="fk-orb-emerald-wave" x1="16" y1="48" x2="50" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#18a879" stop-opacity="0.58" />
+      <stop offset="55%" stop-color="#9acd45" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#43d5e9" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="fk-orb-spec" x1="30" y1="7" x2="32" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88" />
+      <stop offset="60%" stop-color="#e0f7ff" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="fk-orb-rim" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f9ff" stop-opacity="0.92" />
+      <stop offset="50%" stop-color="#43d5e9" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#18a879" stop-opacity="0.6" />
+    </linearGradient>
+    <clipPath id="fk-orb-clip">
+      <circle cx="32" cy="32" r="26" />
+    </clipPath>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#fk-shell)" />
-  <rect x="5" y="5" width="54" height="54" rx="15" stroke="#bae6fd" stroke-opacity="0.65" stroke-width="1.5" />
-  <path d="M10 18C10 11.373 15.373 6 22 6H42C48.627 6 54 11.373 54 18V23C45 27.5 19 27.5 10 23V18Z" fill="url(#fk-sheen)" />
-  <rect x="16" y="16" width="15" height="15" rx="4.5" fill="url(#fk-facet-a)" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1" />
-  <rect x="33" y="16" width="15" height="15" rx="4.5" fill="url(#fk-facet-b)" stroke="#ecfccb" stroke-opacity="0.8" stroke-width="1" />
-  <path d="M16 36.5C16 34.015 18.015 32 20.5 32H43.5C45.985 32 48 34.015 48 36.5V43.5C48 45.985 45.985 48 43.5 48H20.5C18.015 48 16 45.985 16 43.5V36.5Z" fill="url(#fk-facet-c)" stroke="#cffafe" stroke-opacity="0.75" stroke-width="1" />
-  <path d="M27 23.5H37M32 23.5V39" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" />
-  <circle cx="32" cy="31.5" r="7" fill="url(#fk-core)" />
-  <circle cx="32" cy="31.5" r="3" fill="#ffffff" />
+  <circle cx="32" cy="33" r="30" fill="url(#fk-orb-halo)" />
+  <circle cx="32" cy="32" r="26" fill="url(#fk-orb-body)" />
+  <g clip-path="url(#fk-orb-clip)">
+    <circle cx="32" cy="32" r="26" fill="url(#fk-orb-caustic)" />
+    <path
+      d="M7 40C15 32 27 31 37 36C46 40 53 34 58 26V59H7V40Z"
+      fill="url(#fk-orb-emerald-wave)"
+    />
+    <path
+      d="M11 23C14 12.5 23 7.5 34 8.2C43 8.8 49.5 14 51.5 21C44 26 20 26.5 11 23Z"
+      fill="url(#fk-orb-spec)"
+    />
+    <ellipse cx="22.5" cy="17.5" rx="6.5" ry="3.4" transform="rotate(-24 22.5 17.5)" fill="#ffffff" fill-opacity="0.68" />
+    <circle cx="17.5" cy="22.5" r="1.7" fill="#ffffff" fill-opacity="0.82" />
+  </g>
+  <circle cx="32" cy="32" r="25.25" stroke="url(#fk-orb-rim)" stroke-width="1.5" />
 </svg>

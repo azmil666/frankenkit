@@ -1,43 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
   <defs>
-    <linearGradient id="og-sky" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#031d3d" />
-      <stop offset="45%" stop-color="#064e89" />
-      <stop offset="100%" stop-color="#0ea5e9" />
-    </linearGradient>
-    <radialGradient id="og-glow-1" cx="0.78" cy="0.32" r="0.45">
-      <stop offset="0%" stop-color="#67e8f9" stop-opacity="0.65" />
-      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.2" />
-      <stop offset="100%" stop-color="#031d3d" stop-opacity="0" />
+    <radialGradient id="og-light-a" cx="76%" cy="30%" r="48%">
+      <stop offset="0%" stop-color="#43d5e9" stop-opacity="0.55" />
+      <stop offset="60%" stop-color="#087ac1" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#05264a" stop-opacity="0" />
     </radialGradient>
-    <radialGradient id="og-glow-2" cx="0.22" cy="0.82" r="0.4">
-      <stop offset="0%" stop-color="#84cc16" stop-opacity="0.42" />
-      <stop offset="100%" stop-color="#031d3d" stop-opacity="0" />
+    <radialGradient id="og-light-b" cx="22%" cy="84%" r="42%">
+      <stop offset="0%" stop-color="#18a879" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#05264a" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="og-panel" x1="80" y1="90" x2="1120" y2="540" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
-      <stop offset="100%" stop-color="#e0f7ff" stop-opacity="0.08" />
-    </linearGradient>
-    <linearGradient id="og-mark" x1="150" y1="170" x2="270" y2="290" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38bdf8" />
-      <stop offset="100%" stop-color="#0369a1" />
-    </linearGradient>
+    <radialGradient id="og-orb" cx="35%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#8beeff" />
+      <stop offset="24%" stop-color="#1ca7e8" />
+      <stop offset="56%" stop-color="#087ac1" />
+      <stop offset="84%" stop-color="#05396b" />
+      <stop offset="100%" stop-color="#031a34" />
+    </radialGradient>
+    <radialGradient id="og-caustic" cx="64%" cy="74%" r="52%">
+      <stop offset="0%" stop-color="#43d5e9" stop-opacity="0.72" />
+      <stop offset="50%" stop-color="#18a879" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#075b9a" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="og-orb-clip">
+      <circle cx="940" cy="315" r="145" />
+    </clipPath>
   </defs>
-  <rect width="1200" height="630" fill="url(#og-sky)" />
-  <rect width="1200" height="630" fill="url(#og-glow-1)" />
-  <rect width="1200" height="630" fill="url(#og-glow-2)" />
-  <circle cx="960" cy="180" r="145" fill="#bae6fd" fill-opacity="0.14" stroke="#e0f2fe" stroke-opacity="0.45" stroke-width="2" />
-  <circle cx="1050" cy="430" r="68" fill="#a3e635" fill-opacity="0.18" stroke="#ecfccb" stroke-opacity="0.5" stroke-width="1.5" />
-  <circle cx="830" cy="480" r="34" fill="#67e8f9" fill-opacity="0.25" stroke="#cffafe" stroke-opacity="0.6" stroke-width="1.5" />
-  <rect x="80" y="90" width="1040" height="450" rx="34" fill="url(#og-panel)" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="2" />
-  <rect x="148" y="168" width="112" height="112" rx="30" fill="url(#og-mark)" stroke="#e0f2fe" stroke-opacity="0.8" stroke-width="2.5" />
-  <rect x="172" y="192" width="29" height="29" rx="8" fill="#e0f7ff" />
-  <rect x="207" y="192" width="29" height="29" rx="8" fill="#a3e635" />
-  <rect x="172" y="227" width="64" height="29" rx="8" fill="#38bdf8" />
-  <path d="M194 206H214M204 206V241" stroke="#ffffff" stroke-width="4" stroke-linecap="round" />
-  <circle cx="204" cy="224" r="6" fill="#ffffff" />
-  <text x="148" y="360" fill="#ffffff" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="68" font-weight="700" letter-spacing="-0.03em">FrankenKit</text>
-  <text x="148" y="422" fill="#dbeafe" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="500">Composable React 19 + Vite 8 Framework with Opt-In Streaming SSR</text>
-  <rect x="148" y="458" width="420" height="46" rx="23" fill="#031d3d" fill-opacity="0.65" stroke="#7dd3fc" stroke-opacity="0.6" stroke-width="1.5" />
-  <text x="178" y="488" fill="#a5f3fc" font-family="ui-monospace, Menlo, monospace" font-size="22" font-weight="600">$ npm create frankenkit@latest</text>
+  <rect width="1200" height="630" fill="#05264a" />
+  <rect width="1200" height="630" fill="url(#og-light-a)" />
+  <rect width="1200" height="630" fill="url(#og-light-b)" />
+  <rect x="68" y="76" width="1064" height="478" rx="34" fill="#071d38" fill-opacity="0.62" stroke="#b8edfa" stroke-opacity="0.38" stroke-width="2" />
+  <circle cx="940" cy="315" r="145" fill="url(#og-orb)" />
+  <g clip-path="url(#og-orb-clip)">
+    <circle cx="940" cy="315" r="145" fill="url(#og-caustic)" />
+    <ellipse cx="890" cy="240" rx="46" ry="24" transform="rotate(-24 890 240)" fill="#ffffff" fill-opacity="0.7" />
+  </g>
+  <circle cx="940" cy="315" r="144" stroke="#b8edfa" stroke-opacity="0.72" stroke-width="2" />
+  <text x="130" y="255" fill="#ffffff" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="72" font-weight="750" letter-spacing="-0.03em">Franken<tspan fill="#43d5e9">Kit</tspan></text>
+  <text x="130" y="318" fill="#b8edfa" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="500">React 19 + Vite 8 + Web Fetch Standards</text>
+  <text x="130" y="362" fill="#9acd45" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="600">Deterministic Routing • Typegen • Opt-In Streaming SSR</text>
+  <rect x="130" y="418" width="430" height="52" rx="26" fill="#05264a" stroke="#43d5e9" stroke-opacity="0.65" stroke-width="1.5" />
+  <text x="162" y="451" fill="#e0f7ff" font-family="ui-monospace, Menlo, monospace" font-size="22" font-weight="600">$ npm create frankenkit@latest</text>
 </svg>
