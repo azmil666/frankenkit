@@ -1,0 +1,353 @@
+/* ==========================================================================
+   FrankenKit Frutiger Aero Core Visual Primitives (Milestone 2)
+   Reusable glass chrome, opaque working canvases, split-gloss gel controls,
+   dimensional icon badges, recessed inputs, and reduced-motion primitives.
+   ========================================================================== */
+
+/* Browser Surface Theming */
+:root {
+  color-scheme: light;
+  caret-color: var(--fk-sky-600);
+  scrollbar-color: rgba(14, 165, 233, 0.45) #e6f6ff;
+}
+
+.fk-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   1. Aero Glass Chrome & Window Framing (Selective Backdrop Blur)
+   -------------------------------------------------------------------------- */
+.fk-aero-chrome {
+  position: relative;
+  background: var(--fk-aero-chrome-bg);
+  border: 1px solid var(--fk-aero-border-outer);
+  box-shadow: var(--fk-shadow-aero-window);
+  backdrop-filter: blur(14px) saturate(165%);
+}
+
+/* Subtle diagonal Windows 7 Aero light reflection streak */
+.fk-aero-chrome::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.12) 26%,
+    transparent 27%,
+    rgba(255, 255, 255, 0.18) 54%,
+    transparent 56%
+  );
+  pointer-events: none;
+}
+
+/* Framed Aero Window: translucent sky-glass outer frame + crisp opaque body */
+.fk-aero-window {
+  position: relative;
+  border-radius: var(--fk-radius-lg);
+  padding: 5px;
+  background: var(--fk-aero-chrome-bg);
+  border: 1px solid var(--fk-aero-border-outer);
+  box-shadow: var(--fk-shadow-aero-window);
+}
+
+.fk-aero-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.85rem 0.6rem;
+  font-size: var(--fk-text-xs);
+  font-weight: 650;
+  color: var(--fk-sky-900);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.fk-aero-window-body {
+  border-radius: calc(var(--fk-radius-lg) - 5px);
+  background: var(--fk-surface-white);
+  border: 1px solid rgba(8, 122, 193, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  overflow: hidden;
+}
+
+/* Opaque-leaning daylight surface (zero backdrop-filter cost for cards) */
+.fk-aero-panel {
+  position: relative;
+  border-radius: var(--fk-radius-md);
+  background: var(--fk-aero-panel-bg);
+  border: 1px solid var(--fk-aero-border-soft);
+  box-shadow: var(--fk-shadow-aero-card);
+}
+
+/* Pure opaque reading canvas (docs articles, data tables, forms) */
+.fk-aero-reading {
+  border-radius: var(--fk-radius-lg);
+  background: var(--fk-surface-white);
+  border: 1px solid rgba(5, 92, 152, 0.18);
+  box-shadow:
+    0 18px 42px -24px rgba(4, 42, 82, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+/* Deep crystal-ocean glass band (SSR stream & code showcase) */
+.fk-aero-ocean-glass {
+  position: relative;
+  border-radius: var(--fk-radius-lg);
+  background: var(--fk-aero-dark-glass-bg);
+  border: 1px solid var(--fk-aero-border-dark);
+  box-shadow: var(--fk-shadow-hero-glass);
+  color: var(--fk-ink-on-dark);
+}
+
+/* --------------------------------------------------------------------------
+   2. Authentic Split-Gloss Frutiger Aero Gel Buttons
+   -------------------------------------------------------------------------- */
+.fk-gel-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.66rem 1.3rem;
+  border-radius: var(--fk-radius-pill);
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    transform var(--fk-dur-fast) var(--fk-ease-tactile),
+    box-shadow var(--fk-dur-med) var(--fk-ease-aero),
+    filter var(--fk-dur-fast) var(--fk-ease-aero);
+}
+
+/* Classic Vista/7 curved upper-half specular gel reflection */
+.fk-gel-btn::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px auto 2px;
+  height: 48%;
+  border-radius: var(--fk-radius-pill) var(--fk-radius-pill) 50% 50% / 999px 999px 32% 32%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.14) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fk-gel-btn > * {
+  position: relative;
+  z-index: 1;
+}
+
+.fk-gel-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.fk-gel-btn:active {
+  transform: translateY(1px);
+  filter: brightness(0.97);
+}
+
+/* Primary Sunlit Sky-Blue Gel */
+.fk-gel-btn--sky {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(2, 56, 98, 0.45);
+  background: linear-gradient(180deg, #4cc9ff 0%, #0ea5e9 49%, #0277bd 51%, #0891d2 100%);
+  border-color: rgba(2, 94, 152, 0.78);
+  box-shadow: var(--fk-shadow-aero-control);
+}
+
+.fk-gel-btn--sky:hover {
+  box-shadow:
+    0 12px 24px -8px rgba(2, 119, 189, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -2px 6px rgba(103, 232, 249, 0.45);
+}
+
+/* Secondary Fresh Meadow-Lime Gel */
+.fk-gel-btn--meadow {
+  color: #062e14;
+  text-shadow: 0 1px 0 rgba(236, 252, 203, 0.78);
+  background: linear-gradient(180deg, #d9fa7a 0%, #86d61f 49%, #4d9e18 51%, #6cc628 100%);
+  border-color: rgba(45, 116, 16, 0.72);
+  box-shadow: var(--fk-shadow-aero-meadow);
+}
+
+.fk-gel-btn--meadow:hover {
+  box-shadow:
+    0 12px 24px -8px rgba(45, 134, 24, 0.54),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -2px 6px rgba(220, 249, 155, 0.55);
+}
+
+/* Translucent Crystalline Glass Control */
+.fk-gel-btn--glass {
+  color: var(--fk-sky-900);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(218, 245, 255, 0.64) 50%,
+    rgba(186, 234, 255, 0.72) 100%
+  );
+  border-color: rgba(5, 92, 152, 0.34);
+  box-shadow:
+    0 8px 18px -10px rgba(4, 42, 82, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+.fk-gel-btn--glass-dark {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(2, 24, 52, 0.5);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(125, 211, 252, 0.16) 50%,
+    rgba(14, 165, 233, 0.24) 100%
+  );
+  border-color: rgba(186, 236, 255, 0.58);
+  box-shadow:
+    0 10px 22px -12px rgba(2, 24, 52, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* Crisp Pearl Button for Opaque Light Surfaces */
+.fk-gel-btn--pearl {
+  color: var(--fk-ink-950);
+  background: linear-gradient(180deg, #ffffff 0%, #eef9ff 50%, #ddf2ff 100%);
+  border-color: rgba(8, 122, 193, 0.3);
+  box-shadow:
+    0 6px 14px -8px rgba(4, 42, 82, 0.24),
+    inset 0 1px 0 #ffffff;
+}
+
+.fk-gel-btn--sm {
+  padding: 0.44rem 0.96rem;
+  font-size: 0.85rem;
+}
+
+/* --------------------------------------------------------------------------
+   3. Dimensional Glossy Icon Badges
+   -------------------------------------------------------------------------- */
+.fk-aero-icon-badge {
+  position: relative;
+  overflow: hidden;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  color: #ffffff;
+  background: linear-gradient(180deg, #4cc9ff 0%, #0ea5e9 49%, #0277bd 51%, #0996d8 100%);
+  border: 1px solid rgba(2, 94, 152, 0.65);
+  box-shadow:
+    0 8px 18px -8px rgba(2, 119, 189, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  flex-shrink: 0;
+}
+
+.fk-aero-icon-badge::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px auto 2px;
+  height: 46%;
+  border-radius: 11px 11px 50% 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.1));
+  pointer-events: none;
+}
+
+.fk-aero-icon-badge--meadow {
+  background: linear-gradient(180deg, #bef264 0%, #22c55e 49%, #059669 51%, #10b981 100%);
+  border-color: rgba(4, 120, 87, 0.65);
+  box-shadow:
+    0 8px 18px -8px rgba(5, 150, 105, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.86);
+}
+
+.fk-aero-icon-badge--aqua {
+  background: linear-gradient(180deg, #99f1ff 0%, #06b6d4 49%, #0284c7 51%, #0ea5e9 100%);
+  border-color: rgba(2, 119, 189, 0.65);
+}
+
+/* --------------------------------------------------------------------------
+   4. Recessed Aero Inputs & Status Pills
+   -------------------------------------------------------------------------- */
+.fk-aero-input {
+  width: 100%;
+  padding: 0.56rem 0.9rem;
+  border-radius: var(--fk-radius-pill);
+  border: 1px solid rgba(5, 92, 152, 0.32);
+  background: linear-gradient(180deg, #f4fbff 0%, #ffffff 30%);
+  color: var(--fk-ink-950);
+  font-family: inherit;
+  font-size: 0.88rem;
+  box-shadow:
+    inset 0 2px 4px rgba(4, 42, 82, 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.85);
+  transition:
+    border-color var(--fk-dur-fast) var(--fk-ease-aero),
+    box-shadow var(--fk-dur-fast) var(--fk-ease-aero);
+}
+
+.fk-aero-input:focus {
+  outline: none;
+  border-color: var(--fk-sky-500);
+  box-shadow:
+    0 0 0 3px rgba(14, 165, 233, 0.24),
+    inset 0 1px 2px rgba(4, 42, 82, 0.06);
+}
+
+.fk-aero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.85rem;
+  border-radius: var(--fk-radius-pill);
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--fk-sky-900);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(214, 245, 255, 0.78));
+  border: 1px solid rgba(5, 92, 152, 0.26);
+  box-shadow:
+    0 4px 12px -6px rgba(4, 42, 82, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* --------------------------------------------------------------------------
+   5. Purposeful Motion Primitives (Non-Looping, Reduced-Motion Safe)
+   -------------------------------------------------------------------------- */
+@keyframes fk-aero-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fk-aero-reveal {
+  animation: fk-aero-reveal var(--fk-dur-med) var(--fk-ease-aero) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fk-aero-reveal {
+    animation: none;
+  }
+  .fk-gel-btn,
+  .fk-aero-input {
+    transition: none;
+  }
+  .fk-gel-btn:hover,
+  .fk-gel-btn:active {
+    transform: none;
+  }
+}

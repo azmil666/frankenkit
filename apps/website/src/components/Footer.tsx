@@ -6,11 +6,11 @@ export function Footer(): ReactElement {
   return (
     <footer className="fk-footer">
       <div className="fk-container fk-footer-grid">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          <BrandMark size={26} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <BrandMark size={28} />
           <span>
-            <strong>FrankenKit</strong> — Independent ESM-only React 19 + Vite 8 Framework (v0.1.0
-            pre-beta)
+            <strong style={{ color: 'var(--fk-sky-900)' }}>FrankenKit</strong> — Independent
+            ESM-only React 19 + Vite 8 Framework (v0.1.0 pre-beta)
           </span>
         </div>
         <div className="fk-footer-links">

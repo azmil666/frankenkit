@@ -1,50 +1,154 @@
 :root {
-  /* Sophisticated Blue & Green Frutiger Aero Palette */
-  --fk-ocean-950: #031830;
-  --fk-ocean-900: #071d38;
-  --fk-ocean-800: #05264a;
-  --fk-ocean-700: #075b9a;
+  /* ========================================================================
+     FrankenKit Frutiger Aero Design System — Core Tokens (Milestone 2)
+     Bright, sunlit sky-to-meadow palette with authentic Aero glass chrome
+     and crisp opaque working surfaces.
+     ======================================================================== */
+
+  /* Sky & Atmosphere */
+  --fk-sky-900: #033560;
+  --fk-sky-800: #05528a;
+  --fk-sky-700: #0277bd;
+  --fk-sky-600: #0288d1;
+  --fk-sky-500: #0ea5e9;
+  --fk-sky-400: #38bdf8;
+  --fk-sky-300: #7dd3fc;
+  --fk-sky-200: #bae6fd;
+  --fk-sky-100: #dcf5ff;
+  --fk-sky-50: #eefaff;
+
+  /* Luminous Aqua & Crystal Water */
+  --fk-aqua-500: #06b6d4;
+  --fk-aqua-400: #22d3ee;
+  --fk-aqua-300: #99f1ff;
+  --fk-aqua-100: #d8fbff;
+
+  /* Nature: Sunlit Meadow & Fresh Lime */
+  --fk-meadow-700: #047857;
+  --fk-meadow-600: #059669;
+  --fk-meadow-500: #16a34a;
+  --fk-lime-600: #4d9e18;
+  --fk-lime-500: #78c81e;
+  --fk-lime-400: #a3e635;
+  --fk-lime-200: #dcf99b;
+  --fk-dew-100: #f0fde4;
+
+  /* Warm Sunlight Specular Tint */
+  --fk-sun-100: rgba(255, 250, 224, 0.85);
+  --fk-sun-glow: rgba(255, 245, 196, 0.52);
+
+  /* Deep Crystal Ocean (Code Blocks & High-Contrast SSR Band) */
+  --fk-ocean-950: #031932;
+  --fk-ocean-900: #052244;
+  --fk-ocean-800: #073866;
+  --fk-ocean-700: #0a5894;
   --fk-ocean-600: #087ac1;
-  --fk-sky-500: #1ca7e8;
-  --fk-sky-400: #43d5e9;
-  --fk-aqua-300: #b8edfa;
-  --fk-sky-100: #d9f3fc;
-  --fk-sky-50: #eef9fe;
 
-  /* Restrained Emerald & Fresh Lime Accents */
-  --fk-emerald-500: #18a879;
-  --fk-emerald-600: #11865f;
-  --fk-lime-400: #9acd45;
+  /* Backward-compatible accent aliases */
+  --fk-emerald-500: var(--fk-meadow-600);
+  --fk-emerald-600: var(--fk-meadow-700);
 
-  /* High-Contrast Reading & UI Surfaces */
-  --fk-ink-950: #071d38;
-  --fk-ink-800: #163a5f;
-  --fk-ink-600: #35587a;
-  --fk-ink-500: #527394;
+  /* High-Contrast Ink Tokens (WCAG AA/AAA verified on white/mist) */
+  --fk-ink-950: #06213b;
+  --fk-ink-800: #153e63;
+  --fk-ink-600: #2b5980;
+  --fk-ink-500: #477194;
+  --fk-ink-on-dark: #f0faff;
+  --fk-ink-on-dark-muted: #c8ebff;
+
+  /* Opaque Reading & Working Surfaces */
   --fk-surface-white: #ffffff;
-  --fk-surface-aqua: rgba(217, 243, 252, 0.72);
-  --fk-surface-ice: rgba(244, 251, 255, 0.88);
+  --fk-surface-pearl: #f6fcff;
+  --fk-surface-ice: #ebf8ff;
+  --fk-surface-aqua: rgba(224, 246, 255, 0.82);
 
-  /* Selective Glass & Specular Borders */
+  /* Authentic Windows Vista / 7 Aero Glass Materials */
+  --fk-aero-chrome-bg: linear-gradient(
+    180deg,
+    rgba(244, 252, 255, 0.88) 0%,
+    rgba(206, 241, 255, 0.74) 48%,
+    rgba(174, 229, 252, 0.78) 52%,
+    rgba(218, 246, 255, 0.86) 100%
+  );
+  --fk-aero-titlebar-bg: linear-gradient(
+    180deg,
+    rgba(242, 251, 255, 0.94) 0%,
+    rgba(196, 236, 255, 0.84) 49%,
+    rgba(166, 224, 250, 0.86) 51%,
+    rgba(210, 242, 255, 0.92) 100%
+  );
+  --fk-aero-panel-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(239, 250, 255, 0.9) 100%
+  );
+  --fk-aero-dark-glass-bg: linear-gradient(
+    180deg,
+    rgba(26, 128, 194, 0.44) 0%,
+    rgba(6, 48, 88, 0.78) 50%,
+    rgba(4, 33, 66, 0.88) 100%
+  );
+
+  /* Double-Rim Aero Borders (Crisp Outer Hairline + Bright Inner Specular Rim) */
+  --fk-aero-border-outer: rgba(5, 92, 152, 0.34);
+  --fk-aero-border-soft: rgba(8, 122, 193, 0.22);
+  --fk-aero-border-dark: rgba(186, 236, 255, 0.44);
+  --fk-aero-rim-inner:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 0 0 1px rgba(255, 255, 255, 0.56);
+  --fk-aero-rim-inner-dark:
+    inset 0 1px 0 rgba(214, 246, 255, 0.62), inset 0 0 0 1px rgba(153, 241, 255, 0.22);
+
+  /* Legacy glass aliases preserved for compatibility during M2 -> M3 transition */
   --fk-glass-nav: rgba(5, 38, 74, 0.82);
   --fk-glass-dark: rgba(7, 29, 56, 0.74);
-  --fk-glass-border-light: rgba(8, 122, 193, 0.22);
-  --fk-glass-border-dark: rgba(184, 237, 250, 0.36);
+  --fk-glass-border-light: var(--fk-aero-border-soft);
+  --fk-glass-border-dark: var(--fk-aero-border-dark);
 
   /* Typography */
-  --fk-font-sans: 'Segoe UI', 'Avenir Next', 'Inter', system-ui, -apple-system, sans-serif;
+  --fk-font-sans:
+    'Segoe UI', 'Frutiger', 'Avenir Next', 'Helvetica Neue', system-ui, -apple-system, sans-serif;
   --fk-font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
 
-  /* Motion Curves */
-  --fk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Type Scale */
+  --fk-text-xs: 0.78rem;
+  --fk-text-sm: 0.875rem;
+  --fk-text-base: 1rem;
+  --fk-text-lg: 1.125rem;
+  --fk-text-xl: clamp(1.3rem, 1.8vw, 1.55rem);
+  --fk-text-2xl: clamp(1.75rem, 2.8vw, 2.4rem);
+  --fk-text-display: clamp(2.35rem, 4.3vw, 3.65rem);
 
-  /* Radii & Shadows */
-  --fk-radius-sm: 10px;
+  /* Motion Primitives */
+  --fk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --fk-ease-aero: cubic-bezier(0.16, 1, 0.3, 1);
+  --fk-ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
+  --fk-dur-fast: 140ms;
+  --fk-dur-med: 240ms;
+  --fk-dur-slow: 420ms;
+
+  /* Radii */
+  --fk-radius-xs: 8px;
+  --fk-radius-sm: 12px;
   --fk-radius-md: 16px;
-  --fk-radius-lg: 24px;
+  --fk-radius-lg: 22px;
+  --fk-radius-xl: 28px;
   --fk-radius-pill: 9999px;
-  --fk-shadow-glass:
-    0 18px 42px -18px rgba(5, 38, 74, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+
+  /* Elevation & Specular Depth */
+  --fk-shadow-aero-window:
+    0 22px 48px -18px rgba(4, 42, 82, 0.28), 0 6px 16px -6px rgba(2, 132, 199, 0.16),
+    var(--fk-aero-rim-inner);
+  --fk-shadow-aero-card:
+    0 14px 32px -18px rgba(4, 42, 82, 0.2), 0 2px 6px -2px rgba(2, 132, 199, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --fk-shadow-aero-control:
+    0 8px 18px -8px rgba(2, 102, 165, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(3, 84, 138, 0.28);
+  --fk-shadow-aero-meadow:
+    0 8px 18px -8px rgba(22, 132, 42, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(20, 92, 24, 0.28);
+  --fk-shadow-glass: var(--fk-shadow-aero-card);
   --fk-shadow-hero-glass:
-    0 28px 70px -20px rgba(3, 24, 48, 0.65), inset 0 1px 0 rgba(184, 237, 250, 0.44);
+    0 28px 64px -20px rgba(3, 35, 70, 0.46), 0 8px 20px -8px rgba(14, 165, 233, 0.24),
+    var(--fk-aero-rim-inner-dark);
 }

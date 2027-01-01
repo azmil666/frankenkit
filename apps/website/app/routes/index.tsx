@@ -1,5 +1,11 @@
 import { useState, type ReactElement } from 'react';
 import { Link } from '@frankenkit/router';
+import {
+  CodeSplitIcon,
+  FormFlowIcon,
+  LayersStackIcon,
+  ShieldLockIcon,
+} from '../../src/components/AeroIcons.js';
 import { BrandMark } from '../../src/components/BrandMark.js';
 import { CodeBlock } from '../../src/components/CodeBlock.js';
 
@@ -126,11 +132,11 @@ export default function HomePage(): ReactElement {
 
   return (
     <>
-      {/* 1. Hero Section */}
+      {/* 1. Sunlit Frutiger Aero Hero Environment */}
       <section className="fk-hero">
         <div className="fk-container fk-hero-grid">
-          <div>
-            <span className="fk-hero-badge">
+          <div className="fk-aero-reveal">
+            <span className="fk-aero-pill">
               <span className="fk-badge-dot" aria-hidden="true" />
               React 19 + Vite 8 + Web Fetch Standards (v0.1.0 pre-beta)
             </span>
@@ -150,53 +156,58 @@ export default function HomePage(): ReactElement {
               </code>
               <button
                 type="button"
-                className="fk-copy-pill"
+                className={`fk-gel-btn fk-gel-btn--sm ${copiedInstall ? 'fk-gel-btn--meadow' : 'fk-gel-btn--sky'}`}
                 data-copied={copiedInstall}
                 onClick={handleCopyInstall}
               >
-                {copiedInstall ? 'Copied!' : 'Copy'}
+                <span>{copiedInstall ? 'Copied!' : 'Copy'}</span>
               </button>
             </div>
 
             <div className="fk-hero-ctas">
-              <Link to="/docs" className="fk-btn fk-btn-lime">
-                Read the Docs
+              <Link to="/docs" className="fk-gel-btn fk-gel-btn--meadow">
+                <span>Read the Docs</span>
               </Link>
-              <Link to="/examples" className="fk-btn fk-btn-glass">
-                Explore Examples
+              <Link to="/examples" className="fk-gel-btn fk-gel-btn--glass">
+                <span>Explore Examples</span>
               </Link>
             </div>
           </div>
 
-          <div className="fk-hero-visual" aria-hidden="true">
+          <div className="fk-hero-visual fk-aero-reveal" aria-hidden="true">
             <div className="fk-hero-orb-stage">
-              <BrandMark size={136} />
+              <BrandMark size={124} />
             </div>
-            <div className="fk-aero-orb">
-              <div className="fk-orb-header">
-                <span>frankenkit.config.ts</span>
+            <div className="fk-aero-window fk-hero-window">
+              <div className="fk-aero-window-bar">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <LayersStackIcon size={15} />
+                  <span>frankenkit.config.ts</span>
+                </span>
                 <span className="fk-orb-dots">
                   <span />
                   <span />
                   <span />
                 </span>
               </div>
-              <div className="fk-orb-stack">
-                <div className="fk-orb-layer">
-                  <strong>@frankenkit/router</strong>
-                  <span>specificity + .frankenkit/types</span>
-                </div>
-                <div className="fk-orb-layer">
-                  <strong>@frankenkit/vite</strong>
-                  <span>AST route-strip + boundaries</span>
-                </div>
-                <div className="fk-orb-layer">
-                  <strong>@frankenkit/server</strong>
-                  <span>Web Fetch + CSRF + middleware</span>
-                </div>
-                <div className="fk-orb-layer">
-                  <strong>@frankenkit/react</strong>
-                  <span>streaming SSR + hydrateFrankenKit</span>
+              <div className="fk-aero-window-body">
+                <div className="fk-orb-stack">
+                  <div className="fk-orb-layer">
+                    <strong>@frankenkit/router</strong>
+                    <span>specificity + .frankenkit/types</span>
+                  </div>
+                  <div className="fk-orb-layer">
+                    <strong>@frankenkit/vite</strong>
+                    <span>AST route-strip + boundaries</span>
+                  </div>
+                  <div className="fk-orb-layer">
+                    <strong>@frankenkit/server</strong>
+                    <span>Web Fetch + CSRF + middleware</span>
+                  </div>
+                  <div className="fk-orb-layer">
+                    <strong>@frankenkit/react</strong>
+                    <span>streaming SSR + hydrateFrankenKit</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -214,7 +225,7 @@ export default function HomePage(): ReactElement {
           </p>
           <div className="fk-ecosystem-ribbon">
             {PACKAGES.map((pkg) => (
-              <div key={pkg.name} className="fk-pkg-chip">
+              <div key={pkg.name} className="fk-aero-panel fk-pkg-chip">
                 <code>{pkg.name}</code>
                 <p>{pkg.desc}</p>
               </div>
@@ -228,7 +239,7 @@ export default function HomePage(): ReactElement {
         <div className="fk-container">
           <h2 className="fk-section-title">Built for Explicit Boundaries and Predictable Builds</h2>
           <div className="fk-cap-layout">
-            <div className="fk-cap-spotlight">
+            <div className="fk-aero-ocean-glass fk-cap-spotlight">
               <h3>Compile-Time Guardrails</h3>
               <p>
                 FrankenKit validates client and server boundaries during Vite transforms instead of
@@ -251,17 +262,9 @@ export default function HomePage(): ReactElement {
             </div>
 
             <div className="fk-cap-list">
-              <div className="fk-cap-row">
-                <div className="fk-cap-num" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+              <div className="fk-aero-panel fk-cap-row">
+                <div className="fk-aero-icon-badge" aria-hidden="true">
+                  <CodeSplitIcon size={19} />
                 </div>
                 <div>
                   <h3>Out-of-Band Route Typegen</h3>
@@ -272,17 +275,9 @@ export default function HomePage(): ReactElement {
                   </p>
                 </div>
               </div>
-              <div className="fk-cap-row">
-                <div className="fk-cap-num" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M4 7h16v10H4V7zm4 4h8"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+              <div className="fk-aero-panel fk-cap-row">
+                <div className="fk-aero-icon-badge fk-aero-icon-badge--aqua" aria-hidden="true">
+                  <FormFlowIcon size={19} />
                 </div>
                 <div>
                   <h3>Native & Enhanced Mutations</h3>
@@ -293,17 +288,9 @@ export default function HomePage(): ReactElement {
                   </p>
                 </div>
               </div>
-              <div className="fk-cap-row">
-                <div className="fk-cap-num" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+              <div className="fk-aero-panel fk-cap-row">
+                <div className="fk-aero-icon-badge fk-aero-icon-badge--meadow" aria-hidden="true">
+                  <ShieldLockIcon size={19} />
                 </div>
                 <div>
                   <h3>Fail-Closed Request Security</h3>
@@ -328,15 +315,29 @@ export default function HomePage(): ReactElement {
               <code>_not-found.tsx</code> boundaries, co-located <code>route.ts</code> APIs, and{' '}
               <code>_middleware.ts</code> chains under <code>app/routes/</code>.
             </p>
-            <Link to="/docs/[slug]" params={{ slug: 'routing' }} className="fk-btn fk-btn-primary">
-              Explore Routing Docs
+            <Link
+              to="/docs/[slug]"
+              params={{ slug: 'routing' }}
+              className="fk-gel-btn fk-gel-btn--sky"
+            >
+              <span>Explore Routing Docs</span>
             </Link>
           </div>
-          <div className="fk-diagram-frame">
-            <img
-              src="/illustrations/routing-diagram.svg"
-              alt="FrankenKit route scanning, typegen, AST route stripping, and client/server split diagram"
-            />
+          <div className="fk-aero-window fk-diagram-frame">
+            <div className="fk-aero-window-bar">
+              <span>Routing &amp; Build Pipeline</span>
+              <span className="fk-orb-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            </div>
+            <div className="fk-aero-window-body">
+              <img
+                src="/illustrations/routing-diagram.svg"
+                alt="FrankenKit route scanning, typegen, AST route stripping, and client/server split diagram"
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -344,10 +345,11 @@ export default function HomePage(): ReactElement {
       {/* 5. Opt-In Streaming SSR */}
       <section className="fk-section fk-section-ocean">
         <div className="fk-container fk-split">
-          <div className="fk-diagram-frame" style={{ background: '#031d3d' }}>
+          <div className="fk-aero-ocean-glass fk-diagram-frame" style={{ padding: '6px' }}>
             <img
               src="/illustrations/ssr-stream-diagram.svg"
               alt="FrankenKit Web Fetch Request to React 19 streaming SSR and hydrateFrankenKit pipeline"
+              style={{ borderRadius: '17px' }}
             />
           </div>
           <div>
@@ -358,8 +360,12 @@ export default function HomePage(): ReactElement {
               <code>hydrateFrankenKit()</code>, and deploy with <code>@frankenkit/node</code> or{' '}
               <code>docker/ssr.Dockerfile</code>.
             </p>
-            <Link to="/docs/[slug]" params={{ slug: 'ssr' }} className="fk-btn fk-btn-lime">
-              Read SSR Guide
+            <Link
+              to="/docs/[slug]"
+              params={{ slug: 'ssr' }}
+              className="fk-gel-btn fk-gel-btn--meadow"
+            >
+              <span>Read SSR Guide</span>
             </Link>
           </div>
         </div>
@@ -392,7 +398,7 @@ export default function HomePage(): ReactElement {
           </div>
 
           {activeTab && (
-            <div key={activeTab.id} className="fk-panel-enter">
+            <div key={activeTab.id} className="fk-aero-reveal">
               <CodeBlock
                 code={activeTab.code}
                 filename={activeTab.filename}
@@ -411,7 +417,7 @@ export default function HomePage(): ReactElement {
               <h2 className="fk-section-title" style={{ color: '#ffffff', marginBottom: '0.4rem' }}>
                 Ready to Build with FrankenKit?
               </h2>
-              <p style={{ margin: 0, color: '#dff2ff', maxWidth: '52ch' }}>
+              <p style={{ margin: 0, color: '#e0f6ff', maxWidth: '52ch' }}>
                 Scaffold an SPA or streaming SSR starter in seconds, or dive straight into the
                 complete developer documentation.
               </p>
@@ -420,16 +426,16 @@ export default function HomePage(): ReactElement {
               <Link
                 to="/docs/[slug]"
                 params={{ slug: 'getting-started' }}
-                className="fk-btn fk-btn-lime"
+                className="fk-gel-btn fk-gel-btn--meadow"
               >
-                Get Started
+                <span>Get Started</span>
               </Link>
               <Link
                 to="/docs/[slug]"
                 params={{ slug: 'architecture' }}
-                className="fk-btn fk-btn-glass"
+                className="fk-gel-btn fk-gel-btn--glass-dark"
               >
-                Architecture Overview
+                <span>Architecture Overview</span>
               </Link>
             </div>
           </div>

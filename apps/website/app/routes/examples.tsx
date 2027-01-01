@@ -4,8 +4,10 @@ import { CodeBlock } from '../../src/components/CodeBlock.js';
 
 export default function ExamplesPage(): ReactElement {
   return (
-    <div className="fk-container" style={{ padding: '3rem 0 4.5rem' }}>
-      <span className="fk-eyebrow">Examples & Compatibility</span>
+    <div className="fk-container fk-aero-reveal" style={{ padding: '3rem 0 4.5rem' }}>
+      <span className="fk-aero-pill" style={{ marginBottom: '0.85rem' }}>
+        Examples &amp; Compatibility
+      </span>
       <h1 className="fk-section-title">Explore FrankenKit Applications</h1>
       <p className="fk-section-desc">
         The repository ships runnable SPA, streaming SSR, Docker, and third-party React ecosystem
@@ -16,21 +18,21 @@ export default function ExamplesPage(): ReactElement {
         className="fk-ecosystem-ribbon"
         style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}
       >
-        <div className="fk-pkg-chip">
+        <div className="fk-aero-panel fk-pkg-chip">
           <code>examples/basic</code>
           <p>
             Client-rendered SPA (<code>ssr: false</code>) demonstrating layouts,{' '}
             <code>virtual:frankenkit/routes</code>, and <code>.frankenkit/types/</code>.
           </p>
         </div>
-        <div className="fk-pkg-chip">
+        <div className="fk-aero-panel fk-pkg-chip">
           <code>examples/ssr</code>
           <p>
             Opt-in streaming SSR (<code>ssr: true</code>) with <code>hydrateFrankenKit()</code>,
             dynamic routes, <code>_not-found.tsx</code>, and boundary modules.
           </p>
         </div>
-        <div className="fk-pkg-chip">
+        <div className="fk-aero-panel fk-pkg-chip">
           <code>compat/</code>
           <p>
             Verified with Zustand, Radix UI Dialog, TanStack Query, React Hook Form, Lucide React,
@@ -39,7 +41,7 @@ export default function ExamplesPage(): ReactElement {
         </div>
       </div>
 
-      <h2 style={{ marginTop: '2.5rem', color: 'var(--fk-ocean-900)' }}>Run Examples Locally</h2>
+      <h2 style={{ marginTop: '2.5rem', color: 'var(--fk-sky-900)' }}>Run Examples Locally</h2>
       <CodeBlock
         filename="terminal"
         language="bash"
@@ -57,12 +59,16 @@ pnpm --filter frankenkit-example-ssr dev`}
         <Link
           to="/docs/[slug]"
           params={{ slug: 'getting-started' }}
-          className="fk-btn fk-btn-primary"
+          className="fk-gel-btn fk-gel-btn--sky"
         >
-          Getting Started Guide
+          <span>Getting Started Guide</span>
         </Link>
-        <Link to="/docs/[slug]" params={{ slug: 'deployment' }} className="fk-btn fk-btn-light">
-          Docker & Node Deployment
+        <Link
+          to="/docs/[slug]"
+          params={{ slug: 'deployment' }}
+          className="fk-gel-btn fk-gel-btn--pearl"
+        >
+          <span>Docker &amp; Node Deployment</span>
         </Link>
       </div>
     </div>

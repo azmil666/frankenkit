@@ -1,4 +1,5 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
+import { TerminalIcon } from './AeroIcons.js';
 
 export interface CodeBlockProps {
   readonly code: string;
@@ -60,16 +61,19 @@ export function CodeBlock({ code, filename, language = 'ts' }: CodeBlockProps): 
   return (
     <div className="fk-code-card">
       <div className="fk-code-header">
-        <span>{filename ?? language}</span>
+        <span className="fk-code-title">
+          <TerminalIcon size={14} />
+          <span>{filename ?? language}</span>
+        </span>
         <button
           type="button"
-          className="fk-copy-pill"
+          className={`fk-gel-btn fk-gel-btn--sm ${copied ? 'fk-gel-btn--meadow' : 'fk-gel-btn--sky'}`}
           data-copied={copied}
           aria-live="polite"
           onClick={handleCopy}
           aria-label={`Copy ${filename ?? language} code`}
         >
-          {copied ? 'Copied!' : 'Copy'}
+          <span>{copied ? 'Copied!' : 'Copy'}</span>
         </button>
       </div>
       <pre className="fk-code-pre">

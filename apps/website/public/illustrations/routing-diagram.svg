@@ -1,39 +1,111 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 264" fill="none">
   <defs>
-    <linearGradient id="rt-bg" x1="0" y1="0" x2="640" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f0f9ff" />
-      <stop offset="100%" stop-color="#e0f7ff" />
+    <linearGradient id="rt-bg" x1="0" y1="0" x2="680" y2="264" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e3f7ff" />
+      <stop offset="52%" stop-color="#f3fbff" />
+      <stop offset="100%" stop-color="#dcf9eb" />
     </linearGradient>
-    <linearGradient id="rt-pill" x1="0" y1="0" x2="1" y2="1">
+    <radialGradient id="rt-sun" cx="84%" cy="14%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92" />
+      <stop offset="55%" stop-color="#bae6fd" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#bae6fd" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="rt-titlebar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e6f7ff" />
+      <stop offset="50%" stop-color="#bce7ff" />
+      <stop offset="52%" stop-color="#9ad9fb" />
+      <stop offset="100%" stop-color="#cceeff" />
+    </linearGradient>
+    <linearGradient id="rt-sky-gel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#52ceff" />
+      <stop offset="49%" stop-color="#0ea5e9" />
+      <stop offset="51%" stop-color="#0277bd" />
+      <stop offset="100%" stop-color="#0a99da" />
+    </linearGradient>
+    <linearGradient id="rt-meadow-gel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#cdf873" />
+      <stop offset="49%" stop-color="#65c41f" />
+      <stop offset="51%" stop-color="#15803d" />
+      <stop offset="100%" stop-color="#16a34a" />
+    </linearGradient>
+    <linearGradient id="rt-gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.06" />
+    </linearGradient>
+    <linearGradient id="rt-arrow-sky" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0277bd" />
+    </linearGradient>
+    <linearGradient id="rt-arrow-meadow" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#0ea5e9" />
-      <stop offset="100%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#16a34a" />
     </linearGradient>
-    <linearGradient id="rt-lime" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#84cc16" />
-      <stop offset="100%" stop-color="#10b981" />
-    </linearGradient>
+    <filter id="rt-shadow" x="-8%" y="-10%" width="116%" height="126%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#033560" flood-opacity="0.16" />
+    </filter>
   </defs>
-  <rect width="640" height="240" rx="22" fill="url(#rt-bg)" stroke="#bae6fd" stroke-width="1.5" />
-  <rect x="28" y="34" width="164" height="172" rx="16" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5" />
-  <text x="46" y="64" fill="#0369a1" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700">app/routes/</text>
-  <text x="46" y="92" fill="#0f2942" font-family="ui-monospace, Menlo, monospace" font-size="12">_layout.tsx</text>
-  <text x="46" y="116" fill="#0f2942" font-family="ui-monospace, Menlo, monospace" font-size="12">index.tsx</text>
-  <text x="46" y="140" fill="#0f2942" font-family="ui-monospace, Menlo, monospace" font-size="12">users/[id].tsx</text>
-  <text x="46" y="164" fill="#047857" font-family="ui-monospace, Menlo, monospace" font-size="12">api/route.ts</text>
-  <text x="46" y="188" fill="#047857" font-family="ui-monospace, Menlo, monospace" font-size="12">_middleware.ts</text>
-  <path d="M196 120H244" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" />
-  <polygon points="242,114 254,120 242,126" fill="#0284c7" />
-  <rect x="256" y="52" width="154" height="136" rx="16" fill="url(#rt-pill)" />
-  <text x="278" y="94" fill="#e0f2fe" font-family="system-ui, sans-serif" font-size="12" font-weight="600">frankenkit typegen</text>
-  <text x="278" y="120" fill="#ffffff" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Specificity</text>
-  <text x="278" y="140" fill="#ffffff" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Matcher +</text>
-  <text x="278" y="160" fill="#bef264" font-family="ui-monospace, Menlo, monospace" font-size="12">AST Route Strip</text>
-  <path d="M414 120H460" stroke="#059669" stroke-width="2.5" stroke-linecap="round" />
-  <polygon points="458,114 470,120 458,126" fill="#059669" />
-  <rect x="462" y="34" width="154" height="76" rx="14" fill="#ffffff" stroke="#38bdf8" stroke-width="1.5" />
-  <text x="476" y="62" fill="#0369a1" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Client Bundle</text>
-  <text x="476" y="84" fill="#334155" font-family="ui-monospace, Menlo, monospace" font-size="10.2">virtual:frankenkit/routes</text>
-  <rect x="462" y="130" width="154" height="76" rx="14" fill="url(#rt-lime)" />
-  <text x="476" y="158" fill="#ffffff" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Server Runtime</text>
-  <text x="476" y="180" fill="#ecfccb" font-family="ui-monospace, Menlo, monospace" font-size="10.5">loader / action / API</text>
+
+  <!-- Sunlit Aero canvas -->
+  <rect width="680" height="264" rx="22" fill="url(#rt-bg)" />
+  <rect width="680" height="264" rx="22" fill="url(#rt-sun)" />
+  <rect x="0.75" y="0.75" width="678.5" height="262.5" rx="21.25" stroke="#8ad4f5" stroke-width="1.5" />
+
+  <!-- Left: Framed Aero Window (app/routes/) -->
+  <g filter="url(#rt-shadow)">
+    <rect x="26" y="34" width="180" height="196" rx="16" fill="#ffffff" stroke="#5db4e2" stroke-width="1.4" />
+    <path d="M27.4 50C27.4 41.9 33.9 35.4 42 35.4H190C198.1 35.4 204.6 41.9 204.6 50V66H27.4V50Z" fill="url(#rt-titlebar)" />
+    <line x1="27.4" y1="66" x2="204.6" y2="66" stroke="#8bcff2" stroke-width="1" />
+    <circle cx="43" cy="51" r="4.5" fill="#0ea5e9" stroke="#ffffff" stroke-width="1" />
+    <circle cx="57" cy="51" r="4.5" fill="#78c81e" stroke="#ffffff" stroke-width="1" />
+    <text x="70" y="55" fill="#033560" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">app/routes/</text>
+
+    <text x="42" y="92" fill="#06213b" font-family="ui-monospace, Menlo, monospace" font-size="12">_layout.tsx</text>
+    <text x="42" y="116" fill="#06213b" font-family="ui-monospace, Menlo, monospace" font-size="12">index.tsx</text>
+    <text x="42" y="140" fill="#06213b" font-family="ui-monospace, Menlo, monospace" font-size="12">users/[id].tsx</text>
+    <rect x="36" y="152" width="158" height="24" rx="7" fill="#ecfdf5" />
+    <text x="42" y="168" fill="#047857" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="600">api/route.ts</text>
+    <rect x="36" y="182" width="158" height="24" rx="7" fill="#ecfdf5" />
+    <text x="42" y="198" fill="#047857" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="600">_middleware.ts</text>
+  </g>
+
+  <!-- Connector 1 -->
+  <path d="M210 132H250" stroke="url(#rt-arrow-sky)" stroke-width="3.5" stroke-linecap="round" />
+  <polygon points="248,125 262,132 248,139" fill="#0277bd" />
+
+  <!-- Center: Glossy Sky-Blue Gel Core -->
+  <g filter="url(#rt-shadow)">
+    <rect x="266" y="54" width="166" height="156" rx="18" fill="url(#rt-sky-gel)" stroke="#035c96" stroke-width="1.3" />
+    <path d="M270 70C270 61.5 276.8 56 285 56H413C421.2 56 428 61.5 428 70V118C388 134 310 134 270 118V70Z" fill="url(#rt-gloss)" />
+    <rect x="267.5" y="55.5" width="163" height="153" rx="16.5" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1" />
+    <text x="284" y="96" fill="#e6f7ff" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700">frankenkit typegen</text>
+    <text x="284" y="126" fill="#ffffff" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="750">Specificity</text>
+    <text x="284" y="147" fill="#ffffff" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="750">Matcher +</text>
+    <rect x="282" y="160" width="132" height="26" rx="13" fill="#033560" fill-opacity="0.45" stroke="#b8eeff" stroke-opacity="0.55" />
+    <text x="294" y="177" fill="#dcf99b" font-family="ui-monospace, Menlo, monospace" font-size="11.5" font-weight="700">AST Route Strip</text>
+  </g>
+
+  <!-- Split Connectors 2 -->
+  <path d="M436 112C456 112 456 80 476 80" stroke="url(#rt-arrow-sky)" stroke-width="3" stroke-linecap="round" />
+  <polygon points="474,74 486,80 474,86" fill="#0277bd" />
+  <path d="M436 152C456 152 456 184 476 184" stroke="url(#rt-arrow-meadow)" stroke-width="3" stroke-linecap="round" />
+  <polygon points="474,178 486,184 474,190" fill="#16a34a" />
+
+  <!-- Right Top: Client Bundle (Pearl Glass) -->
+  <g filter="url(#rt-shadow)">
+    <rect x="490" y="34" width="164" height="88" rx="16" fill="#ffffff" stroke="#38bdf8" stroke-width="1.5" />
+    <path d="M492 48C492 41.4 497.4 36 504 36H640C646.6 36 652 41.4 652 48V64H492V48Z" fill="#e6f7ff" />
+    <text x="502" y="55" fill="#0277bd" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="750">Client Bundle</text>
+    <text x="502" y="86" fill="#153e63" font-family="ui-monospace, Menlo, monospace" font-size="9.5" font-weight="600">virtual:frankenkit/routes</text>
+    <text x="502" y="106" fill="#477194" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5">Loaders &amp; actions stripped</text>
+  </g>
+
+  <!-- Right Bottom: Server Runtime (Glossy Meadow Gel) -->
+  <g filter="url(#rt-shadow)">
+    <rect x="490" y="142" width="164" height="88" rx="16" fill="url(#rt-meadow-gel)" stroke="#14532d" stroke-opacity="0.65" stroke-width="1.3" />
+    <path d="M493 156C493 149.4 498.4 144 505 144H639C645.6 144 651 149.4 651 156V180C615 190 529 190 493 180V156Z" fill="url(#rt-gloss)" />
+    <rect x="491.5" y="143.5" width="161" height="85" rx="14.5" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1" />
+    <text x="506" y="172" fill="#052e16" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="750">Server Runtime</text>
+    <text x="506" y="198" fill="#ffffff" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700">loader / action / API</text>
+    <text x="506" y="216" fill="#ecfccb" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5">Full Web Fetch execution</text>
+  </g>
 </svg>

@@ -11,7 +11,7 @@ export function Navbar(): ReactElement {
   return (
     <header className="fk-nav-wrap">
       <div className="fk-container">
-        <nav className="fk-nav" aria-label="Primary">
+        <nav className="fk-nav fk-aero-chrome" aria-label="Primary">
           <Link
             to="/"
             className="fk-brand-link"
@@ -57,7 +57,7 @@ export function Navbar(): ReactElement {
             <Link
               to="/docs/[slug]"
               params={{ slug: 'getting-started' }}
-              className="fk-btn fk-btn-primary fk-btn-sm"
+              className="fk-gel-btn fk-gel-btn--sky fk-gel-btn--sm"
             >
               Get Started
             </Link>
@@ -77,14 +77,14 @@ export function Navbar(): ReactElement {
               <path
                 d={menuOpen ? 'M6 6l12 12M18 6L6 18' : 'M4 7h16M4 12h16M4 17h16'}
                 stroke="currentColor"
-                strokeWidth="2.2"
+                strokeWidth="2.1"
                 strokeLinecap="round"
               />
             </svg>
           </button>
         </nav>
 
-        <div id="fk-mobile-nav" className="fk-mobile-drawer" data-open={menuOpen}>
+        <div id="fk-mobile-nav" className="fk-mobile-drawer fk-aero-chrome" data-open={menuOpen}>
           <Link
             to="/"
             className="fk-nav-link"
@@ -123,7 +123,7 @@ export function Navbar(): ReactElement {
           <Link
             to="/docs/[slug]"
             params={{ slug: 'getting-started' }}
-            className="fk-btn fk-btn-primary fk-btn-sm"
+            className="fk-gel-btn fk-gel-btn--sky fk-gel-btn--sm"
             onClick={() => {
               setMenuOpen(false);
             }}
