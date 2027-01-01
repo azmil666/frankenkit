@@ -391,6 +391,8 @@ export async function packAndInspect(tarballsDir, expectedVersion) {
       .filter(Boolean);
 
     assert(entries.includes('package/package.json'), `${pkg.name}: missing package/package.json`);
+    assert(entries.includes('package/README.md'), `${pkg.name}: missing package/README.md`);
+    assert(entries.includes('package/LICENSE'), `${pkg.name}: missing package/LICENSE`);
     assert(
       entries.some((e) => e.startsWith('package/dist/') && e.endsWith('.js')),
       `${pkg.name}: missing compiled .js in package/dist/`,

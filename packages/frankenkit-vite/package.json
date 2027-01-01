@@ -27,7 +27,9 @@
   },
   "files": [
     "dist",
-    "client.d.ts"
+    "client.d.ts",
+    "README.md",
+    "LICENSE"
   ],
   "sideEffects": false,
   "dependencies": {
