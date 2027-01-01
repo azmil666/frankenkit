@@ -174,7 +174,7 @@ export default function HomePage(): ReactElement {
             </div>
           </div>
 
-          <div className="fk-hero-visual fk-aero-reveal" aria-hidden="true">
+          <div className="fk-hero-visual fk-aero-reveal-delay" aria-hidden="true">
             <div className="fk-hero-orb-stage">
               <BrandMark size={124} />
             </div>
