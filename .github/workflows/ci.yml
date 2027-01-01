@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Typecheck, Build, Lint & Test (${{ matrix.os }}, Node ${{ matrix.node-version }})
@@ -17,8 +20,6 @@ jobs:
             node-version: 22
           - os: ubuntu-latest
             node-version: 24
-          - os: windows-latest
-            node-version: 22
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,10 +55,73 @@ jobs:
         run: pnpm lint
 
       - name: Run unit tests
+        env:
+          CI: 'true'
         run: pnpm test
 
       - name: Install and verify third-party React compatibility fixture
         run: pnpm --dir compat install --frozen-lockfile --ignore-workspace && node compat/setup.mjs && pnpm --dir compat typegen && pnpm --dir compat exec tsc --noEmit && pnpm test:compat
+
+  windows:
+    name: Windows Unit & Cross-Platform Tests (Node 22)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Run targeted Windows-sensitive Vite tests
+        env:
+          CI: 'true'
+        run: pnpm exec vitest run packages/frankenkit-vite/src/docs-snippets.test.ts packages/frankenkit-vite/src/ssr-build.test.ts
+
+      - name: Run full unit test suite
+        env:
+          CI: 'true'
+        run: pnpm test
+
+  packaging:
+    name: Package Tarballs & npm Consumer (Node 22)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Verify package tarballs and standalone pnpm consumers
+        run: pnpm verify:packages
+
+      - name: Verify local npm registry consumer simulation
+        run: pnpm verify:npm-consumer
 
   e2e:
     name: Browser E2E (Node 22)

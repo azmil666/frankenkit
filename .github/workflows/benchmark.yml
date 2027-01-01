@@ -12,6 +12,9 @@ on:
           - 'false'
           - 'true'
 
+permissions:
+  contents: read
+
 jobs:
   benchmark:
     name: Performance Benchmark Suite (Ubuntu, Node 22)
