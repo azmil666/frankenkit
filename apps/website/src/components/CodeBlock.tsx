@@ -65,6 +65,7 @@ export function CodeBlock({ code, filename, language = 'ts' }: CodeBlockProps): 
           type="button"
           className="fk-copy-pill"
           data-copied={copied}
+          aria-live="polite"
           onClick={handleCopy}
           aria-label={`Copy ${filename ?? language} code`}
         >

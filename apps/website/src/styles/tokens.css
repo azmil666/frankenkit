@@ -35,6 +35,9 @@
   --fk-font-sans: 'Segoe UI', 'Avenir Next', 'Inter', system-ui, -apple-system, sans-serif;
   --fk-font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
 
+  /* Motion Curves */
+  --fk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
   /* Radii & Shadows */
   --fk-radius-sm: 10px;
   --fk-radius-md: 16px;

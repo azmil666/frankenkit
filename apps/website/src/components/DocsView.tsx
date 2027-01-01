@@ -101,7 +101,10 @@ export function DocsView({ slug }: DocsViewProps): ReactElement {
                           setDrawerOpen(false);
                         }}
                       >
-                        {page.title}
+                        {page.slug === activePage.slug && (
+                          <span className="fk-docs-active-dot" aria-hidden="true" />
+                        )}
+                        <span>{page.title}</span>
                       </Link>
                     </li>
                   ))}
@@ -117,7 +120,7 @@ export function DocsView({ slug }: DocsViewProps): ReactElement {
           )}
         </aside>
 
-        <article className="fk-docs-article">
+        <article key={activePage.slug} className="fk-docs-article fk-panel-enter">
           <nav className="fk-breadcrumbs" aria-label="Breadcrumb">
             <Link to="/">Home</Link>
             <span aria-hidden="true">/</span>

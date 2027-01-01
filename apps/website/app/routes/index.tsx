@@ -169,11 +169,8 @@ export default function HomePage(): ReactElement {
           </div>
 
           <div className="fk-hero-visual" aria-hidden="true">
-            <div className="fk-bubble fk-bubble-a" />
-            <div className="fk-bubble fk-bubble-b" />
-            <div className="fk-bubble fk-bubble-c" />
             <div className="fk-hero-orb-stage">
-              <BrandMark size={104} />
+              <BrandMark size={136} />
             </div>
             <div className="fk-aero-orb">
               <div className="fk-orb-header">
@@ -210,7 +207,6 @@ export default function HomePage(): ReactElement {
       {/* 2. Framework Introduction & 8-Package Ecosystem */}
       <section className="fk-section fk-section-soft">
         <div className="fk-container">
-          <span className="fk-eyebrow">Modular by Design</span>
           <h2 className="fk-section-title">Eight Focused Packages. Zero Hidden Magic.</h2>
           <p className="fk-section-desc">
             Start with a clean client-side SPA and opt into streaming SSR, server loaders, enhanced
@@ -230,7 +226,6 @@ export default function HomePage(): ReactElement {
       {/* 3. Core Capabilities (Asymmetric Composition) */}
       <section className="fk-section">
         <div className="fk-container">
-          <span className="fk-eyebrow">Core Capabilities</span>
           <h2 className="fk-section-title">Built for Explicit Boundaries and Predictable Builds</h2>
           <div className="fk-cap-layout">
             <div className="fk-cap-spotlight">
@@ -257,7 +252,17 @@ export default function HomePage(): ReactElement {
 
             <div className="fk-cap-list">
               <div className="fk-cap-row">
-                <div className="fk-cap-num">01</div>
+                <div className="fk-cap-num" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
                 <div>
                   <h3>Out-of-Band Route Typegen</h3>
                   <p>
@@ -268,7 +273,17 @@ export default function HomePage(): ReactElement {
                 </div>
               </div>
               <div className="fk-cap-row">
-                <div className="fk-cap-num">02</div>
+                <div className="fk-cap-num" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M4 7h16v10H4V7zm4 4h8"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
                 <div>
                   <h3>Native & Enhanced Mutations</h3>
                   <p>
@@ -279,7 +294,17 @@ export default function HomePage(): ReactElement {
                 </div>
               </div>
               <div className="fk-cap-row">
-                <div className="fk-cap-num">03</div>
+                <div className="fk-cap-num" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
                 <div>
                   <h3>Fail-Closed Request Security</h3>
                   <p>
@@ -297,7 +322,6 @@ export default function HomePage(): ReactElement {
       <section className="fk-section fk-section-soft">
         <div className="fk-container fk-split">
           <div>
-            <span className="fk-eyebrow">Routing & Structure</span>
             <h2 className="fk-section-title">Deterministic File-Based Routing</h2>
             <p className="fk-section-desc">
               Organize pages, nested <code>_layout.tsx</code> shells, <code>_error.tsx</code> /{' '}
@@ -327,7 +351,6 @@ export default function HomePage(): ReactElement {
             />
           </div>
           <div>
-            <span className="fk-eyebrow">Opt-In Streaming SSR</span>
             <h2 className="fk-section-title">React 19 Streams on Web Fetch Standards</h2>
             <p className="fk-section-desc">
               Flip <code>ssr: true</code> in <code>frankenkit.config.ts</code> to run parallel
@@ -345,7 +368,6 @@ export default function HomePage(): ReactElement {
       {/* 6. Developer Experience & Code Showcase */}
       <section className="fk-section">
         <div className="fk-container">
-          <span className="fk-eyebrow">Developer Experience</span>
           <h2 className="fk-section-title">Real FrankenKit Modules, Clean TypeScript</h2>
           <p className="fk-section-desc">
             Inspect how routes, API endpoints, middleware locals, and configuration fit together in
@@ -370,11 +392,13 @@ export default function HomePage(): ReactElement {
           </div>
 
           {activeTab && (
-            <CodeBlock
-              code={activeTab.code}
-              filename={activeTab.filename}
-              language={activeTab.language}
-            />
+            <div key={activeTab.id} className="fk-panel-enter">
+              <CodeBlock
+                code={activeTab.code}
+                filename={activeTab.filename}
+                language={activeTab.language}
+              />
+            </div>
           )}
         </div>
       </section>

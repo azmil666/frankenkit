@@ -281,9 +281,11 @@ export default function NotFoundPage(): ReactElement {
 
 function renderRootLayoutTsx(): string {
   return `import type { ReactElement } from 'react';
-import { Link, Outlet } from '@frankenkit/router';
+import { Link, Outlet, useLocation } from '@frankenkit/router';
 
 export default function RootLayout(): ReactElement {
+  const location = useLocation();
+
   return (
     <div className="fk-shell">
       <header className="fk-header">
@@ -293,10 +295,18 @@ export default function RootLayout(): ReactElement {
             <span>FrankenKit</span>
           </Link>
           <div className="fk-nav-links">
-            <Link to="/" className="fk-nav-link">
+            <Link
+              to="/"
+              className="fk-nav-link"
+              aria-current={location.pathname === '/' ? 'page' : undefined}
+            >
               Home
             </Link>
-            <Link to="/about" className="fk-nav-link">
+            <Link
+              to="/about"
+              className="fk-nav-link"
+              aria-current={location.pathname === '/about' ? 'page' : undefined}
+            >
               About
             </Link>
           </div>
@@ -423,20 +433,47 @@ import type { Route } from './+types/about';
 export default function AboutPage(): ReactElement {
   const destination: Route.Destination = '/about';
   return (
-    <section className="fk-panel fk-panel-ice fk-stack" data-route={destination}>
-      <span className="fk-pill">File-Based Route</span>
-      <h1>About</h1>
-      <p>
-        Type-safe client routing with automatic <code>.frankenkit/types/</code> generation. Add
-        dynamic segments like <code>app/routes/users/[id].tsx</code> or co-located{' '}
-        <code>loader</code> and <code>action</code> exports as your app grows.
-      </p>
-      <div>
-        <Link to="/" className="fk-btn fk-btn-primary">
-          Back to Home
-        </Link>
-      </div>
-    </section>
+    <div className="fk-stack" data-route={destination}>
+      <section className="fk-panel fk-panel-aqua">
+        <h1>About</h1>
+        <p className="fk-muted">
+          Type-safe client routing with automatic <code>.frankenkit/types/</code> generation. Add
+          dynamic segments like <code>app/routes/users/[id].tsx</code> or co-located{' '}
+          <code>loader</code> and <code>action</code> exports as your app grows.
+        </p>
+        <div className="fk-actions">
+          <Link to="/" className="fk-btn fk-btn-primary">
+            Back to Home
+          </Link>
+          <a
+            href="https://github.com/azmil666/frankenkit"
+            target="_blank"
+            rel="noreferrer"
+            className="fk-btn fk-btn-glass"
+          >
+            Read Documentation
+          </a>
+        </div>
+      </section>
+
+      <section className="fk-panel fk-panel-tech">
+        <h2>Route Conventions</h2>
+        <div className="fk-files">
+          <div>
+            <code>app/routes/users/[id].tsx</code>
+            <span>Dynamic URL parameter route</span>
+          </div>
+          <div>
+            <code>app/routes/_not-found.tsx</code>
+            <span>Nearest-ancestor 404 boundary</span>
+          </div>
+          <div>
+            <code>app/routes/api/route.ts</code>
+            <span>Server API endpoint (requires ssr: true)</span>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 `;
@@ -479,6 +516,16 @@ function renderIndexCss(): string {
 body {
   margin: 0;
   min-height: 100vh;
+}
+
+::selection {
+  background: var(--fk-ice);
+  color: var(--fk-ocean);
+}
+
+h1,
+h2 {
+  text-wrap: balance;
 }
 
 code {
@@ -537,9 +584,11 @@ code {
   transition: background-color 150ms ease;
 }
 
-.fk-nav-link:hover {
+.fk-nav-link:hover,
+.fk-nav-link[aria-current='page'] {
   background: rgba(67, 213, 233, 0.24);
   color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .fk-stack {
@@ -564,12 +613,14 @@ code {
 }
 
 .fk-hero-orb-wrap {
+  position: relative;
   display: grid;
   place-items: center;
-  padding: 0.85rem;
+  padding: 0.95rem;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(67, 213, 233, 0.32) 0%, rgba(24, 168, 121, 0.14) 55%, transparent 72%);
-  animation: fk-orb-float 7s ease-in-out infinite;
+  box-shadow: inset 0 0 0 1px rgba(184, 237, 250, 0.22);
+  animation: fk-orb-float 7.5s ease-in-out infinite;
 }
 
 .fk-hero h1 {
