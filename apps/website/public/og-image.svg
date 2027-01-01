@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="og-sky" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#031d3d" />
+      <stop offset="45%" stop-color="#064e89" />
+      <stop offset="100%" stop-color="#0ea5e9" />
+    </linearGradient>
+    <radialGradient id="og-glow-1" cx="0.78" cy="0.32" r="0.45">
+      <stop offset="0%" stop-color="#67e8f9" stop-opacity="0.65" />
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#031d3d" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="og-glow-2" cx="0.22" cy="0.82" r="0.4">
+      <stop offset="0%" stop-color="#84cc16" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#031d3d" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="og-panel" x1="80" y1="90" x2="1120" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#e0f7ff" stop-opacity="0.08" />
+    </linearGradient>
+    <linearGradient id="og-mark" x1="150" y1="170" x2="270" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#og-sky)" />
+  <rect width="1200" height="630" fill="url(#og-glow-1)" />
+  <rect width="1200" height="630" fill="url(#og-glow-2)" />
+  <circle cx="960" cy="180" r="145" fill="#bae6fd" fill-opacity="0.14" stroke="#e0f2fe" stroke-opacity="0.45" stroke-width="2" />
+  <circle cx="1050" cy="430" r="68" fill="#a3e635" fill-opacity="0.18" stroke="#ecfccb" stroke-opacity="0.5" stroke-width="1.5" />
+  <circle cx="830" cy="480" r="34" fill="#67e8f9" fill-opacity="0.25" stroke="#cffafe" stroke-opacity="0.6" stroke-width="1.5" />
+  <rect x="80" y="90" width="1040" height="450" rx="34" fill="url(#og-panel)" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="2" />
+  <rect x="148" y="168" width="112" height="112" rx="30" fill="url(#og-mark)" stroke="#e0f2fe" stroke-opacity="0.8" stroke-width="2.5" />
+  <rect x="172" y="192" width="29" height="29" rx="8" fill="#e0f7ff" />
+  <rect x="207" y="192" width="29" height="29" rx="8" fill="#a3e635" />
+  <rect x="172" y="227" width="64" height="29" rx="8" fill="#38bdf8" />
+  <path d="M194 206H214M204 206V241" stroke="#ffffff" stroke-width="4" stroke-linecap="round" />
+  <circle cx="204" cy="224" r="6" fill="#ffffff" />
+  <text x="148" y="360" fill="#ffffff" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="68" font-weight="700" letter-spacing="-0.03em">FrankenKit</text>
+  <text x="148" y="422" fill="#dbeafe" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="500">Composable React 19 + Vite 8 Framework with Opt-In Streaming SSR</text>
+  <rect x="148" y="458" width="420" height="46" rx="23" fill="#031d3d" fill-opacity="0.65" stroke="#7dd3fc" stroke-opacity="0.6" stroke-width="1.5" />
+  <text x="178" y="488" fill="#a5f3fc" font-family="ui-monospace, Menlo, monospace" font-size="22" font-weight="600">$ npm create frankenkit@latest</text>
+</svg>

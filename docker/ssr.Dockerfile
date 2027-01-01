@@ -20,6 +20,7 @@ COPY packages/frankenkit-vite/package.json packages/frankenkit-vite/package.json
 COPY packages/create-frankenkit/package.json packages/create-frankenkit/package.json
 COPY examples/basic/package.json examples/basic/package.json
 COPY examples/ssr/package.json examples/ssr/package.json
+COPY apps/website/package.json apps/website/package.json
 
 RUN pnpm install --frozen-lockfile
 

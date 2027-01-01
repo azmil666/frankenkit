@@ -167,13 +167,43 @@ export default defineConfig({
 `;
 }
 
+function renderFaviconSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="fk-fav-shell" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="55%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#03396c" />
+    </linearGradient>
+    <linearGradient id="fk-fav-sheen" x1="32" y1="5" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04" />
+    </linearGradient>
+    <linearGradient id="fk-fav-b" x1="32" y1="16" x2="48" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#bef264" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#fk-fav-shell)" />
+  <rect x="5" y="5" width="54" height="54" rx="15" stroke="#bae6fd" stroke-opacity="0.7" stroke-width="1.5" />
+  <path d="M10 18C10 11.373 15.373 6 22 6H42C48.627 6 54 11.373 54 18V23C45 27.5 19 27.5 10 23V18Z" fill="url(#fk-fav-sheen)" />
+  <rect x="16" y="16" width="15" height="15" rx="4.5" fill="#e0f7ff" />
+  <rect x="33" y="16" width="15" height="15" rx="4.5" fill="url(#fk-fav-b)" />
+  <rect x="16" y="33" width="32" height="15" rx="4.5" fill="#38bdf8" />
+  <path d="M27 23.5H37M32 23.5V40" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" />
+  <circle cx="32" cy="31.5" r="3.2" fill="#ffffff" />
+</svg>
+`;
+}
+
 function renderIndexHtml(projectName: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${projectName}</title>
+    <title>${projectName} — FrankenKit</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
     <div id="root"></div>
@@ -231,10 +261,13 @@ import { Link } from '@frankenkit/router';
 
 export default function NotFoundPage(): ReactElement {
   return (
-    <section>
+    <section className="fk-panel fk-not-found">
+      <span className="fk-pill">404</span>
       <h1>404 — Page Not Found</h1>
-      <p>The requested route does not exist.</p>
-      <Link to="/">Return Home</Link>
+      <p>The requested route does not exist in this FrankenKit application.</p>
+      <Link to="/" className="fk-btn fk-btn-primary">
+        Return Home
+      </Link>
     </section>
   );
 }
@@ -247,12 +280,24 @@ import { Link, Outlet } from '@frankenkit/router';
 
 export default function RootLayout(): ReactElement {
   return (
-    <div style={{ fontFamily: 'system-ui, sans-serif', margin: '3rem auto', maxWidth: '42rem' }}>
-      <nav style={{ display: 'flex', gap: '1rem', marginBottom: '2rem' }}>
-        <Link to="/">Home</Link>
-        <Link to="/about">About</Link>
-      </nav>
-      <main>
+    <div className="fk-shell">
+      <header className="fk-header">
+        <nav className="fk-nav" aria-label="Primary">
+          <Link to="/" className="fk-brand">
+            <img src="/favicon.svg" alt="" width={28} height={28} />
+            <span>FrankenKit</span>
+          </Link>
+          <div className="fk-nav-links">
+            <Link to="/" className="fk-nav-link">
+              Home
+            </Link>
+            <Link to="/about" className="fk-nav-link">
+              About
+            </Link>
+          </div>
+        </nav>
+      </header>
+      <main className="fk-main">
         <Outlet />
       </main>
     </div>
@@ -262,16 +307,104 @@ export default function RootLayout(): ReactElement {
 }
 
 function renderIndexRouteTsx(projectName: string): string {
-  return `import type { ReactElement } from 'react';
+  return `import { useState, type ReactElement } from 'react';
+import { Link } from '@frankenkit/router';
 import type { Route } from './+types/index';
 
 export default function HomePage(): ReactElement {
   const destination: Route.Destination = '/';
+  const [count, setCount] = useState(0);
+
   return (
-    <section data-route={destination}>
-      <h1>${projectName}</h1>
-      <p>File-based routing powered by @frankenkit/router and virtual:frankenkit/routes.</p>
-    </section>
+    <div className="fk-stack" data-route={destination}>
+      <section className="fk-hero">
+        <div className="fk-hero-top">
+          <img src="/favicon.svg" alt="FrankenKit logo" width={54} height={54} />
+          <div>
+            <span className="fk-pill">Running on Vite 8 + React 19</span>
+            <h1>${projectName}</h1>
+          </div>
+        </div>
+        <p className="fk-lead">
+          Your FrankenKit application is live. Edit <code>app/routes/index.tsx</code> to customize
+          this page with file-based routing powered by <code>@frankenkit/router</code> and{' '}
+          <code>virtual:frankenkit/routes</code>.
+        </p>
+        <div className="fk-actions">
+          <Link to="/about" className="fk-btn fk-btn-primary">
+            Explore Routing &amp; Files
+          </Link>
+          <a
+            href="https://github.com/azmil666/frankenkit"
+            target="_blank"
+            rel="noreferrer"
+            className="fk-btn fk-btn-glass"
+          >
+            Documentation
+          </a>
+        </div>
+      </section>
+
+      <section className="fk-grid">
+        <div className="fk-panel">
+          <h2>Interactive Counter</h2>
+          <p className="fk-muted">
+            Verify client reactivity and Fast Refresh in development or hydrated SSR.
+          </p>
+          <div className="fk-counter-row">
+            <button
+              type="button"
+              className="fk-btn fk-btn-lime"
+              onClick={() => setCount((c) => c + 1)}
+            >
+              Count: {count}
+            </button>
+            <button type="button" className="fk-btn fk-btn-glass" onClick={() => setCount(0)}>
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div className="fk-panel">
+          <h2>Framework Capabilities</h2>
+          <ul className="fk-list">
+            <li>
+              <strong>File-Based Routing</strong> — Automatic scanning in <code>app/routes/</code>
+            </li>
+            <li>
+              <strong>Out-of-Band Typegen</strong> — Safe <code>.frankenkit/types/</code>{' '}
+              declarations
+            </li>
+            <li>
+              <strong>Opt-In SSR</strong> — Toggle <code>ssr: true</code> in{' '}
+              <code>frankenkit.config.ts</code>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section className="fk-panel">
+        <h2>Project File Guide</h2>
+        <div className="fk-files">
+          <div>
+            <code>app/routes/_layout.tsx</code>
+            <span>Shared shell &amp; navigation</span>
+          </div>
+          <div>
+            <code>app/routes/index.tsx</code>
+            <span>Home route (this page)</span>
+          </div>
+          <div>
+            <code>app/routes/about.tsx</code>
+            <span>Secondary route example</span>
+          </div>
+          <div>
+            <code>frankenkit.config.ts</code>
+            <span>Routes, output &amp; SSR settings</span>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 `;
@@ -279,14 +412,25 @@ export default function HomePage(): ReactElement {
 
 function renderAboutRouteTsx(): string {
   return `import type { ReactElement } from 'react';
+import { Link } from '@frankenkit/router';
 import type { Route } from './+types/about';
 
 export default function AboutPage(): ReactElement {
   const destination: Route.Destination = '/about';
   return (
-    <section data-route={destination}>
+    <section className="fk-panel fk-stack" data-route={destination}>
+      <span className="fk-pill">File-Based Route</span>
       <h1>About</h1>
-      <p>Type-safe client routing with automatic .frankenkit/types/ generation.</p>
+      <p>
+        Type-safe client routing with automatic <code>.frankenkit/types/</code> generation. Add
+        dynamic segments like <code>app/routes/users/[id].tsx</code> or co-located{' '}
+        <code>loader</code> and <code>action</code> exports as your app grows.
+      </p>
+      <div>
+        <Link to="/" className="fk-btn fk-btn-primary">
+          Back to Home
+        </Link>
+      </div>
     </section>
   );
 }
@@ -303,14 +447,263 @@ dist/
 
 function renderIndexCss(): string {
   return `:root {
-  font-family: system-ui, -apple-system, sans-serif;
-  line-height: 1.5;
-  color: #111827;
-  background-color: #ffffff;
+  --fk-ink: #07203a;
+  --fk-muted: #3c5b78;
+  --fk-sky: #0ea5e9;
+  --fk-ocean: #0284c7;
+  --fk-lime: #84cc16;
+  font-family: 'Segoe UI', 'Avenir Next', system-ui, -apple-system, sans-serif;
+  line-height: 1.6;
+  color: var(--fk-ink);
+  background: radial-gradient(circle at 82% 8%, #d8f4ff 0%, transparent 40%),
+    linear-gradient(180deg, #dff4ff 0%, #f3faff 48%, #ffffff 100%);
+  min-height: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  min-height: 100vh;
+}
+
+code {
+  padding: 0.12rem 0.38rem;
+  border-radius: 6px;
+  background: #e6f4ff;
+  color: #035388;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+}
+
+.fk-shell {
+  width: min(960px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 1.25rem 0 3.5rem;
+}
+
+.fk-header {
+  margin-bottom: 1.75rem;
+}
+
+.fk-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(226, 245, 255, 0.82));
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px -16px rgba(3, 57, 108, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.fk-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 750;
+  color: #03396c;
+  text-decoration: none;
+}
+
+.fk-nav-links {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.fk-nav-link {
+  padding: 0.38rem 0.85rem;
+  border-radius: 9999px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: #1e4266;
+  text-decoration: none;
+}
+
+.fk-nav-link:hover {
+  background: rgba(186, 230, 253, 0.55);
+}
+
+.fk-stack {
+  display: grid;
+  gap: 1.35rem;
+}
+
+.fk-hero {
+  padding: 2rem;
+  border-radius: 24px;
+  color: #ffffff;
+  background: radial-gradient(circle at 86% 18%, rgba(163, 230, 53, 0.32), transparent 42%),
+    linear-gradient(145deg, #03254c 0%, #0284c7 68%, #38bdf8 100%);
+  border: 1px solid rgba(186, 230, 253, 0.55);
+  box-shadow: 0 22px 46px -20px rgba(3, 37, 76, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.fk-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.fk-hero h1 {
+  margin: 0.35rem 0 0;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  line-height: 1.15;
+}
+
+.fk-lead {
+  margin: 1rem 0 1.4rem;
+  color: #e2f4ff;
+  max-width: 62ch;
+}
+
+.fk-hero code {
+  background: rgba(2, 21, 43, 0.48);
+  color: #bef264;
+}
+
+.fk-pill {
+  display: inline-block;
+  padding: 0.22rem 0.68rem;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+}
+
+.fk-panel .fk-pill {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #bae6fd;
+  width: fit-content;
+}
+
+.fk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.fk-panel {
+  padding: 1.5rem;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 16px 36px -22px rgba(3, 37, 76, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.fk-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+  color: #03396c;
+}
+
+.fk-muted {
+  color: var(--fk-muted);
+  margin-top: 0;
+}
+
+.fk-actions,
+.fk-counter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.fk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.58rem 1.1rem;
+  border-radius: 9999px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.fk-btn:active {
+  transform: translateY(1px);
+}
+
+.fk-btn-primary {
+  color: #ffffff;
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+  border-color: rgba(186, 230, 253, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.fk-btn-lime {
+  color: #052e16;
+  background: linear-gradient(180deg, #d9f99d, #84cc16);
+  border-color: rgba(236, 252, 203, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.fk-btn-glass {
+  color: #07203a;
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(14, 116, 144, 0.25);
+}
+
+.fk-hero .fk-btn-glass {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(186, 230, 253, 0.5);
+}
+
+.fk-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.45rem;
+  color: var(--fk-muted);
+}
+
+.fk-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.75rem;
+}
+
+.fk-files > div {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 12px;
+  background: #f4fbff;
+  border: 1px solid #d2ecfb;
+}
+
+.fk-files span {
+  font-size: 0.84rem;
+  color: var(--fk-muted);
+}
+
+@media (max-width: 700px) {
+  .fk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fk-hero {
+    padding: 1.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fk-btn {
+    transition: none;
+  }
 }
 `;
 }
@@ -325,6 +718,7 @@ export async function scaffoldProject(options: CreateProjectOptions): Promise<Cr
 
   await ensureTargetDirectory(resolvedDir, options.force ?? false);
   await mkdir(path.join(resolvedDir, 'src'), { recursive: true });
+  await mkdir(path.join(resolvedDir, 'public'), { recursive: true });
   await mkdir(path.join(resolvedDir, 'app', 'routes'), { recursive: true });
 
   const files: ReadonlyArray<readonly [string, string]> = ssr
@@ -334,6 +728,7 @@ export async function scaffoldProject(options: CreateProjectOptions): Promise<Cr
         ['frankenkit.config.ts', renderFrankenKitConfig(true)],
         ['vite.config.ts', renderViteConfig()],
         ['index.html', renderIndexHtml(projectName)],
+        ['public/favicon.svg', renderFaviconSvg()],
         ['src/main.tsx', renderSsrMainTsx()],
         ['src/index.css', renderIndexCss()],
         ['app/routes/_layout.tsx', renderRootLayoutTsx()],
@@ -348,6 +743,7 @@ export async function scaffoldProject(options: CreateProjectOptions): Promise<Cr
         ['frankenkit.config.ts', renderFrankenKitConfig(false)],
         ['vite.config.ts', renderViteConfig()],
         ['index.html', renderIndexHtml(projectName)],
+        ['public/favicon.svg', renderFaviconSvg()],
         ['src/main.tsx', renderMainTsx()],
         ['src/App.tsx', renderAppTsx()],
         ['src/index.css', renderIndexCss()],

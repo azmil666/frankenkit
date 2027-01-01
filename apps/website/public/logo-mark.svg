@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="fk-shell" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="52%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#03396c" />
+    </linearGradient>
+    <linearGradient id="fk-sheen" x1="32" y1="5" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04" />
+    </linearGradient>
+    <linearGradient id="fk-facet-a" x1="16" y1="16" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f7ff" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+    <linearGradient id="fk-facet-b" x1="32" y1="16" x2="48" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#bef264" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+    <linearGradient id="fk-facet-c" x1="18" y1="32" x2="46" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67e8f9" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <radialGradient id="fk-core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="55%" stop-color="#a5f3fc" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#fk-shell)" />
+  <rect x="5" y="5" width="54" height="54" rx="15" stroke="#bae6fd" stroke-opacity="0.65" stroke-width="1.5" />
+  <path d="M10 18C10 11.373 15.373 6 22 6H42C48.627 6 54 11.373 54 18V23C45 27.5 19 27.5 10 23V18Z" fill="url(#fk-sheen)" />
+  <rect x="16" y="16" width="15" height="15" rx="4.5" fill="url(#fk-facet-a)" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1" />
+  <rect x="33" y="16" width="15" height="15" rx="4.5" fill="url(#fk-facet-b)" stroke="#ecfccb" stroke-opacity="0.8" stroke-width="1" />
+  <path d="M16 36.5C16 34.015 18.015 32 20.5 32H43.5C45.985 32 48 34.015 48 36.5V43.5C48 45.985 45.985 48 43.5 48H20.5C18.015 48 16 45.985 16 43.5V36.5Z" fill="url(#fk-facet-c)" stroke="#cffafe" stroke-opacity="0.75" stroke-width="1" />
+  <path d="M27 23.5H37M32 23.5V39" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" />
+  <circle cx="32" cy="31.5" r="7" fill="url(#fk-core)" />
+  <circle cx="32" cy="31.5" r="3" fill="#ffffff" />
+</svg>

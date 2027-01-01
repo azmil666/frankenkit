@@ -44,8 +44,8 @@ jobs:
       - name: Build packages
         run: pnpm build
 
-      - name: Build examples (generates route types for lint)
-        run: pnpm --filter frankenkit-example-basic build && pnpm --filter frankenkit-example-ssr build
+      - name: Build examples and website (generates route types for lint)
+        run: pnpm --filter frankenkit-example-basic build && pnpm --filter frankenkit-example-ssr build && pnpm --filter frankenkit-website build
 
       - name: Bundle payload budgets
         run: pnpm bench:budgets

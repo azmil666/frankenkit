@@ -1,0 +1,49 @@
+:root {
+  /* Atmospheric Ocean & Sky Palette */
+  --fk-ocean-950: #02152b;
+  --fk-ocean-900: #03254c;
+  --fk-ocean-800: #06447a;
+  --fk-ocean-700: #0b66a8;
+  --fk-ocean-600: #0284c7;
+  --fk-sky-500: #0ea5e9;
+  --fk-sky-400: #38bdf8;
+  --fk-aqua-400: #22d3ee;
+  --fk-aqua-300: #67e8f9;
+  --fk-sky-100: #e0f4ff;
+  --fk-sky-50: #f3faff;
+
+  /* Natural Lime & Emerald Accents */
+  --fk-lime-400: #a3e635;
+  --fk-lime-500: #84cc16;
+  --fk-emerald-500: #10b981;
+  --fk-emerald-600: #059669;
+
+  /* High-Contrast Reading & UI Surfaces */
+  --fk-ink-950: #071e36;
+  --fk-ink-800: #1e3a56;
+  --fk-ink-600: #42617d;
+  --fk-ink-500: #5c7891;
+  --fk-surface-white: #ffffff;
+  --fk-surface-soft: #f6fbff;
+
+  /* Selective Glass & Specular Borders */
+  --fk-glass-light: rgba(255, 255, 255, 0.78);
+  --fk-glass-light-strong: rgba(255, 255, 255, 0.9);
+  --fk-glass-dark: rgba(4, 34, 68, 0.62);
+  --fk-glass-border-light: rgba(14, 116, 144, 0.18);
+  --fk-glass-border-dark: rgba(186, 230, 253, 0.36);
+
+  /* Typography */
+  --fk-font-sans: 'Segoe UI', 'Avenir Next', 'Inter', system-ui, -apple-system, sans-serif;
+  --fk-font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+
+  /* Radii & Shadows */
+  --fk-radius-sm: 10px;
+  --fk-radius-md: 16px;
+  --fk-radius-lg: 24px;
+  --fk-radius-pill: 9999px;
+  --fk-shadow-glass:
+    0 20px 48px -18px rgba(3, 37, 76, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --fk-shadow-hero-glass:
+    0 28px 70px -20px rgba(2, 21, 43, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
