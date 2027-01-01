@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalizePath, type DevEnvironment, type EnvironmentModuleNode } from 'vite';
-import { collectDevCssForFiles } from './dev-ssr.js';
+import { collectDevCssForFiles, createHeadInjectionTransform } from './dev-ssr.js';
 import { startDevServer, type FrankenKitDevServer } from './index.js';
 
 const tempDirs: string[] = [];
@@ -900,5 +900,119 @@ export default defineConfig({
     expect(queriedKeys).toEqual([expectedKey]);
     expect(queriedKeys[0]).not.toContain('\\');
     expect(cssUrls).toEqual(['/app/app/routes/layout.css']);
+  });
+
+  it('forwards multi-value Set-Cookie headers in dev SSR matching @frankenkit/node', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true });
+    await mkdir(path.join(appDir, 'app/routes/api/cookies'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/api/cookies/route.ts'),
+      `export function GET() {
+  const headers = new Headers();
+  headers.append('set-cookie', 'a=1; Path=/');
+  headers.append('set-cookie', 'b=2; HttpOnly');
+  headers.set('x-multi', 'ok');
+  return new Response('cookie-ok', { status: 201, headers });
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const res = await fetch(`${devServer.url}api/cookies`);
+    expect(res.status).toBe(201);
+    expect(res.headers.get('x-multi')).toBe('ok');
+    expect(res.headers.getSetCookie()).toEqual(['a=1; Path=/', 'b=2; HttpOnly']);
+    expect(await res.text()).toBe('cookie-ok');
+  });
+
+  it('injects Vite head scripts when </head> or multi-byte UTF-8 spans chunk boundaries', async () => {
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const euroBytes = encoder.encode('€');
+    expect(euroBytes.length).toBe(3);
+
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        // Split 3-byte UTF-8 '€' across chunk 1 and chunk 2, and split '</head>' across chunk 2 and chunk 3
+        const b0 = euroBytes[0] ?? 0;
+        const b1 = euroBytes[1] ?? 0;
+        const b2 = euroBytes[2] ?? 0;
+        controller.enqueue(
+          new Uint8Array([...encoder.encode('<!doctype html><html><head><title>'), b0, b1]),
+        );
+        controller.enqueue(new Uint8Array([b2, ...encoder.encode('</title></he')]));
+        controller.enqueue(encoder.encode('ad><body>Hello</body></html>'));
+        controller.close();
+      },
+    });
+
+    const transformed = source.pipeThrough(
+      createHeadInjectionTransform('<script type="module" src="/@vite/client"></script>'),
+    );
+    const reader = transformed.getReader();
+    let output = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      output += decoder.decode(value, { stream: true });
+    }
+    output += decoder.decode();
+
+    expect(output).toBe(
+      '<!doctype html><html><head><title>€</title><script type="module" src="/@vite/client"></script></head><body>Hello</body></html>',
+    );
+  });
+
+  it('cancels upstream streaming response on mid-stream client abort and includes cold-start entry CSS', async () => {
+    const appDir = await createDevSsrFixtureApp({ ssr: true });
+    await writeFile(path.join(appDir, 'src/index.css'), `.cold-start-entry { color: navy; }\n`);
+    await mkdir(path.join(appDir, 'app/routes/api/stream'), { recursive: true });
+    await writeFile(
+      path.join(appDir, 'app/routes/api/stream/route.ts'),
+      `export function GET() {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('first-chunk\\n'));
+    },
+    cancel() {
+      (globalThis as Record<string, unknown>).__fkDevStreamCancelled = true;
+    },
+  });
+  return new Response(stream, { status: 200, headers: { 'content-type': 'text/plain' } });
+}
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    // 1. Cold-start SSR request includes src/index.css before /src/main.tsx is requested
+    const coldRes = await fetch(devServer.url);
+    expect(coldRes.status).toBe(200);
+    const coldHtml = await coldRes.text();
+    expect(coldHtml).toContain('/src/index.css');
+
+    // 2. Mid-stream abort cancels upstream ReadableStream
+    const abortCtrl = new AbortController();
+    const streamRes = await fetch(`${devServer.url}api/stream`, { signal: abortCtrl.signal });
+    const reader = streamRes.body?.getReader();
+    const first = await reader?.read();
+    expect(new TextDecoder().decode(first?.value)).toBe('first-chunk\n');
+    abortCtrl.abort();
+    await waitForCondition(() =>
+      Promise.resolve(Boolean((globalThis as Record<string, unknown>).__fkDevStreamCancelled)),
+    );
   });
 });

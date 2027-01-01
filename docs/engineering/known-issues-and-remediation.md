@@ -200,12 +200,12 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.3)`
 - **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
-- **Relevant Symbols & Line References:** Dev SSR middleware (`dev-ssr.ts:378-381`)
-- **Description:** `response.headers.forEach((value, key) => res.setHeader(key, value))` overwrites previous `Set-Cookie` headers on Node's `ServerResponse` when an API route, action, or middleware sets multiple cookies (unlike `packages/frankenkit-node/src/response.ts`, which uses `getSetCookie()`).
+- **Relevant Symbols & Line References:** `createDevSsrMiddleware()` (`dev-ssr.ts`)
+- **Description:** `response.headers.forEach((value, key) => res.setHeader(key, value))` overwrote previous `Set-Cookie` headers on Node's `ServerResponse` when an API route, action, or middleware set multiple cookies.
 - **Expected Behavior:** All `Set-Cookie` headers from Web Fetch `Response` objects should be preserved in dev SSR, matching `@frankenkit/node` production behavior.
-- **Actual Behavior:** Confirmed in `dev-ssr.ts:378-381`.
+- **Actual Behavior:** Fixed in `dev-ssr.ts`: forwards `response.headers.getSetCookie()` as an array and skips `set-cookie`/`transfer-encoding` in `forEach`, matching `packages/frankenkit-node/src/response.ts`.
 - **User / Developer Impact:** Setting multiple cookies in dev SSR drops all but the last cookie, causing dev vs prod divergence.
 - **Security Implications:** Auth/session cookie loss in development.
 - **Proposed Remediation Direction:** Skip `set-cookie` in `forEach` and forward `response.headers.getSetCookie()` as an array, matching `packages/frankenkit-node/src/response.ts`.
@@ -217,15 +217,15 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.3)`
 - **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
-- **Relevant Symbols & Line References:** Streaming loop (`dev-ssr.ts:397-420`)
-- **Description:** `res.write(value)` ignores its boolean return value (never awaiting `'drain'`), and `while (!controller.signal.aborted)` exits on abort without calling `await reader.cancel()`. Also, mid-stream read errors after `res.headersSent` fall through to `next(error)` (`dev-ssr.ts:421-432`).
-- **Expected Behavior:** Dev SSR streaming should respect Node `ServerResponse` backpressure, cancel the `ReadableStreamDefaultReader` on abort, and not call `next(error)` after headers are sent.
-- **Actual Behavior:** Confirmed in `dev-ssr.ts:397-420`.
+- **Relevant Symbols & Line References:** `createDevSsrMiddleware()` (`dev-ssr.ts`)
+- **Description:** `res.write(value)` ignored its boolean return value (never awaiting `'drain'`), and `while (!controller.signal.aborted)` exited on abort without calling `await reader.cancel()`. Also, mid-stream read errors after `res.headersSent` fell through to `next(error)`.
+- **Expected Behavior:** Dev SSR streaming should respect Node `ServerResponse` backpressure, cancel the upstream `ReadableStream` on abort, and not call `next(error)` after headers are sent.
+- **Actual Behavior:** Fixed in `dev-ssr.ts`: uses `Readable.fromWeb` + `stream.pipeline` with `res.once('close', ...)` cancellation and `res.headersSent` error handling, matching `packages/frankenkit-node/src/response.ts`.
 - **User / Developer Impact:** Unbounded buffering on slow clients, leaked upstream stream work on disconnect, and Express/Connect warnings on mid-stream errors.
 - **Security Implications:** Minor DoS/memory amplification in dev on slow/aborted large streams.
-- **Proposed Remediation Direction:** Use `Readable.fromWeb` + `stream.pipeline` (or explicit `drain` await + `reader.cancel()` in `finally`), matching `packages/frankenkit-node/src/response.ts`.
+- **Proposed Remediation Direction:** Use `Readable.fromWeb` + `stream.pipeline`, matching `packages/frankenkit-node/src/response.ts`.
 - **Required Regression Tests:** `dev-ssr.test.ts` tests for mid-stream client abort cancellation and post-headers stream error handling.
 - **Dependencies / Related:** Related to `FK-011`.
 - **Release Gate:** `RECOMMENDED`
@@ -234,16 +234,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Development SSR and streaming
 - **Initial Priority:** P1
-- **Verification Status:** `CONFIRMED`
+- **Verification Status:** `RESOLVED (M9.3)`
 - **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
-- **Relevant Symbols & Line References:** Head injection loop (`dev-ssr.ts:403-415`)
-- **Description:** `text.includes('</head>')` checks individual `ReadableStream` chunks. If `</head>` is split across two chunks, Vite's HMR/Refresh `<head>` injection is skipped. Furthermore, `decoder.decode(value, { stream: true })` buffers partial UTF-8 bytes while `res.write(value)` writes raw bytes, risking duplicated/corrupted multi-byte characters if `</head>` arrives in a later chunk.
+- **Relevant Symbols & Line References:** `createHeadInjectionTransform()` (`dev-ssr.ts`)
+- **Description:** `text.includes('</head>')` checked individual `ReadableStream` chunks, skipping Vite's `<head>` injection if `</head>` spanned chunks and risking multi-byte UTF-8 corruption/duplication across chunks.
 - **Expected Behavior:** `</head>` injection should work reliably across arbitrary chunk boundaries without corrupting UTF-8.
-- **Actual Behavior:** Confirmed in `dev-ssr.ts:403-415`.
+- **Actual Behavior:** Fixed in `dev-ssr.ts` via `createHeadInjectionTransform()`, which decodes chunks with a streaming `TextDecoder`, holds a 6-character rolling tail until `</head>` is matched, and re-encodes cleanly.
 - **User / Developer Impact:** Intermittent missing Vite HMR/Fast Refresh client script in dev SSR.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Decode consistently with `TextDecoder` (or buffer a small rolling tail until `</head>` is matched) and flush decoded/transformed strings cleanly.
-- **Required Regression Tests:** Unit test streaming `</head>` split across two chunks (plus multi-byte UTF-8 across chunk boundary) verifying injection succeeds cleanly.
+- **Proposed Remediation Direction:** Decode consistently with `TextDecoder` and buffer a rolling tail until `</head>` is matched.
+- **Required Regression Tests:** `dev-ssr.test.ts` test streaming `</head>` split across two chunks plus a 3-byte UTF-8 character (`€`) split across chunk boundaries.
 - **Dependencies / Related:** Related to `FK-010`.
 - **Release Gate:** `RECOMMENDED`
 
@@ -437,16 +437,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Vite integration and configuration
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/dev-server.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-server.ts), [`packages/frankenkit-vite/src/build.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/build.ts), [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts)
-- **Relevant Symbols & Line References:** `dev-server.ts:95-100`, `build.ts:154-156`, `plugin.ts:153-155, 487`
-- **Description:** Reportedly, when `vite.config.*` exists, `dev-server.ts` and `build.ts` omit passing `loaded.config` to Vite, assuming `vite.config.*` imports `frankenkit.config.ts` and passes `{ config }` to `frankenkit()`. If a user writes `plugins: [frankenkit()]`, `frankenkit.config.ts` is silently ignored and defaults are used; `plugin.ts:487` also checks `resolved.ssr` instead of `activeSsr`.
-- **Expected Behavior:** Either auto-load `frankenkit.config.*` inside `frankenkit()` when `options?.config` is omitted, or emit a clear diagnostic warning.
-- **Actual Behavior:** Needs independent reproduction.
+- **Verification Status:** `RESOLVED (M9.3)`
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts)
+- **Relevant Symbols & Line References:** `frankenkit()`, `foundationPlugin.config()`, `routesPlugin.configureServer()` (`plugin.ts`)
+- **Description:** When `vite.config.*` called `frankenkit()` without `{ config }`, `frankenkit.config.ts` was ignored and `configureServer` checked `resolved.ssr` instead of `activeSsr`.
+- **Expected Behavior:** Auto-load `frankenkit.config.*` when `options?.config` is omitted while preserving `buildProject({ ssr })` override precedence.
+- **Actual Behavior:** Fixed in `plugin.ts`: `foundationPlugin.config()` now calls `loadFrankenKitConfig()` when `options?.config === undefined`, and `configureServer` checks `activeSsr`.
 - **User / Developer Impact:** Confusing silent fallback to defaults when customizing `vite.config.ts`.
 - **Security Implications:** None (could silently disable `security` settings in `frankenkit.config.ts` if a user omits `{ config }` in `vite.config.ts`).
 - **Proposed Remediation Direction:** Auto-resolve `frankenkit.config.*` in `foundationPlugin.config()` when `options?.config` is `undefined`, and check `activeSsr` in `configureServer`.
-- **Required Regression Tests:** `packages/frankenkit-vite/src/index.test.ts` / `ssr-build.test.ts` with `vite.config.ts` calling `frankenkit()` alongside `frankenkit.config.ts`.
+- **Required Regression Tests:** `packages/frankenkit-vite/src/index.test.ts` with `vite.config.ts` calling `frankenkit()` alongside `frankenkit.config.ts` and testing `buildProject({ ssr: false })` override precedence.
 - **Dependencies / Related:** None.
 - **Release Gate:** `RECOMMENDED`
 
@@ -454,16 +454,16 @@ The P0 correctness, hydration, source-map leakage, and documentation-accuracy bl
 
 - **Category:** Vite integration and configuration
 - **Initial Priority:** P2
-- **Verification Status:** `UNVERIFIED`
-- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts), [`packages/frankenkit-vite/src/route-strip.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/route-strip.ts)
-- **Relevant Symbols & Line References:** `frankenkit()` (`plugin.ts:517, 559`), `route-strip.ts:24`
-- **Description:** Reportedly, because `routeStripPlugin` has `enforce: 'post'` (to parse compiled JS after TS/JSX), `@vitejs/plugin-react` inspects route modules _before_ `loader`/`action` are stripped, causing Fast Refresh to detect non-component exports and fall back to full-page reloads. `validateSearch` is also not stripped or handled for Fast Refresh. Also `dev-ssr.ts` reportedly lacks `optimizeDeps` hints and can hit cold-start `entryStyles: []` before `/src/main.tsx` is requested.
-- **Expected Behavior:** Editing route components in dev should preserve React state via Fast Refresh where possible, and cold SSR requests should include entry CSS.
-- **Actual Behavior:** Needs independent reproduction in a dev-server HMR test.
-- **User / Developer Impact:** Full-page reloads instead of Fast Refresh when editing routes with `loader`/`action`/`validateSearch`.
+- **Verification Status:** `PARTIALLY CONFIRMED`
+- **Affected Package & Files:** `@frankenkit/vite` — [`packages/frankenkit-vite/src/plugin.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/plugin.ts), [`packages/frankenkit-vite/src/dev-ssr.ts`](file:///Users/azmilmohammed/Desktop/cairn/packages/frankenkit-vite/src/dev-ssr.ts)
+- **Relevant Symbols & Line References:** `createDevSsrMiddleware()` (`dev-ssr.ts`), `routeStripPlugin` (`plugin.ts`)
+- **Description:** Reportedly, because `routeStripPlugin` has `enforce: 'post'` (to parse compiled JS after TS/JSX), `@vitejs/plugin-react` inspects route modules _before_ `loader`/`action` are stripped, causing Fast Refresh to detect non-component exports and fall back to full-page reloads. `validateSearch` is also not stripped or handled for Fast Refresh. Also `dev-ssr.ts` hit cold-start `entryStyles: []` before `/src/main.tsx` was requested.
+- **Expected Behavior:** Cold SSR requests should include entry CSS (`entryStyles`), and route stripping must preserve TS/JSX compilation order.
+- **Actual Behavior:** Cold-start `entryStyles: []` fixed in `dev-ssr.ts` (pre-warms `clientEnv.transformRequest(clientEntry.src)` when `entryStyles` is empty). `routeStripPlugin` intentionally remains `enforce: 'post'` so `this.parse()` runs on compiled JS rather than TSX; Fast Refresh invalidation on routes exporting `loader`/`action`/`validateSearch` remains a known Vite/React Refresh trade-off.
+- **User / Developer Impact:** Cold-start entry CSS FOUC is resolved; editing routes with `loader`/`action`/`validateSearch` still triggers full reload in dev.
 - **Security Implications:** None.
-- **Proposed Remediation Direction:** Investigate React Refresh export-invalidation rules or pre-warming client entry in `dev-ssr.ts`.
-- **Required Regression Tests:** `packages/frankenkit-vite/src/dev-ssr.test.ts` test verifying cold-start entry CSS and Fast Refresh behavior.
+- **Proposed Remediation Direction:** Cold-start entry CSS warm-up completed in M9.3; Fast Refresh plugin ordering remains optional future work.
+- **Required Regression Tests:** `packages/frankenkit-vite/src/dev-ssr.test.ts` test verifying cold-start entry CSS on first SSR request.
 - **Dependencies / Related:** None.
 - **Release Gate:** `OPTIONAL`
 

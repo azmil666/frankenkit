@@ -19,7 +19,7 @@ import {
   isServerRouteFile,
   validateApiRouteCsrfExport,
 } from './boundary.js';
-import { assertSafeOutDir } from './config.js';
+import { assertSafeOutDir, loadFrankenKitConfig } from './config.js';
 import { createDevApiOptionsMiddleware, createDevSsrMiddleware } from './dev-ssr.js';
 import { buildClientAssetManifest, resolveAssetUrl } from './manifest.js';
 import { stripClientRouteModule, type AstNode } from './route-strip.js';
@@ -155,7 +155,7 @@ export function runWithBuildSsrOverride<T>(ssrOverride: boolean | undefined, fn:
  */
 export function frankenkit(options?: FrankenKitVitePluginOptions): Plugin[] {
   const validated = options?.config !== undefined ? validateConfig(options.config) : undefined;
-  const resolved = resolveConfig(validated);
+  let resolved = resolveConfig(validated);
 
   let projectRoot = process.cwd();
   let routesDirAbsolute = path.resolve(projectRoot, resolved.routesDir);
@@ -291,7 +291,15 @@ export function frankenkit(options?: FrankenKitVitePluginOptions): Plugin[] {
 
   const foundationPlugin: Plugin = {
     name: 'frankenkit:foundation',
-    config(userConfig, env) {
+    async config(userConfig, env) {
+      if (options?.config === undefined) {
+        const configRoot = path.resolve(userConfig.root ?? process.cwd());
+        const loaded = await loadFrankenKitConfig(configRoot, {
+          command: env.command,
+          mode: env.mode,
+        });
+        resolved = loaded.config;
+      }
       const effectiveSsr = getBuildSsrOverrideStorage().getStore() ?? resolved.ssr;
       activeSsr = effectiveSsr;
       const emptyOutDir =
@@ -493,7 +501,7 @@ export function frankenkit(options?: FrankenKitVitePluginOptions): Plugin[] {
         activeServer = undefined;
       });
 
-      if (resolved.ssr) {
+      if (activeSsr) {
         const ssrMiddleware = createDevSsrMiddleware(server, {
           projectRoot,
           routesDirAbsolute,

@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import {
   FrankenKitError,
   resolveRequestOrigin,
@@ -232,6 +234,72 @@ async function getViteHeadInjection(server: ViteDevServer, requestUrl: string): 
   return headMatch?.[1] ?? '';
 }
 
+const HEAD_CLOSE_TAIL_LEN = 6; // '</head>'.length - 1
+
+function isPrematureCloseError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'ERR_STREAM_PREMATURE_CLOSE' || code === 'ECONNRESET' || code === 'EPIPE';
+}
+
+/**
+ * Creates a chunk- and UTF-8-safe `TransformStream` that injects Vite's dev `<head>` scripts
+ * before `</head>` even when `</head>` or multi-byte UTF-8 sequences span chunk boundaries.
+ */
+export function createHeadInjectionTransform(
+  headInjection: string,
+): TransformStream<Uint8Array, Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let pending = '';
+  let injected = headInjection.length === 0;
+
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      const decoded = decoder.decode(chunk, { stream: true });
+      if (injected) {
+        if (decoded.length > 0) {
+          controller.enqueue(encoder.encode(decoded));
+        }
+        return;
+      }
+
+      pending += decoded;
+      const match = /<\/head>/i.exec(pending);
+      if (match) {
+        const updated = `${pending.slice(0, match.index)}${headInjection}${pending.slice(match.index)}`;
+        pending = '';
+        injected = true;
+        if (updated.length > 0) {
+          controller.enqueue(encoder.encode(updated));
+        }
+        return;
+      }
+
+      if (pending.length > HEAD_CLOSE_TAIL_LEN) {
+        const flushEnd = pending.length - HEAD_CLOSE_TAIL_LEN;
+        controller.enqueue(encoder.encode(pending.slice(0, flushEnd)));
+        pending = pending.slice(flushEnd);
+      }
+    },
+    flush(controller) {
+      pending += decoder.decode();
+      if (!injected && pending.length > 0) {
+        const match = /<\/head>/i.exec(pending);
+        if (match) {
+          pending = `${pending.slice(0, match.index)}${headInjection}${pending.slice(match.index)}`;
+          injected = true;
+        }
+      }
+      if (pending.length > 0) {
+        controller.enqueue(encoder.encode(pending));
+      }
+    },
+  });
+}
+
 export interface DevSsrMiddlewareOptions {
   readonly projectRoot: string;
   readonly routesDirAbsolute: string;
@@ -331,7 +399,11 @@ export function createDevSsrMiddleware(
         const clientEntry = await detectClientEntry(options.projectRoot);
         const entryScript = resolveAssetUrl(normalizedBase, clientEntry.src);
         const clientEnv = server.environments['client'];
-        const entryStyles = collectDevCssForFiles(clientEnv, [clientEntry.absFile], normalizedBase);
+        let entryStyles = collectDevCssForFiles(clientEnv, [clientEntry.absFile], normalizedBase);
+        if (entryStyles.length === 0) {
+          await clientEnv.transformRequest(clientEntry.src).catch(() => undefined);
+          entryStyles = collectDevCssForFiles(clientEnv, [clientEntry.absFile], normalizedBase);
+        }
 
         const routesAssets: Record<string, ClientRouteAssetEntry> = {};
         let mergedEntryStyles = entryStyles;
@@ -412,11 +484,26 @@ export function createDevSsrMiddleware(
         const response = await handler(request);
 
         res.statusCode = response.status;
+        if (response.statusText) {
+          res.statusMessage = response.statusText;
+        }
+
+        const cookies = response.headers.getSetCookie();
+        if (cookies.length > 0) {
+          res.setHeader('set-cookie', cookies);
+        }
+
         response.headers.forEach((value, key) => {
+          const lower = key.toLowerCase();
+          if (lower === 'set-cookie' || lower === 'transfer-encoding') {
+            return;
+          }
           res.setHeader(key, value);
         });
 
-        if (!response.body) {
+        const isHead = (req.method ?? 'GET').toUpperCase() === 'HEAD';
+        if (isHead || !response.body) {
+          await response.body?.cancel().catch(() => undefined);
           res.end();
           return;
         }
@@ -426,34 +513,35 @@ export function createDevSsrMiddleware(
           ? await getViteHeadInjection(server, `${url.pathname}${url.search}`)
           : '';
 
-        const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
-        const decoder = new TextDecoder();
-        let injectedHead = !isHtml || headInjection.length === 0;
+        const bodyStream =
+          isHtml && headInjection.length > 0
+            ? response.body.pipeThrough(createHeadInjectionTransform(headInjection))
+            : response.body;
+        const nodeReadable = Readable.fromWeb(bodyStream);
+
+        const onStreamClose = (): void => {
+          if (!res.writableFinished && !nodeReadable.destroyed) {
+            nodeReadable.destroy();
+          }
+        };
+        res.once('close', onStreamClose);
 
         try {
-          while (!controller.signal.aborted) {
-            const { done, value } = await reader.read();
-            if (done) {
-              break;
+          await pipeline(nodeReadable, res);
+        } catch (streamError: unknown) {
+          if (!isPrematureCloseError(streamError)) {
+            if (streamError instanceof Error) {
+              ssrEnvFixStacktrace(server, streamError);
             }
-            if (res.writableEnded) {
-              await reader.cancel();
-              break;
+            if (!res.writableEnded) {
+              res.destroy(streamError instanceof Error ? streamError : undefined);
             }
-            if (!injectedHead) {
-              const text = decoder.decode(value, { stream: true });
-              if (text.includes('</head>')) {
-                const updated = text.replace('</head>', `${headInjection}</head>`);
-                injectedHead = true;
-                res.write(updated);
-                continue;
-              }
-            }
-            res.write(value);
           }
-          res.end();
         } finally {
-          reader.releaseLock();
+          res.off('close', onStreamClose);
+          if (!nodeReadable.destroyed) {
+            nodeReadable.destroy();
+          }
         }
       } catch (error: unknown) {
         if (error instanceof FrankenKitError && error.statusCode === 400) {
@@ -466,6 +554,12 @@ export function createDevSsrMiddleware(
         }
         if (error instanceof Error) {
           ssrEnvFixStacktrace(server, error);
+        }
+        if (res.headersSent) {
+          if (!res.writableEnded) {
+            res.destroy(error instanceof Error ? error : undefined);
+          }
+          return;
         }
         next(error);
       } finally {

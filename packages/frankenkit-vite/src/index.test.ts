@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -488,4 +488,70 @@ describe('@frankenkit/vite', () => {
     expect(devServer.port).toBe(port2);
     expect((await fetch(devServer.url)).status).toBe(200);
   }, 20_000);
+
+  it('auto-loads frankenkit.config.ts when vite.config.ts calls frankenkit() without { config } while preserving buildProject({ ssr }) override', async () => {
+    const appDir = await copyExampleApp('frankenkit-auto-config-');
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    const frankenkitScope = path.join(appDir, 'node_modules', '@frankenkit');
+    await symlink(
+      path.join(repoRoot, 'packages/frankenkit-server'),
+      path.join(frankenkitScope, 'server'),
+      dirSymlinkType,
+    );
+    await symlink(
+      path.join(repoRoot, 'packages/frankenkit-react'),
+      path.join(frankenkitScope, 'react'),
+      dirSymlinkType,
+    );
+    await writeFile(
+      path.join(appDir, 'frankenkit.config.ts'),
+      `import { defineConfig } from '@frankenkit/core';
+export default defineConfig({
+  ssr: true,
+  base: '/sub/',
+  server: { host: '127.0.0.1' },
+});
+`,
+    );
+    await writeFile(
+      path.join(appDir, 'vite.config.ts'),
+      `import { frankenkit } from '@frankenkit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [frankenkit()],
+  optimizeDeps: { noDiscovery: true },
+});
+`,
+    );
+
+    const devServer = await startDevServer({
+      root: appDir,
+      handleSignals: false,
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    activeServers.push(devServer);
+
+    const ssrRes = await fetch(`http://${devServer.host}:${String(devServer.port)}/sub/`);
+    expect(ssrRes.status).toBe(200);
+    const ssrHtml = await ssrRes.text();
+    expect(ssrHtml).toContain('__FRANKENKIT_DATA__');
+    await devServer.close();
+
+    const { buildProject } = await import('./build.js');
+    const ssrBuild = await buildProject({ root: appDir, outDir: 'dist-ssr', logLevel: 'silent' });
+    expect(ssrBuild.ssr).toBe(true);
+    expect(ssrBuild.base).toBe('/sub/');
+
+    const spaOverride = await buildProject({
+      root: appDir,
+      outDir: 'dist-spa',
+      ssr: false,
+      logLevel: 'silent',
+    });
+    expect(spaOverride.ssr).toBe(false);
+    expect(spaOverride.base).toBe('/sub/');
+  });
 });
